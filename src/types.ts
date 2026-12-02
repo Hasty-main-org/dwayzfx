@@ -61,3 +61,22 @@ export interface BlogArticle {
     body: string;
   }[];
 }
+
+export interface CourseTier {
+  id: string;
+  name: string;
+  categoryLabel: string;
+  priceLabel: string;
+  currencyNote: string;
+  summary: string;
+  includes: string[];
+  recommended?: boolean;
+  filterLevel?: CourseLevel | 'All';
+}
+
+export interface FaqMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+}
+

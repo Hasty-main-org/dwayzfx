@@ -11,6 +11,7 @@ import { FeatureStrip } from './components/FeatureStrip';
 import { HomeSections } from './components/HomeSections';
 import { Footer } from './components/Footer';
 import { CoursePreviewModal } from './components/CoursePreviewModal';
+import { FaqAssistant } from './components/FaqAssistant';
 
 const CoursesPage = lazy(() =>
   import('./pages/CoursesPage').then((m) => ({ default: m.CoursesPage }))
@@ -149,6 +150,8 @@ export default function App() {
         onClose={() => setSelectedCourse(null)}
         onNavigate={handleNavigate}
       />
+
+      <FaqAssistant onNavigate={handleNavigate} />
     </div>
   );
 }

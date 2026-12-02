@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, BookMarked, CheckSquare, Layers, ShieldCheck } from 'lucide-react';
+import { ArrowRight, BookMarked, CheckSquare, Layers, MessageCircle, ShieldCheck } from 'lucide-react';
 import {
   ASSETS,
   BRAND,
@@ -293,14 +293,25 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
                 Build your understanding of Forex one lesson at a time.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('courses')}
-              className="inline-flex min-h-[48px] w-full sm:w-auto shrink-0 items-center justify-center gap-2.5 rounded-lg bg-[#F4BE2C] px-7 py-3.5 text-base font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13] cursor-pointer"
-            >
-              <span>Get Started</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
+            <div className="flex w-full sm:w-auto flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+              <a
+                href={BRAND.whatsappCommunityUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg border border-[#F4BE2C]/55 px-5 py-3.5 text-sm font-semibold text-[#F4BE2C] transition-colors hover:border-[#F4BE2C] hover:bg-[#F4BE2C]/10"
+              >
+                <MessageCircle className="h-4 w-4 shrink-0" />
+                <span>Join WhatsApp Community</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => onNavigate('courses')}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2.5 rounded-lg bg-[#F4BE2C] px-7 py-3.5 text-base font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13] cursor-pointer"
+              >
+                <span>Get Started</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
       </section>

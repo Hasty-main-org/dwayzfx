@@ -1,6 +1,7 @@
 import {
   BlogArticle,
   CourseItem,
+  CourseTier,
   GlossaryEntry,
   LearningStage,
   ResourceCategory,
@@ -14,6 +15,7 @@ export const BRAND = {
   slogan: 'Learn Today, Lead Tomorrow.',
   vision:
     'To become a leading centre of excellence in forex education, empowering a new generation of knowledgeable, disciplined and confident traders who achieve financial independence through skill, patience and continuous learning.',
+  whatsappCommunityUrl: 'https://chat.whatsapp.com/HBRIxhgrr2sAED2z97b8LP?s=cl&p=i&iam=2',
 } as const;
 
 export const ASSETS = {
@@ -550,3 +552,63 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     ],
   },
 ];
+
+export const COURSE_TIERS: CourseTier[] = [
+  {
+    id: 'free-course',
+    name: 'Free Course',
+    categoryLabel: 'Foundation Access',
+    priceLabel: 'UGX 0',
+    currencyNote: 'Free starter track',
+    summary:
+      'Start with core Forex foundations, chart navigation, candlestick basics, and essential capital preservation awareness.',
+    filterLevel: 'Foundation',
+    includes: [
+      'Module 01: Forex Foundations & currency mechanics',
+      'Module 02: Chart Fundamentals & multi-timeframe flow',
+      'Essential risk terminology & study checklists',
+      'Open invitation to the DWAYZ WhatsApp Community',
+    ],
+  },
+  {
+    id: 'psychological-part',
+    name: 'Psychological Part',
+    categoryLabel: 'Mindset & Discipline',
+    priceLabel: 'UGX 50,000',
+    currencyNote: 'Ugandan Shillings (UGX)',
+    summary:
+      'Focused training on trading psychology, emotional control, patience, and building disciplined review habits alongside Demo Account and Journal workflows.',
+    filterLevel: 'Execution & Mindset',
+    includes: [
+      'Module 09: Trading Psychology & probability thinking',
+      'Managing FOMO, hesitation & revenge trading',
+      'Pre-trade routine & emotional readiness checklists',
+      'Demo Account & Trading Journal discipline prep',
+    ],
+  },
+  {
+    id: 'full-course',
+    name: 'Full Course',
+    categoryLabel: 'Complete Academy Track',
+    priceLabel: 'UGX 100,000',
+    currencyNote: 'Ugandan Shillings (UGX)',
+    recommended: true,
+    summary:
+      'Complete 9-module curriculum covering foundations, price action, market structure, supply & demand, fair value gaps, risk management, and psychology.',
+    filterLevel: 'All',
+    includes: [
+      'All 9 structured modules (Foundations to Psychology)',
+      'Full 10-stage progression from charts to execution',
+      'Risk sizing frameworks, checklists & chart drills',
+      'Demo Account, Trading Journal & WhatsApp Community track',
+    ],
+  },
+];
+
+export const FAQ_STARTER_PROMPTS: string[] = [
+  'What does the Full Course (UGX 100,000) cover?',
+  'Tell me about the Psychological Part (UGX 50,000)',
+  'What is included in the Free Course?',
+  'How do I join the WhatsApp community?',
+];
+

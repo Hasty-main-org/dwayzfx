@@ -1,4 +1,5 @@
 import React from 'react';
+import { MessageCircle } from 'lucide-react';
 import { BRAND, RESOURCE_CATEGORIES } from '../data/academyData';
 import { PageId } from '../types';
 import { BrandLogo } from './BrandLogo';
@@ -22,6 +23,17 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               {BRAND.vision}
             </p>
             <p className="mt-4 text-xs font-medium text-white/80">{BRAND.slogan}</p>
+            <div className="mt-5">
+              <a
+                href={BRAND.whatsappCommunityUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[#F4BE2C]/45 bg-[#07152B] px-4 py-2 text-xs font-semibold text-[#F4BE2C] transition-colors hover:border-[#F4BE2C] hover:bg-[#F4BE2C] hover:text-[#030B1C]"
+              >
+                <MessageCircle className="h-4 w-4 shrink-0" />
+                <span>Join WhatsApp Community</span>
+              </a>
+            </div>
           </div>
 
           {/* Navigation Column */}

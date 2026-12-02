@@ -2,7 +2,7 @@
 
 **Learn • Grow • Excel** — *Learn Today, Lead Tomorrow.*
 
-Phase 1 frontend foundation for **DWAYZ Forex Academy**, a Forex education platform built with React, TypeScript, Vite, and Tailwind CSS.
+Phase 2 build for **DWAYZ Forex Academy**, a Forex education platform built with React, TypeScript, Vite, Tailwind CSS, UGX course tiers, WhatsApp community onboarding, and a floating AI FAQ assistant powered by Hugging Face Inference Providers.
 
 > **Official Vision:**
 > *"To become a leading centre of excellence in forex education, empowering a new generation of knowledgeable, disciplined and confident traders who achieve financial independence through skill, patience and continuous learning."*
@@ -14,14 +14,20 @@ Phase 1 frontend foundation for **DWAYZ Forex Academy**, a Forex education platf
 - **Framework:** React 19 + TypeScript + Vite 8
 - **Styling:** Tailwind CSS v4 (`@tailwindcss/vite`)
 - **Icons:** Lucide React (`lucide-react`)
+- **AI FAQ Backend:** Vercel Serverless Function (`/api/faq`) & local Express proxy (`server.ts`) calling Hugging Face Inference Providers (`https://router.huggingface.co/v1/chat/completions`)
 - **Routing:** Client-side History API routing (`/`, `/courses`, `/about`, `/resources`, `/blog`, `/contact`) with Vercel SPA fallback
-- **Deployment Target:** Vercel (Static Site / Vite)
+- **Deployment Target:** Vercel (Vite SPA + `/api/faq` Serverless Function)
 
 ---
 
 ## Project Structure
 
 ```text
+├── api/
+│   └── faq.ts                    # Vercel Serverless Function endpoint for POST /api/faq
+├── server/
+│   └── faqHandler.ts             # Shared validation & Hugging Face router integration
+├── server.ts                     # Local Express + Vite middleware dev/start server (port 3000)
 ├── public/
 │   ├── assets/aistudio/          # Brand logo, reference layout, and hero image assets
 │   └── robots.txt                # Search crawler instructions
@@ -32,29 +38,30 @@ Phase 1 frontend foundation for **DWAYZ Forex Academy**, a Forex education platf
 │   │   ├── CourseCard.tsx
 │   │   ├── CourseDiagram.tsx
 │   │   ├── CoursePreviewModal.tsx
+│   │   ├── FaqAssistant.tsx
 │   │   ├── FeatureStrip.tsx
 │   │   ├── Footer.tsx
 │   │   ├── Header.tsx
 │   │   ├── Hero.tsx
 │   │   └── HomeSections.tsx
 │   ├── data/
-│   │   └── academyData.ts        # Brand constants, curriculum, resources, glossary, sample blog data
+│   │   └── academyData.ts        # Brand constants, UGX tiers, curriculum, resources, glossary
 │   ├── pages/                    # Dedicated route views
 │   │   ├── AboutPage.tsx
 │   │   ├── BlogPage.tsx
 │   │   ├── ContactPage.tsx
 │   │   ├── CoursesPage.tsx
 │   │   └── ResourcesPage.tsx
-│   ├── App.tsx                   # Route management & lazy-loaded page views
+│   ├── App.tsx                   # Route management, lazy-loaded pages & FAQ assistant shell
 │   ├── index.css                 # Tailwind theme tokens, typography & responsive utilities
 │   ├── main.tsx                  # React entry point
 │   └── types.ts                  # Shared TypeScript interfaces
-├── .env.example                  # Environment variable template (Phase 1 + future Supabase)
+├── .env.example                  # Environment variable template (HF_TOKEN + future Supabase)
 ├── .gitignore                    # Excludes node_modules, dist, .env*, .vercel
 ├── index.html                    # Entry HTML with fonts, favicon, and OpenGraph metadata
 ├── package.json                  # Scripts & dependencies
 ├── tsconfig.json                 # TypeScript configuration
-├── vercel.json                   # Vercel SPA rewrites, security headers & cache rules
+├── vercel.json                   # Vercel SPA + /api/* rewrites, security headers & cache rules
 └── vite.config.ts                # Vite build & static asset copy plugin
 ```
 
@@ -100,9 +107,12 @@ The production bundle is output to `dist/`.
 
 ## Environment Variables
 
-Phase 1 requires **no environment variables** to run or build.
+To enable the floating AI FAQ assistant (`/api/faq`), configure a **server-side** Hugging Face token:
 
-Refer to `.env.example` for optional public configuration and future Phase 2 placeholders (such as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`). Never store private keys or service-role credentials in `VITE_*` variables or commit `.env` files to Git.
+- `HF_TOKEN` — Your Hugging Face access token with Inference Providers permission (add in `.env.local` locally and in **Vercel → Project Settings → Environment Variables**).
+- `HF_MODEL` *(optional)* — Defaults to `meta-llama/Llama-3.1-8B-Instruct:fastest`.
+
+Refer to `.env.example` for exact variable names and Phase 3 Supabase placeholders. Never store `HF_TOKEN` or service-role keys in `VITE_*` variables or commit `.env` files to Git.
 
 ---
 
@@ -146,11 +156,11 @@ Verify on GitHub that `.env` and `node_modules/` are **not** uploaded (`.gitigno
    - **Output Directory:** `dist`
    - **Install Command:** `npm install`
 
-### 5. Configure Environment Variables (Optional / Future Phases)
+### 5. Configure Environment Variables
 
-1. Before clicking Deploy (or later under **Project → Settings → Environment Variables**), add any needed `VITE_*` variables listed in `.env.example`.
-2. For Phase 1, no environment variables are required.
-3. In Phase 2 (Supabase), add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for **Production**, **Preview**, and **Development** environments, then redeploy.
+1. Before clicking Deploy (or under **Project → Settings → Environment Variables**), add `HF_TOKEN` (from Hugging Face) and optionally `HF_MODEL` for **Production**, **Preview**, and **Development** environments.
+2. Never add `VITE_` to `HF_TOKEN`—it is read exclusively on the server inside `/api/faq`.
+3. In Phase 3 (Supabase), add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, then redeploy.
 
 ### 6. Deploy
 

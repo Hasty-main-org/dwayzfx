@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { ASSETS, COURSES } from '../data/academyData';
+import React, { useRef, useState } from 'react';
+import { ArrowDown, ArrowRight, Check, MessageCircle } from 'lucide-react';
+import { ASSETS, BRAND, COURSE_TIERS, COURSES } from '../data/academyData';
 import { CourseItem, CourseLevel } from '../types';
 import { CourseCard } from '../components/CourseCard';
 
@@ -17,11 +18,19 @@ const FILTER_OPTIONS: ('All' | CourseLevel)[] = [
 export const CoursesPage: React.FC<CoursesPageProps> = ({ onSelectCourse }) => {
   const [activeFilter, setActiveFilter] = useState<'All' | CourseLevel>('All');
   const [imgError, setImgError] = useState(false);
+  const modulesSectionRef = useRef<HTMLElement | null>(null);
 
   const filteredCourses =
     activeFilter === 'All'
       ? COURSES
       : COURSES.filter((course) => course.level === activeFilter);
+
+  const handleExploreTierModules = (level?: CourseLevel | 'All') => {
+    if (level) {
+      setActiveFilter(level);
+    }
+    modulesSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
     <div className="bg-[#F6F8FB] text-[#030B1C]">
@@ -37,12 +46,12 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onSelectCourse }) => {
                 Structured Forex Curriculum
               </h1>
               <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#B8C2D2] sm:text-lg">
-                Explore the nine core modules designed to build foundational market literacy,
-                objective price-action skills, capital preservation habits, and emotional
-                discipline.
+                Start with our Free Course, focus specifically on mindset in the Psychological
+                Part, or complete all nine structured modules in the Full Course.
               </p>
               <p className="mt-4 text-xs text-[#B8C2D2]">
-                Design Preview · Select any module card to inspect its planned lesson outline.
+                Tuition displayed in Ugandan Shillings (UGX) · Select any module card below to
+                inspect its lesson outline.
               </p>
             </div>
 
@@ -65,8 +74,125 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onSelectCourse }) => {
         </div>
       </section>
 
+      {/* UGX Course Tiers */}
+      <section className="border-b border-[#07152B]/10 bg-white">
+        <div className="mx-auto max-w-[1320px] px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+            <div>
+              <p className="text-xs font-semibold tracking-[0.2em] text-[#D99B13] uppercase">
+                Study Tracks & Tuition
+              </p>
+              <h2 className="mt-2 font-display text-2xl font-bold tracking-tight text-[#030B1C] sm:text-3xl">
+                Choose Your Learning Path (UGX)
+              </h2>
+            </div>
+            <a
+              href={BRAND.whatsappCommunityUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[#030B1C]/20 px-4 py-2 text-sm font-semibold text-[#030B1C] transition-colors hover:border-[#D99B13] hover:text-[#D99B13]"
+            >
+              <MessageCircle className="h-4 w-4 text-[#D99B13]" />
+              <span>Join WhatsApp Community</span>
+              <ArrowRight className="h-4 w-4" />
+            </a>
+          </div>
+
+          <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
+            {COURSE_TIERS.map((tier) => {
+              const isHighlighted = Boolean(tier.recommended);
+              return (
+                <article
+                  key={tier.id}
+                  className={`flex flex-col justify-between rounded-2xl border p-6 sm:p-7 ${
+                    isHighlighted
+                      ? 'border-[#F4BE2C] bg-[#030B1C] text-white'
+                      : 'border-[#07152B]/15 bg-[#F8FAFC] text-[#030B1C]'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span
+                        className={`text-xs font-semibold tracking-[0.16em] uppercase ${
+                          isHighlighted ? 'text-[#F4BE2C]' : 'text-[#D99B13]'
+                        }`}
+                      >
+                        {tier.categoryLabel}
+                      </span>
+                      {isHighlighted && (
+                        <span className="font-mono-tabular text-[11px] font-semibold text-[#F4BE2C] uppercase">
+                          Complete Track
+                        </span>
+                      )}
+                    </div>
+
+                    <h3 className="mt-3 font-display text-2xl font-bold">
+                      {tier.name}
+                    </h3>
+
+                    <div className="mt-4 flex items-baseline gap-2.5 border-b border-current/10 pb-4">
+                      <span className="font-mono-tabular text-3xl font-bold tracking-tight">
+                        {tier.priceLabel}
+                      </span>
+                      <span
+                        className={`text-xs ${
+                          isHighlighted ? 'text-[#B8C2D2]' : 'text-[#475569]'
+                        }`}
+                      >
+                        {tier.currencyNote}
+                      </span>
+                    </div>
+
+                    <p
+                      className={`mt-4 text-sm leading-relaxed ${
+                        isHighlighted ? 'text-[#B8C2D2]' : 'text-[#334155]'
+                      }`}
+                    >
+                      {tier.summary}
+                    </p>
+
+                    <ul className="mt-5 space-y-2.5">
+                      {tier.includes.map((item) => (
+                        <li key={item} className="flex items-start gap-2.5 text-sm">
+                          <Check
+                            className={`mt-0.5 h-4 w-4 shrink-0 ${
+                              isHighlighted ? 'text-[#F4BE2C]' : 'text-[#D99B13]'
+                            }`}
+                          />
+                          <span className={isHighlighted ? 'text-white/90' : 'text-[#334155]'}>
+                            {item}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="mt-7 pt-2 flex flex-col gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleExploreTierModules(tier.filterLevel)}
+                      className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors cursor-pointer ${
+                        isHighlighted
+                          ? 'bg-[#F4BE2C] text-[#030B1C] hover:bg-[#D99B13]'
+                          : 'bg-[#030B1C] text-white hover:bg-[#07152B]'
+                      }`}
+                    >
+                      <span>View Included Modules</span>
+                      <ArrowDown className="h-4 w-4" />
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
       {/* Filter Bar & Course Grid */}
-      <section className="mx-auto max-w-[1320px] px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+      <section
+        ref={modulesSectionRef}
+        className="mx-auto max-w-[1320px] px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
+      >
         <div className="flex flex-col justify-between gap-4 border-b border-[#07152B]/15 pb-6 sm:flex-row sm:items-center">
           <div
             className="flex flex-wrap items-center gap-2"

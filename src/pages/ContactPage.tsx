@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, CheckCircle2, Info } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Info, MessageCircle } from 'lucide-react';
 import { BRAND } from '../data/academyData';
 
 export interface ContactFormPayload {
@@ -115,6 +115,19 @@ export const ContactPage: React.FC = () => {
                 {BRAND.slogan} Our educational focus centres on structured market knowledge,
                 discipline, and risk awareness.
               </p>
+
+              <div className="mt-6">
+                <a
+                  href={BRAND.whatsappCommunityUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[46px] w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-[#F4BE2C] px-5 py-2.5 text-sm font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13]"
+                >
+                  <MessageCircle className="h-4 w-4 shrink-0" />
+                  <span>Join WhatsApp Community</span>
+                  <ArrowRight className="h-4 w-4 shrink-0" />
+                </a>
+              </div>
 
               <div className="mt-6 border-t border-white/10 pt-5">
                 <div className="flex items-start gap-3">
