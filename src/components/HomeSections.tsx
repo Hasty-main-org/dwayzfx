@@ -10,6 +10,7 @@ import {
 } from '../data/academyData';
 import { CourseItem, PageId } from '../types';
 import { CourseCard } from './CourseCard';
+import { HomeMarketCommunitySection } from './HomeMarketCommunitySection';
 
 interface HomeSectionsProps {
   onNavigate: (page: PageId) => void;
@@ -325,6 +326,12 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
           </div>
         </motion.div>
       </section>
+
+      {/* 5B. Live Market Chart & Community Workspace (Above Final Get Started Banner) */}
+      <HomeMarketCommunitySection
+        onNavigate={onNavigate}
+        onSelectCourse={onSelectCourse}
+      />
 
       {/* 6. Final Call to Action */}
       <section className="bg-[#030B1C] text-white border-t border-white/10">

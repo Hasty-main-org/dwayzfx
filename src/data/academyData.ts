@@ -4,6 +4,7 @@ import {
   CourseTier,
   GlossaryEntry,
   LearningStage,
+  MarketInstrument,
   ResourceCategory,
 } from '../types';
 
@@ -611,4 +612,66 @@ export const FAQ_STARTER_PROMPTS: string[] = [
   'What is included in the Free Course?',
   'How do I join the WhatsApp community?',
 ];
+
+export const HOMEPAGE_INSTRUMENTS: MarketInstrument[] = [
+  {
+    id: 'eurusd',
+    symbol: 'EUR/USD',
+    tvSymbol: 'FX:EURUSD',
+    label: 'EUR/USD',
+    category: 'Major Pair · London & NY Flow',
+    studyNote:
+      'Study clean higher-timeframe swing structure, London-New York session overlaps, and horizontal support/resistance reactions.',
+    chartUrl: 'https://www.tradingview.com/chart/?symbol=FX%3AEURUSD',
+  },
+  {
+    id: 'gbpusd',
+    symbol: 'GBP/USD',
+    tvSymbol: 'FX:GBPUSD',
+    label: 'GBP/USD',
+    category: 'Major Pair · Intraday Liquidity',
+    studyNote:
+      'Observe liquidity sweeps around daily highs and lows, impulsive displacement candles, and structured pullback zones.',
+    chartUrl: 'https://www.tradingview.com/chart/?symbol=FX%3AGBPUSD',
+  },
+  {
+    id: 'usdjpy',
+    symbol: 'USD/JPY',
+    tvSymbol: 'FX:USDJPY',
+    label: 'USD/JPY',
+    category: 'Major Pair · Tokyo & NY Sessions',
+    studyNote:
+      'Track trend continuation patterns, Asian range boundaries, and clean risk invalidation levels beyond key swing points.',
+    chartUrl: 'https://www.tradingview.com/chart/?symbol=FX%3AUSDJPY',
+  },
+  {
+    id: 'xauusd',
+    symbol: 'XAU/USD',
+    tvSymbol: 'OANDA:XAUUSD',
+    label: 'Gold (XAU/USD)',
+    category: 'Commodity · Supply & Demand Study',
+    studyNote:
+      'Examine high-momentum displacement, fair value gaps, and strict position-sizing discipline on volatile gold swings.',
+    chartUrl: 'https://www.tradingview.com/chart/?symbol=OANDA%3AXAUUSD',
+  },
+];
+
+export const COMMUNITY_HIGHLIGHTS = [
+  {
+    title: 'Live Markets',
+    description:
+      'Discuss active London and New York session structure and key levels objectively with peers.',
+  },
+  {
+    title: 'Talk to Experienced Traders',
+    description:
+      'Ask structured questions about chart markups, risk ratios, and mindset habits directly inside the group.',
+  },
+  {
+    title: 'Make Friends & Grow Together',
+    description:
+      'Build accountability alongside focused DWAYZ students committed to steady, patient growth.',
+  },
+] as const;
+
 

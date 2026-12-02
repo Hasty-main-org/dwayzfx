@@ -80,3 +80,14 @@ export interface FaqMessage {
   content: string;
 }
 
+export interface MarketInstrument {
+  id: string;
+  symbol: string;
+  tvSymbol: string;
+  label: string;
+  category: string;
+  studyNote: string;
+  chartUrl: string;
+}
+
+
