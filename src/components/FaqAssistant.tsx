@@ -4,7 +4,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   BookOpen,
-  HelpCircle,
+  Bot,
   Loader2,
   MessageCircle,
   RotateCcw,
@@ -197,13 +197,16 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({
           <motion.button
             type="button"
             whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.98 }}
+            whileTap={{ scale: 0.97 }}
+            transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
             onClick={() => setIsOpen(true)}
-            aria-label="Open DWAYZ FAQ AI Assistant"
-            className="inline-flex min-h-[46px] items-center gap-2.5 rounded-2xl border border-[#F4BE2C]/80 bg-[#030B1C] px-4 py-2.5 text-sm font-semibold text-white shadow-xl transition-colors hover:bg-[#07152B] hover:text-[#F4BE2C] cursor-pointer"
+            aria-label="Open DWAYZ Assistant Bot"
+            className="inline-flex min-h-[48px] items-center gap-2.5 rounded-full border border-[#F4BE2C]/80 bg-[#07152B] pl-2.5 pr-4 py-2 text-sm font-semibold text-white shadow-lg transition-colors duration-150 hover:border-[#F4BE2C] hover:bg-[#0B1E3D] cursor-pointer"
           >
-            <HelpCircle className="h-4 w-4 shrink-0 text-[#F4BE2C]" aria-hidden="true" />
-            <span>Ask DWAYZ FAQ</span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F4BE2C] text-[#030B1C]">
+              <Bot className="h-[18px] w-[18px]" strokeWidth={2.2} aria-hidden="true" />
+            </span>
+            <span className="whitespace-nowrap">Ask Bot</span>
           </motion.button>
         </motion.div>
       ) : (
