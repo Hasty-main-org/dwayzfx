@@ -13,6 +13,8 @@ Phase 2 build for **DWAYZ Forex Academy**, a Forex education platform built with
 
 - **Framework:** React 19 + TypeScript + Vite 8
 - **Styling:** Tailwind CSS v4 (`@tailwindcss/vite`)
+- **Motion:** Framer Motion (`motion/react`) with user `prefers-reduced-motion` compliance
+- **Quantitative & Topic ML:** TensorFlow.js (`@tensorflow/tfjs`) powering the interactive Risk & Expectancy Simulator and in-browser FAQ module matching
 - **Icons:** Lucide React (`lucide-react`)
 - **AI FAQ Backend:** Vercel Serverless Function (`/api/faq`) & local Express proxy (`server.ts`) calling Hugging Face Inference Providers (`https://router.huggingface.co/v1/chat/completions`)
 - **Routing:** Client-side History API routing (`/`, `/courses`, `/about`, `/resources`, `/blog`, `/contact`) with Vercel SPA fallback
@@ -43,7 +45,10 @@ Phase 2 build for **DWAYZ Forex Academy**, a Forex education platform built with
 │   │   ├── Footer.tsx
 │   │   ├── Header.tsx
 │   │   ├── Hero.tsx
-│   │   └── HomeSections.tsx
+│   │   ├── HomeSections.tsx
+│   │   └── RiskExpectancyLab.tsx
+│   ├── utils/
+│   │   └── tfTopicMatcher.ts     # Client-side TensorFlow.js cosine similarity matcher
 │   ├── data/
 │   │   └── academyData.ts        # Brand constants, UGX tiers, curriculum, resources, glossary
 │   ├── pages/                    # Dedicated route views

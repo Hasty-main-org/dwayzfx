@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowRight,
   ArrowUpRight,
+  BookOpen,
   HelpCircle,
   Loader2,
   MessageCircle,
@@ -10,10 +13,12 @@ import {
   X,
 } from 'lucide-react';
 import { BRAND, FAQ_STARTER_PROMPTS } from '../data/academyData';
-import { FaqMessage, PageId } from '../types';
+import { CourseItem, FaqMessage, PageId } from '../types';
+import { matchCurriculumWithTf, MatchedTopic } from '../utils/tfTopicMatcher';
 
 interface FaqAssistantProps {
   onNavigate?: (page: PageId) => void;
+  onSelectCourse?: (course: CourseItem) => void;
 }
 
 const INITIAL_ASSISTANT_MESSAGE: FaqMessage = {
@@ -24,6 +29,7 @@ const INITIAL_ASSISTANT_MESSAGE: FaqMessage = {
 
 const MAX_INPUT_CHARS = 600;
 const URL_REGEX = /(https:\/\/[^\s)]+)/g;
+const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
 
 function renderSafeMessageText(text: string): React.ReactNode {
   const lines = text.split('\n');
@@ -53,9 +59,13 @@ function renderSafeMessageText(text: string): React.ReactNode {
   });
 }
 
-export const FaqAssistant: React.FC<FaqAssistantProps> = ({ onNavigate }) => {
+export const FaqAssistant: React.FC<FaqAssistantProps> = ({
+  onNavigate,
+  onSelectCourse,
+}) => {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<FaqMessage[]>([INITIAL_ASSISTANT_MESSAGE]);
+  const [matchedTopics, setMatchedTopics] = useState<MatchedTopic[]>([]);
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -79,14 +89,14 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({ onNavigate }) => {
     if (isOpen) {
       const timer = window.setTimeout(() => {
         inputRef.current?.focus();
-      }, 80);
+      }, 90);
       return () => window.clearTimeout(timer);
     }
   }, [isOpen]);
 
   useEffect(() => {
     listEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages, isLoading, errorMessage, isOpen]);
+  }, [messages, isLoading, errorMessage, matchedTopics, isOpen]);
 
   const sendQuestion = async (rawQuestion: string, appendUserTurn = true) => {
     const trimmed = rawQuestion.trim();
@@ -112,6 +122,12 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({ onNavigate }) => {
       .map((m) => ({ role: m.role, content: m.content }));
 
     setIsLoading(true);
+
+    // Run client-side TensorFlow.js cosine similarity topic matching alongside API FAQ call
+    void matchCurriculumWithTf(trimmed, 2)
+      .then((topics) => setMatchedTopics(topics))
+      .catch(() => setMatchedTopics([]));
+
     try {
       const response = await fetch('/api/faq', {
         method: 'POST',
@@ -159,6 +175,7 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({ onNavigate }) => {
   const handleReset = () => {
     if (isLoading) return;
     setMessages([INITIAL_ASSISTANT_MESSAGE]);
+    setMatchedTopics([]);
     setErrorMessage(null);
     setLastFailedQuestion(null);
     setInputValue('');
@@ -167,29 +184,39 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({ onNavigate }) => {
   const hasUserMessages = messages.some((m) => m.role === 'user');
 
   return (
-    <>
-      {/* Floating Trigger */}
-      {!isOpen && (
-        <div className="fixed right-4 bottom-4 z-40 sm:right-6 sm:bottom-6">
-          <button
+    <AnimatePresence>
+      {!isOpen ? (
+        <motion.div
+          key="faq-trigger"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 12 }}
+          transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+          className="fixed right-4 bottom-4 z-40 sm:right-6 sm:bottom-6"
+        >
+          <motion.button
             type="button"
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.98 }}
             onClick={() => setIsOpen(true)}
             aria-label="Open DWAYZ FAQ AI Assistant"
-            className="inline-flex min-h-[46px] items-center gap-2.5 rounded-2xl border border-[#F4BE2C] bg-[#030B1C] px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition-colors hover:bg-[#07152B] hover:text-[#F4BE2C] cursor-pointer"
+            className="inline-flex min-h-[46px] items-center gap-2.5 rounded-2xl border border-[#F4BE2C]/80 bg-[#030B1C] px-4 py-2.5 text-sm font-semibold text-white shadow-xl transition-colors hover:bg-[#07152B] hover:text-[#F4BE2C] cursor-pointer"
           >
             <HelpCircle className="h-4 w-4 shrink-0 text-[#F4BE2C]" aria-hidden="true" />
             <span>Ask DWAYZ FAQ</span>
-          </button>
-        </div>
-      )}
-
-      {/* Floating Assistant Drawer */}
-      {isOpen && (
-        <div
+          </motion.button>
+        </motion.div>
+      ) : (
+        <motion.div
+          key="faq-drawer"
+          initial={{ opacity: 0, y: 18, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 16, scale: 0.98 }}
+          transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
           role="dialog"
           aria-modal="false"
           aria-label="DWAYZ Forex Academy FAQ Assistant"
-          className="fixed inset-x-3 bottom-3 z-50 flex max-h-[min(82dvh,640px)] flex-col overflow-hidden rounded-2xl border border-[#F4BE2C]/45 bg-[#030B1C] text-white shadow-2xl sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-[400px]"
+          className="fixed inset-x-3 bottom-3 z-50 flex max-h-[min(82dvh,640px)] flex-col overflow-hidden rounded-2xl border border-[#F4BE2C]/40 bg-[#030B1C] text-white shadow-2xl sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-[400px]"
         >
           {/* Drawer Header */}
           <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#07152B] px-4 py-3">
@@ -249,8 +276,11 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({ onNavigate }) => {
             {messages.map((msg) => {
               const isUser = msg.role === 'user';
               return (
-                <div
+                <motion.div
                   key={msg.id}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
                   className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
@@ -262,7 +292,7 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({ onNavigate }) => {
                   >
                     {renderSafeMessageText(msg.content)}
                   </div>
-                </div>
+                </motion.div>
               );
             })}
 
@@ -285,6 +315,42 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({ onNavigate }) => {
                   ))}
                 </div>
               </div>
+            )}
+
+            {/* TensorFlow.js Matched Curriculum Topics */}
+            {matchedTopics.length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="rounded-xl border border-white/10 bg-[#07152B]/80 p-3 space-y-2"
+              >
+                <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-[#F4BE2C] uppercase">
+                  <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Relevant DWAYZ Modules</span>
+                </p>
+                <div className="flex flex-col gap-1.5">
+                  {matchedTopics.map((topic) => (
+                    <button
+                      key={topic.id}
+                      type="button"
+                      onClick={() => {
+                        if (topic.course && onSelectCourse) {
+                          onSelectCourse(topic.course);
+                        } else if (onNavigate) {
+                          setIsOpen(false);
+                          onNavigate('courses');
+                        }
+                      }}
+                      className="flex min-h-[38px] items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#030B1C] px-3 py-1.5 text-left text-xs transition-colors hover:border-[#F4BE2C] cursor-pointer"
+                    >
+                      <span className="truncate font-medium text-white">
+                        {topic.title}
+                      </span>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#F4BE2C]" />
+                    </button>
+                  ))}
+                </div>
+              </motion.div>
             )}
 
             {isLoading && (
@@ -373,8 +439,9 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({ onNavigate }) => {
               Educational FAQ only — no trade signals or financial advice.
             </p>
           </form>
-        </div>
+        </motion.div>
       )}
-    </>
+    </AnimatePresence>
   );
 };
+

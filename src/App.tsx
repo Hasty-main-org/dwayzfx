@@ -4,6 +4,7 @@
  */
 
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { CourseItem, PageId } from './types';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
@@ -85,7 +86,7 @@ export default function App() {
           target.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
         setPendingAnchor(null);
-      }, 120);
+      }, 180);
       return () => window.clearTimeout(timer);
     }
   }, [activePage, pendingAnchor]);
@@ -105,53 +106,68 @@ export default function App() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#030B1C] text-white">
-      <Header activePage={activePage} onNavigate={handleNavigate} />
+    <MotionConfig reducedMotion="user">
+      <div className="flex min-h-screen flex-col bg-[#030B1C] text-white">
+        <Header activePage={activePage} onNavigate={handleNavigate} />
 
-      <main className="flex-1">
-        {activePage === 'home' && (
-          <>
-            <Hero onNavigate={handleNavigate} />
-            <FeatureStrip />
-            <HomeSections
-              onNavigate={handleNavigate}
-              onSelectCourse={setSelectedCourse}
-            />
-          </>
-        )}
+        <main className="flex-1">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activePage}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            >
+              {activePage === 'home' && (
+                <>
+                  <Hero onNavigate={handleNavigate} />
+                  <FeatureStrip />
+                  <HomeSections
+                    onNavigate={handleNavigate}
+                    onSelectCourse={setSelectedCourse}
+                  />
+                </>
+              )}
 
-        {activePage !== 'home' && (
-          <Suspense
-            fallback={
-              <div className="mx-auto max-w-[1360px] px-4 py-20 text-center text-sm text-[#B8C2D2]">
-                Loading page...
-              </div>
-            }
-          >
-            {activePage === 'courses' && (
-              <CoursesPage onSelectCourse={setSelectedCourse} />
-            )}
+              {activePage !== 'home' && (
+                <Suspense
+                  fallback={
+                    <div className="mx-auto max-w-[1360px] px-4 py-20 text-center text-sm text-[#B8C2D2]">
+                      Loading page...
+                    </div>
+                  }
+                >
+                  {activePage === 'courses' && (
+                    <CoursesPage onSelectCourse={setSelectedCourse} />
+                  )}
 
-            {activePage === 'about' && <AboutPage onNavigate={handleNavigate} />}
+                  {activePage === 'about' && <AboutPage onNavigate={handleNavigate} />}
 
-            {activePage === 'resources' && <ResourcesPage />}
+                  {activePage === 'resources' && <ResourcesPage />}
 
-            {activePage === 'blog' && <BlogPage />}
+                  {activePage === 'blog' && <BlogPage />}
 
-            {activePage === 'contact' && <ContactPage />}
-          </Suspense>
-        )}
-      </main>
+                  {activePage === 'contact' && <ContactPage />}
+                </Suspense>
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
 
-      <Footer onNavigate={handleNavigate} />
+        <Footer onNavigate={handleNavigate} />
 
-      <CoursePreviewModal
-        course={selectedCourse}
-        onClose={() => setSelectedCourse(null)}
-        onNavigate={handleNavigate}
-      />
+        <CoursePreviewModal
+          course={selectedCourse}
+          onClose={() => setSelectedCourse(null)}
+          onNavigate={handleNavigate}
+        />
 
-      <FaqAssistant onNavigate={handleNavigate} />
-    </div>
+        <FaqAssistant
+          onNavigate={handleNavigate}
+          onSelectCourse={setSelectedCourse}
+        />
+      </div>
+    </MotionConfig>
   );
 }

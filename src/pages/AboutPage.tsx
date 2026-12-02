@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import { ArrowRight } from 'lucide-react';
 import {
   ABOUT_APPROACH_STEPS,
@@ -12,13 +13,15 @@ interface AboutPageProps {
   onNavigate: (page: PageId) => void;
 }
 
+const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
+
 export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
   const [imgError, setImgError] = useState(false);
 
   return (
     <div className="bg-white text-[#030B1C]">
       {/* Page Header */}
-      <section className="border-b border-[#F4BE2C]/30 bg-[#030B1C] text-white">
+      <section className="border-b border-[#F4BE2C]/25 bg-[#030B1C] text-white">
         <div className="mx-auto max-w-[1320px] px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
           <p className="text-xs font-semibold tracking-[0.2em] text-[#F4BE2C] uppercase">
             About Us
@@ -35,12 +38,18 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
 
       {/* Introduction to DWAYZ Forex Academy */}
       <section className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
-        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.38, ease: EASE_OUT_EXPO }}
+          className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14"
+        >
           <div className="lg:col-span-6">
             <p className="text-xs font-semibold tracking-[0.2em] text-[#D99B13] uppercase">
               Who We Are
             </p>
-            <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#030B1C] sm:text-4xl">
+            <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#030B1C] sm:text-4xl text-balance">
               An Academy Built Around Process Over Hype
             </h2>
             <p className="mt-5 text-base leading-relaxed text-[#334155]">
@@ -58,27 +67,27 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
           </div>
 
           <div className="lg:col-span-6">
-            <div className="overflow-hidden rounded-2xl border border-[#07152B]/15 bg-[#F8FAFC] p-2">
+            <div className="overflow-hidden rounded-2xl border border-[#07152B]/12 bg-[#F8FAFC]">
               {!imgError ? (
                 <img
                   src={ASSETS.aboutDesk}
                   alt="Study books, risk management notebook, and clean price chart display"
                   referrerPolicy="no-referrer"
                   onError={() => setImgError(true)}
-                  className="aspect-[4/3] w-full rounded-xl object-cover"
+                  className="aspect-[4/3] w-full object-cover"
                 />
               ) : (
-                <div className="aspect-[4/3] w-full rounded-xl bg-[#07152B]" />
+                <div className="aspect-[4/3] w-full bg-[#07152B]" />
               )}
             </div>
           </div>
-        </div>
+        </motion.div>
       </section>
 
       {/* Our Vision */}
-      <section className="border-y border-[#F4BE2C]/30 bg-[#07152B] text-white">
+      <section className="border-y border-[#F4BE2C]/25 bg-[#07152B] text-white">
         <div className="mx-auto max-w-[1100px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
-          <div className="rounded-2xl border border-[#F4BE2C]/40 bg-[#030B1C] px-6 py-10 sm:px-12 sm:py-14 text-center">
+          <div className="rounded-2xl border border-[#F4BE2C]/35 bg-[#030B1C] px-6 py-10 sm:px-12 sm:py-14 text-center">
             <p className="text-xs font-semibold tracking-[0.22em] text-[#F4BE2C] uppercase">
               Our Vision
             </p>
@@ -91,7 +100,13 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
 
       {/* Our Philosophy */}
       <section className="bg-[#F6F8FB] text-[#030B1C]">
-        <div className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.12 }}
+          transition={{ duration: 0.38, ease: EASE_OUT_EXPO }}
+          className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8"
+        >
           <div className="max-w-2xl">
             <p className="text-xs font-semibold tracking-[0.2em] text-[#D99B13] uppercase">
               Core Principles
@@ -107,9 +122,11 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
 
           <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
             {ABOUT_PHILOSOPHY.map((item, idx) => (
-              <div
+              <motion.div
                 key={item.title}
-                className="rounded-2xl border border-[#07152B]/15 bg-white p-6 flex flex-col justify-between"
+                whileHover={{ y: -2 }}
+                transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
+                className="rounded-2xl border border-[#07152B]/12 bg-white p-6 flex flex-col justify-between"
               >
                 <div>
                   <span className="font-mono-tabular text-xs font-semibold text-[#D99B13]">
@@ -122,15 +139,21 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
                     {item.description}
                   </p>
                 </div>
-              </div>
+              </motion.div>
             ))}
           </div>
-        </div>
+        </motion.div>
       </section>
 
       {/* Our Approach: Learn -> Understand -> Practice -> Evaluate -> Improve */}
       <section className="bg-white text-[#030B1C]">
-        <div className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.12 }}
+          transition={{ duration: 0.38, ease: EASE_OUT_EXPO }}
+          className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8"
+        >
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
               <p className="text-xs font-semibold tracking-[0.2em] text-[#D99B13] uppercase">
@@ -150,8 +173,10 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
 
           <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
             {ABOUT_APPROACH_STEPS.map((stage) => (
-              <div
+              <motion.div
                 key={stage.step}
+                whileHover={{ y: -2 }}
+                transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
                 className="rounded-2xl border border-[#07152B]/15 bg-[#030B1C] p-6 text-white"
               >
                 <span className="font-mono-tabular text-xs font-semibold text-[#F4BE2C]">
@@ -163,7 +188,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
                 <p className="mt-2.5 text-sm leading-relaxed text-[#B8C2D2]">
                   {stage.description}
                 </p>
-              </div>
+              </motion.div>
             ))}
           </div>
 
@@ -186,7 +211,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
-        </div>
+        </motion.div>
       </section>
     </div>
   );

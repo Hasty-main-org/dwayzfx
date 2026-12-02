@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import { Check, RotateCcw, Search } from 'lucide-react';
 import {
   GLOSSARY_ENTRIES,
@@ -7,6 +8,7 @@ import {
 } from '../data/academyData';
 import { CourseDiagramType } from '../types';
 import { CourseDiagram } from '../components/CourseDiagram';
+import { RiskExpectancyLab } from '../components/RiskExpectancyLab';
 
 const ILLUSTRATION_OPTIONS: { label: string; type: CourseDiagramType; caption: string }[] = [
   {
@@ -84,6 +86,13 @@ export const ResourcesPage: React.FC = () => {
 
           {/* Quick Category Jump Bar */}
           <div className="mt-8 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => scrollToCategory('risk-simulator')}
+              className="min-h-[42px] rounded-lg border border-[#F4BE2C] bg-[#F4BE2C] px-3.5 py-2 text-xs font-bold text-[#030B1C] transition-colors hover:bg-[#D99B13] cursor-pointer"
+            >
+              Risk & Expectancy Lab
+            </button>
             {RESOURCE_CATEGORIES.map((category) => (
               <button
                 key={category.id}
@@ -96,6 +105,22 @@ export const ResourcesPage: React.FC = () => {
             ))}
           </div>
         </div>
+      </section>
+
+      {/* TensorFlow.js Quantitative Risk & Expectancy Lab */}
+      <section
+        id="resource-risk-simulator"
+        className="scroll-mt-24 border-b border-[#07152B]/10 bg-[#F6F8FB]"
+      >
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.12 }}
+          transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
+          className="mx-auto max-w-[1320px] px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
+        >
+          <RiskExpectancyLab />
+        </motion.div>
       </section>
 
       {/* Six Resource Categories Overview */}

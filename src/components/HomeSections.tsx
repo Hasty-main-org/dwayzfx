@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, BookMarked, CheckSquare, Layers, MessageCircle, ShieldCheck } from 'lucide-react';
 import {
   ASSETS,
@@ -16,6 +17,7 @@ interface HomeSectionsProps {
 }
 
 const PILLAR_ICONS = [Layers, BookMarked, ShieldCheck, CheckSquare];
+const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
 
 export const HomeSections: React.FC<HomeSectionsProps> = ({
   onNavigate,
@@ -31,7 +33,13 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
     <>
       {/* 1. Welcome Section */}
       <section className="bg-white text-[#030B1C]">
-        <div className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
+          className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24"
+        >
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
             <div className="lg:col-span-7">
               <p className="text-xs font-semibold tracking-[0.2em] text-[#D99B13] uppercase">
@@ -67,30 +75,36 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
             </div>
 
             <div className="lg:col-span-5">
-              <div className="overflow-hidden rounded-2xl border border-[#07152B]/15 bg-[#F8FAFC] p-2">
+              <div className="overflow-hidden rounded-2xl border border-[#07152B]/12 bg-[#F8FAFC]">
                 {!welcomeImgError ? (
                   <img
                     src={ASSETS.aboutDesk}
                     alt="Structured Forex education study materials, notebooks, and price action chart monitor"
                     referrerPolicy="no-referrer"
                     onError={() => setWelcomeImgError(true)}
-                    className="aspect-[4/3] w-full rounded-xl object-cover"
+                    className="aspect-[4/3] w-full object-cover"
                   />
                 ) : (
-                  <div className="flex aspect-[4/3] w-full items-center justify-center rounded-xl bg-[#07152B] p-6 text-center text-sm text-[#B8C2D2]">
+                  <div className="flex aspect-[4/3] w-full items-center justify-center bg-[#07152B] p-6 text-center text-sm text-[#B8C2D2]">
                     Structured Forex Education Workspace
                   </div>
                 )}
               </div>
             </div>
           </div>
-        </div>
+        </motion.div>
       </section>
 
       {/* 2. Our Vision (Official Statement) */}
-      <section className="border-y border-[#F4BE2C]/30 bg-[#030B1C] text-white">
-        <div className="mx-auto max-w-[1100px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24">
-          <div className="rounded-2xl border border-[#F4BE2C]/40 bg-[#07152B] px-6 py-10 sm:px-12 sm:py-14 text-center">
+      <section className="border-y border-[#F4BE2C]/25 bg-[#030B1C] text-white">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
+          className="mx-auto max-w-[1100px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24"
+        >
+          <div className="rounded-2xl border border-[#F4BE2C]/30 bg-[#07152B] px-6 py-10 sm:px-12 sm:py-14 text-center">
             <div className="mx-auto flex items-center justify-center gap-3">
               <span className="h-px w-8 bg-[#F4BE2C]" aria-hidden="true" />
               <h2 className="text-xs font-semibold tracking-[0.22em] text-[#F4BE2C] uppercase">
@@ -107,18 +121,24 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
               {BRAND.name} <span className="mx-2 text-[#F4BE2C]">·</span> {BRAND.tagline}
             </p>
           </div>
-        </div>
+        </motion.div>
       </section>
 
       {/* 3. Learning Path (10-stage progression) */}
       <section className="bg-[#F6F8FB] text-[#030B1C]">
-        <div className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.12 }}
+          transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
+          className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24"
+        >
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div>
               <p className="text-xs font-semibold tracking-[0.2em] text-[#D99B13] uppercase">
                 Curriculum Architecture
               </p>
-              <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#030B1C] sm:text-4xl">
+              <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#030B1C] sm:text-4xl text-balance">
                 The 10-Stage Learning Path
               </h2>
             </div>
@@ -140,7 +160,7 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
                   className={`flex flex-col items-start justify-between rounded-xl border p-4 text-left transition-colors duration-150 cursor-pointer ${
                     isSelected
                       ? 'border-[#F4BE2C] bg-[#030B1C] text-white'
-                      : 'border-[#07152B]/15 bg-white text-[#030B1C] hover:border-[#D99B13]'
+                      : 'border-[#07152B]/12 bg-white text-[#030B1C] hover:border-[#D99B13]'
                   }`}
                 >
                   <div className="flex w-full items-center justify-between">
@@ -168,48 +188,65 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
             })}
           </div>
 
-          {/* Active Stage Inspector */}
-          <div className="mt-6 flex flex-col justify-between gap-4 rounded-2xl border border-[#07152B]/15 bg-white p-6 sm:flex-row sm:items-center">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-medium text-[#64748B]">
-                <span className="font-mono-tabular font-semibold text-[#D99B13]">
-                  Stage {activeStage.step} of 10
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>Learning Progression</span>
-              </div>
-              <h3 className="mt-1 font-display text-xl font-bold text-[#030B1C]">
-                {activeStage.title}
-              </h3>
-              <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[#334155]">
-                {activeStage.summary}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('courses')}
-              className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-lg border border-[#030B1C] px-5 py-2.5 text-sm font-semibold text-[#030B1C] transition-colors hover:bg-[#030B1C] hover:text-white cursor-pointer"
-            >
-              <span>Explore Curriculum</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
+          {/* Active Stage Inspector with AnimatePresence */}
+          <div className="mt-6 overflow-hidden rounded-2xl border border-[#07152B]/12 bg-white p-6">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeStage.step}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+                className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center"
+              >
+                <div>
+                  <div className="flex items-center gap-2 text-xs font-medium text-[#64748B]">
+                    <span className="font-mono-tabular font-semibold text-[#D99B13]">
+                      Stage {activeStage.step} of 10
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>Learning Progression</span>
+                  </div>
+                  <h3 className="mt-1 font-display text-xl font-bold text-[#030B1C]">
+                    {activeStage.title}
+                  </h3>
+                  <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[#334155]">
+                    {activeStage.summary}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('courses')}
+                  className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-lg border border-[#030B1C] px-5 py-2.5 text-sm font-semibold text-[#030B1C] transition-colors hover:bg-[#030B1C] hover:text-white cursor-pointer"
+                >
+                  <span>Explore Curriculum</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </motion.div>
+            </AnimatePresence>
           </div>
-        </div>
+        </motion.div>
       </section>
 
       {/* 4. Featured Courses */}
       <section className="bg-white text-[#030B1C]">
-        <div className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.12 }}
+          transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
+          className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24"
+        >
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
               <p className="text-xs font-semibold tracking-[0.2em] text-[#D99B13] uppercase">
-                Course Previews
+                Core Curriculum
               </p>
-              <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#030B1C] sm:text-4xl">
+              <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#030B1C] sm:text-4xl text-balance">
                 Featured Academy Modules
               </h2>
               <p className="mt-2 text-sm text-[#475569]">
-                Representative sample courses from the upcoming DWAYZ Forex Academy curriculum.
+                Key modules spanning Forex foundations, price action, market structure, and risk control.
               </p>
             </div>
 
@@ -233,12 +270,18 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
               />
             ))}
           </div>
-        </div>
+        </motion.div>
       </section>
 
       {/* 5. Why DWAYZ? */}
       <section className="border-t border-[#F4BE2C]/25 bg-[#07152B] text-white">
-        <div className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.12 }}
+          transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
+          className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24"
+        >
           <div className="max-w-2xl">
             <p className="text-xs font-semibold tracking-[0.2em] text-[#F4BE2C] uppercase">
               Educational Standards
@@ -256,8 +299,10 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
             {WHY_DWAYZ_PILLARS.map((pillar, idx) => {
               const Icon = PILLAR_ICONS[idx];
               return (
-                <div
+                <motion.div
                   key={pillar.number}
+                  whileHover={{ y: -3 }}
+                  transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
                   className="flex flex-col justify-between rounded-2xl border border-[#F4BE2C]/25 bg-[#030B1C] p-6"
                 >
                   <div>
@@ -274,19 +319,19 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
                       {pillar.description}
                     </p>
                   </div>
-                </div>
+                </motion.div>
               );
             })}
           </div>
-        </div>
+        </motion.div>
       </section>
 
       {/* 6. Final Call to Action */}
       <section className="bg-[#030B1C] text-white border-t border-white/10">
         <div className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
-          <div className="flex flex-col items-start justify-between gap-8 rounded-2xl border border-[#F4BE2C]/45 bg-[#07152B] px-6 py-10 sm:px-10 sm:py-12 lg:flex-row lg:items-center">
+          <div className="flex flex-col items-start justify-between gap-8 rounded-2xl border border-[#F4BE2C]/35 bg-[#07152B] px-6 py-10 sm:px-10 sm:py-12 lg:flex-row lg:items-center">
             <div>
-              <h2 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
+              <h2 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl text-balance">
                 Your Learning Journey Starts Here.
               </h2>
               <p className="mt-2.5 text-base text-[#B8C2D2] sm:text-lg">
@@ -298,7 +343,7 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
                 href={BRAND.whatsappCommunityUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg border border-[#F4BE2C]/55 px-5 py-3.5 text-sm font-semibold text-[#F4BE2C] transition-colors hover:border-[#F4BE2C] hover:bg-[#F4BE2C]/10"
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg border border-[#F4BE2C]/50 px-5 py-3.5 text-sm font-semibold text-[#F4BE2C] transition-colors hover:border-[#F4BE2C] hover:bg-[#F4BE2C]/10"
               >
                 <MessageCircle className="h-4 w-4 shrink-0" />
                 <span>Join WhatsApp Community</span>
@@ -318,3 +363,4 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
     </>
   );
 };
+

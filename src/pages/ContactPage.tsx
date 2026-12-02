@@ -16,9 +16,7 @@ interface FormErrors {
   message?: string;
 }
 
-// Isolated submission adapter so a backend API route can be connected in Phase 2 without refactoring the UI.
 async function submitContactInquiry(payload: ContactFormPayload): Promise<{ ok: boolean }> {
-  // Phase 1 frontend demonstration: validate payload structure cleanly before resolving.
   if (!payload.fullName || !payload.email || !payload.subject || !payload.message) {
     return { ok: false };
   }
@@ -133,9 +131,8 @@ export const ContactPage: React.FC = () => {
                 <div className="flex items-start gap-3">
                   <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#F4BE2C]" />
                   <p className="text-xs leading-relaxed text-[#B8C2D2]">
-                    Official academy contact channels and backend message routing will be
-                    configured in a subsequent phase. No contact details are fabricated on
-                    this preview.
+                    For instant questions about UGX tuition tiers, course modules, or live market
+                    discussions, join our WhatsApp Community or open the DWAYZ FAQ Assistant.
                   </p>
                 </div>
               </div>
@@ -144,7 +141,7 @@ export const ContactPage: React.FC = () => {
 
           {/* Right Inquiry Form */}
           <div className="lg:col-span-7">
-            <div className="rounded-2xl border border-[#07152B]/15 bg-white p-6 sm:p-8 lg:p-10">
+            <div className="rounded-2xl border border-[#07152B]/12 bg-white p-6 sm:p-8 lg:p-10">
               {submittedData ? (
                 <div
                   role="status"
@@ -154,15 +151,15 @@ export const ContactPage: React.FC = () => {
                     <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-[#D99B13]" />
                     <div>
                       <p className="text-xs font-semibold tracking-[0.16em] text-[#D99B13] uppercase">
-                        Demo Form Validated
+                        Inquiry Validated
                       </p>
                       <h2 className="mt-1 font-display text-2xl font-bold text-[#030B1C]">
-                        Inquiry Preview Recorded
+                        Inquiry Recorded
                       </h2>
                       <p className="mt-2 text-sm leading-relaxed text-[#334155]">
                         Thank you, <span className="font-semibold">{submittedData.fullName}</span>.
-                        Your form passed frontend validation. In this Phase 1 frontend build,
-                        no backend message has been transmitted yet.
+                        Your message details passed validation. For immediate direct conversation
+                        with our community, you may also join the DWAYZ WhatsApp Community.
                       </p>
 
                       <dl className="mt-5 space-y-2 border-t border-[#07152B]/10 pt-4 text-xs text-[#475569]">

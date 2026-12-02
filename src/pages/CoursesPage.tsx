@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { ArrowDown, ArrowRight, Check, MessageCircle } from 'lucide-react';
 import { ASSETS, BRAND, COURSE_TIERS, COURSES } from '../data/academyData';
 import { CourseItem, CourseLevel } from '../types';
@@ -35,7 +36,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onSelectCourse }) => {
   return (
     <div className="bg-[#F6F8FB] text-[#030B1C]">
       {/* Page Hero Header */}
-      <section className="border-b border-[#F4BE2C]/30 bg-[#030B1C] text-white">
+      <section className="border-b border-[#F4BE2C]/25 bg-[#030B1C] text-white">
         <div className="mx-auto max-w-[1320px] px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
           <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
             <div className="lg:col-span-7">
@@ -56,17 +57,17 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onSelectCourse }) => {
             </div>
 
             <div className="lg:col-span-5">
-              <div className="overflow-hidden rounded-2xl border border-[#F4BE2C]/30 bg-[#07152B] p-1.5">
+              <div className="overflow-hidden rounded-2xl border border-[#F4BE2C]/25 bg-[#07152B]">
                 {!imgError ? (
                   <img
                     src={ASSETS.coursesVisual}
                     alt="Minimalist brass dividers and geometric grid illustrating technical Forex education"
                     referrerPolicy="no-referrer"
                     onError={() => setImgError(true)}
-                    className="aspect-[16/10] w-full rounded-xl object-cover"
+                    className="aspect-[16/10] w-full object-cover"
                   />
                 ) : (
-                  <div className="aspect-[16/10] w-full rounded-xl bg-[#07152B]" />
+                  <div className="aspect-[16/10] w-full bg-[#07152B]" />
                 )}
               </div>
             </div>
@@ -102,12 +103,14 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onSelectCourse }) => {
             {COURSE_TIERS.map((tier) => {
               const isHighlighted = Boolean(tier.recommended);
               return (
-                <article
+                <motion.article
                   key={tier.id}
+                  whileHover={{ y: -3 }}
+                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                   className={`flex flex-col justify-between rounded-2xl border p-6 sm:p-7 ${
                     isHighlighted
                       ? 'border-[#F4BE2C] bg-[#030B1C] text-white'
-                      : 'border-[#07152B]/15 bg-[#F8FAFC] text-[#030B1C]'
+                      : 'border-[#07152B]/12 bg-[#F8FAFC] text-[#030B1C]'
                   }`}
                 >
                   <div>
@@ -181,7 +184,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onSelectCourse }) => {
                       <ArrowDown className="h-4 w-4" />
                     </button>
                   </div>
-                </article>
+                </motion.article>
               );
             })}
           </div>

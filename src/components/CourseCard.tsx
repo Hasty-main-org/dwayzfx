@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { ArrowRight } from 'lucide-react';
 import { CourseItem } from '../types';
 import { CourseDiagram } from './CourseDiagram';
@@ -17,18 +18,19 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   const isDark = variant === 'dark';
 
   return (
-    <article
+    <motion.article
+      whileHover={{ y: -3 }}
+      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
       className={`group flex flex-col justify-between overflow-hidden rounded-2xl border transition-colors duration-150 ${
         isDark
           ? 'border-[#F4BE2C]/25 bg-[#07152B] hover:border-[#F4BE2C]/70'
-          : 'border-[#07152B]/15 bg-white hover:border-[#D99B13]'
+          : 'border-[#07152B]/12 bg-white hover:border-[#D99B13]'
       }`}
     >
       <div>
         <CourseDiagram type={course.diagram} className="aspect-[2/1] w-full" />
 
         <div className="p-6">
-          {/* Unboxed clean metadata with typographic separator */}
           <div
             className={`flex items-center gap-2 text-xs font-medium tracking-wide ${
               isDark ? 'text-[#B8C2D2]' : 'text-[#475569]'
@@ -77,6 +79,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
           <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" />
         </button>
       </div>
-    </article>
+    </motion.article>
   );
 };
+

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, Search, X } from 'lucide-react';
 import { ASSETS, BLOG_ARTICLES } from '../data/academyData';
 import { BlogArticle, BlogCategory } from '../types';
@@ -200,68 +201,77 @@ export const BlogPage: React.FC = () => {
       </section>
 
       {/* Sample Article Reader Modal */}
-      {activeArticle && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#030B1C]/80 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="blog-reader-title"
-          onClick={() => setActiveArticle(null)}
-        >
-          <div
-            className="relative max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#F4BE2C]/40 bg-white text-[#030B1C] shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+      <AnimatePresence>
+        {activeArticle && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#030B1C]/80 p-4 backdrop-blur-xs"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="blog-reader-title"
+            onClick={() => setActiveArticle(null)}
           >
-            <div className="sticky top-0 flex items-center justify-between border-b border-[#07152B]/15 bg-[#030B1C] px-6 py-4 text-white">
-              <div className="flex items-center gap-2 text-xs font-medium text-[#B8C2D2]">
-                <span className="font-semibold text-[#F4BE2C]">{activeArticle.sampleLabel}</span>
-                <span aria-hidden="true">·</span>
-                <span>{activeArticle.category}</span>
-                <span aria-hidden="true">·</span>
-                <span>{activeArticle.readTime}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveArticle(null)}
-                className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 text-[#B8C2D2] hover:border-[#F4BE2C] hover:text-white cursor-pointer"
-                aria-label="Close article reader"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="p-6 sm:p-8">
-              <h2
-                id="blog-reader-title"
-                className="font-display text-2xl font-bold leading-snug text-[#030B1C] sm:text-3xl"
-              >
-                {activeArticle.title}
-              </h2>
-              <p className="mt-3 text-base leading-relaxed text-[#475569]">
-                {activeArticle.excerpt}
-              </p>
-
-              <div className="mt-6 space-y-6 border-t border-[#07152B]/10 pt-6">
-                {activeArticle.sections.map((section) => (
-                  <div key={section.heading}>
-                    <h3 className="font-display text-lg font-semibold text-[#030B1C]">
-                      {section.heading}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-[#334155] sm:text-base">
-                      {section.body}
-                    </p>
-                  </div>
-                ))}
+            <motion.div
+              initial={{ opacity: 0, y: 12, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.985 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="relative max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#F4BE2C]/40 bg-white text-[#030B1C] shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="sticky top-0 flex items-center justify-between border-b border-[#07152B]/15 bg-[#030B1C] px-6 py-4 text-white">
+                <div className="flex items-center gap-2 text-xs font-medium text-[#B8C2D2]">
+                  <span className="font-semibold text-[#F4BE2C]">{activeArticle.sampleLabel}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{activeArticle.category}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{activeArticle.readTime}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveArticle(null)}
+                  className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 text-[#B8C2D2] hover:border-[#F4BE2C] hover:text-white cursor-pointer"
+                  aria-label="Close article reader"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
 
-              <div className="mt-8 border-t border-[#07152B]/10 pt-5 text-xs text-[#64748B]">
-                Note: This is a sample educational article placeholder created for Phase 1
-                frontend layout review.
+              <div className="p-6 sm:p-8">
+                <h2
+                  id="blog-reader-title"
+                  className="font-display text-2xl font-bold leading-snug text-[#030B1C] sm:text-3xl"
+                >
+                  {activeArticle.title}
+                </h2>
+                <p className="mt-3 text-base leading-relaxed text-[#475569]">
+                  {activeArticle.excerpt}
+                </p>
+
+                <div className="mt-6 space-y-6 border-t border-[#07152B]/10 pt-6">
+                  {activeArticle.sections.map((section) => (
+                    <div key={section.heading}>
+                      <h3 className="font-display text-lg font-semibold text-[#030B1C]">
+                        {section.heading}
+                      </h3>
+                      <p className="mt-2 text-sm leading-relaxed text-[#334155] sm:text-base">
+                        {section.body}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-8 border-t border-[#07152B]/10 pt-5 text-xs text-[#64748B]">
+                  Educational Article · DWAYZ Forex Academy study material.
+                </div>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
