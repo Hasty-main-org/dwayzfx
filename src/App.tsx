@@ -19,9 +19,29 @@ import { ContactPage } from './pages/ContactPage';
 
 const VALID_PAGES: PageId[] = ['home', 'courses', 'about', 'resources', 'blog', 'contact'];
 
+const PAGE_TITLES: Record<PageId, string> = {
+  home: 'DWAYZ Forex Academy — Learn • Grow • Excel',
+  courses: 'Courses — DWAYZ Forex Academy',
+  about: 'About Us — DWAYZ Forex Academy',
+  resources: 'Study Resources — DWAYZ Forex Academy',
+  blog: 'Academy Journal — DWAYZ Forex Academy',
+  contact: 'Contact — DWAYZ Forex Academy',
+};
+
 function getInitialPage(): PageId {
-  const hash = window.location.hash.replace('#', '').split('/')[0] as PageId;
-  return VALID_PAGES.includes(hash) ? hash : 'home';
+  const pathSegment = window.location.pathname
+    .replace(/^\/+|\/+$/g, '')
+    .split('/')[0] as PageId;
+  if (VALID_PAGES.includes(pathSegment)) {
+    return pathSegment;
+  }
+
+  const hashSegment = window.location.hash.replace('#', '').split('/')[0] as PageId;
+  if (VALID_PAGES.includes(hashSegment)) {
+    return hashSegment;
+  }
+
+  return 'home';
 }
 
 export default function App() {
@@ -30,11 +50,19 @@ export default function App() {
   const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
 
   useEffect(() => {
-    const handleHashChange = () => {
+    document.title = PAGE_TITLES[activePage];
+  }, [activePage]);
+
+  useEffect(() => {
+    const handlePopOrHash = () => {
       setActivePage(getInitialPage());
     };
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
+    window.addEventListener('popstate', handlePopOrHash);
+    window.addEventListener('hashchange', handlePopOrHash);
+    return () => {
+      window.removeEventListener('popstate', handlePopOrHash);
+      window.removeEventListener('hashchange', handlePopOrHash);
+    };
   }, []);
 
   useEffect(() => {
@@ -52,7 +80,10 @@ export default function App() {
 
   const handleNavigate = (page: PageId, anchorId?: string) => {
     setActivePage(page);
-    window.history.replaceState(null, '', page === 'home' ? '#home' : `#${page}`);
+    const nextPath = page === 'home' ? '/' : `/${page}`;
+    if (window.location.pathname !== nextPath || window.location.hash) {
+      window.history.pushState(null, '', nextPath);
+    }
 
     if (anchorId && page === 'resources') {
       setPendingAnchor(anchorId);

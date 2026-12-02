@@ -89,7 +89,7 @@ export const ContactPage: React.FC = () => {
           <p className="text-xs font-semibold tracking-[0.2em] text-[#F4BE2C] uppercase">
             Contact
           </p>
-          <h1 className="mt-3 font-display text-3xl font-bold tracking-tight text-white sm:text-5xl text-balance">
+          <h1 className="mt-3 font-display text-[clamp(1.85rem,5vw,3rem)] font-bold tracking-tight text-white text-balance">
             Get in Touch With {BRAND.name}
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#B8C2D2] sm:text-lg">
@@ -306,7 +306,7 @@ export const ContactPage: React.FC = () => {
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="inline-flex min-h-[48px] items-center gap-2 rounded-lg bg-[#F4BE2C] px-7 py-3 text-sm font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13] disabled:opacity-60 cursor-pointer"
+                      className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-[#F4BE2C] px-7 py-3 text-sm font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13] disabled:opacity-60 cursor-pointer"
                     >
                       <span>{isSubmitting ? 'Validating...' : 'Submit Inquiry'}</span>
                       <ArrowRight className="h-4 w-4" />

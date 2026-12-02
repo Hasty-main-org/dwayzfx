@@ -41,9 +41,8 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
     onNavigate(page, anchorId);
   };
 
-  // Match main.jpg: active nav item uses solid gold rounded pill/box with dark navy text; inactive items are crisp white
   const navLinkClass = (isActive: boolean) =>
-    `relative rounded-lg px-3.5 py-2 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
+    `relative rounded-lg px-2.5 xl:px-3.5 py-2 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
       isActive
         ? 'bg-[#F4BE2C] text-[#030B1C]'
         : 'text-white hover:text-[#F4BE2C]'
@@ -51,20 +50,20 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
 
   return (
     <header className="sticky top-0 z-50 w-full border-b-2 border-[#F4BE2C] bg-[#030B1C]">
-      <div className="mx-auto flex h-[74px] max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 sm:h-[74px] max-w-[1360px] items-center justify-between gap-3 px-3 sm:px-6 lg:px-6 xl:px-8">
         {/* Left: Uploaded Logo + Dwayz Lockup + Vertical Gold Divider + Nav */}
-        <div className="flex items-center gap-5 lg:gap-6">
+        <div className="flex items-center gap-4 xl:gap-6 min-w-0">
           <BrandLogo onClick={() => handleNav('home')} />
 
-          {/* Vertical divider matching main.jpg */}
+          {/* Vertical divider */}
           <div
             className="hidden lg:block h-9 w-px bg-[#F4BE2C]/80 shrink-0"
             aria-hidden="true"
           />
 
-          {/* Desktop Navigation */}
+          {/* Desktop Navigation (optimized spacing from 1024px to 1920px+) */}
           <nav
-            className="hidden lg:flex items-center gap-3 xl:gap-5"
+            className="hidden lg:flex items-center gap-1.5 xl:gap-4"
             aria-label="Primary Navigation"
           >
             <button
@@ -98,7 +97,7 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
                 onClick={() => setResourcesOpen((prev) => !prev)}
                 aria-expanded={resourcesOpen}
                 aria-haspopup="true"
-                className={`${navLinkClass(activePage === 'resources')} inline-flex items-center gap-1.5`}
+                className={`${navLinkClass(activePage === 'resources')} inline-flex items-center gap-1`}
               >
                 <span>Resources</span>
                 <ChevronDown
@@ -160,12 +159,12 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
           </nav>
         </div>
 
-        {/* Right: Gold Get Started Button (Desktop) & Hamburger (Mobile) */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Right: Gold Get Started Button & Hamburger */}
+        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
           <button
             type="button"
             onClick={() => handleNav('courses')}
-            className="hidden sm:inline-flex items-center gap-2 rounded-lg bg-[#F4BE2C] px-5 py-2.5 text-sm font-bold text-[#030B1C] transition-colors duration-150 hover:bg-[#D99B13] whitespace-nowrap shrink-0 cursor-pointer"
+            className="hidden sm:inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#F4BE2C] px-4 xl:px-5 py-2.5 text-sm font-bold text-[#030B1C] transition-colors duration-150 hover:bg-[#D99B13] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>Get Started</span>
             <ArrowRight className="h-4 w-4" />
@@ -183,17 +182,17 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
         </div>
       </div>
 
-      {/* Mobile Navigation Drawer */}
+      {/* Mobile & Tablet Navigation Drawer */}
       {mobileMenuOpen && (
-        <div className="border-t border-[#F4BE2C]/25 bg-[#030B1C] lg:hidden">
+        <div className="max-h-[calc(100vh-4rem)] overflow-y-auto border-t border-[#F4BE2C]/25 bg-[#030B1C] lg:hidden">
           <nav
-            className="mx-auto flex max-w-[1320px] flex-col divide-y divide-white/10 px-4 py-3"
+            className="mx-auto flex max-w-[1360px] flex-col divide-y divide-white/10 px-4 py-3 sm:px-6"
             aria-label="Mobile Navigation"
           >
             <button
               type="button"
               onClick={() => handleNav('home')}
-              className={`flex min-h-[44px] items-center justify-between py-2 text-left text-base font-medium ${
+              className={`flex min-h-[46px] items-center justify-between py-2 text-left text-base font-medium ${
                 activePage === 'home' ? 'text-[#F4BE2C]' : 'text-white'
               }`}
             >
@@ -202,7 +201,7 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
             <button
               type="button"
               onClick={() => handleNav('courses')}
-              className={`flex min-h-[44px] items-center justify-between py-2 text-left text-base font-medium ${
+              className={`flex min-h-[46px] items-center justify-between py-2 text-left text-base font-medium ${
                 activePage === 'courses' ? 'text-[#F4BE2C]' : 'text-white'
               }`}
             >
@@ -211,7 +210,7 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
             <button
               type="button"
               onClick={() => handleNav('about')}
-              className={`flex min-h-[44px] items-center justify-between py-2 text-left text-base font-medium ${
+              className={`flex min-h-[46px] items-center justify-between py-2 text-left text-base font-medium ${
                 activePage === 'about' ? 'text-[#F4BE2C]' : 'text-white'
               }`}
             >
@@ -221,7 +220,7 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
               <button
                 type="button"
                 onClick={() => setMobileResourcesOpen((prev) => !prev)}
-                className={`flex min-h-[44px] w-full items-center justify-between py-2 text-left text-base font-medium ${
+                className={`flex min-h-[46px] w-full items-center justify-between py-2 text-left text-base font-medium ${
                   activePage === 'resources' ? 'text-[#F4BE2C]' : 'text-white'
                 }`}
                 aria-expanded={mobileResourcesOpen}
@@ -238,7 +237,7 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
                   <button
                     type="button"
                     onClick={() => handleNav('resources')}
-                    className="min-h-[40px] py-1.5 text-left text-sm font-semibold text-[#F4BE2C]"
+                    className="min-h-[44px] py-1.5 text-left text-sm font-semibold text-[#F4BE2C]"
                   >
                     All Resource Categories
                   </button>
@@ -247,7 +246,7 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
                       key={category.id}
                       type="button"
                       onClick={() => handleNav('resources', category.id)}
-                      className="min-h-[40px] py-1.5 text-left text-sm text-[#B8C2D2] hover:text-white"
+                      className="min-h-[44px] py-1.5 text-left text-sm text-[#B8C2D2] hover:text-white"
                     >
                       {category.title}
                     </button>
@@ -258,7 +257,7 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
             <button
               type="button"
               onClick={() => handleNav('blog')}
-              className={`flex min-h-[44px] items-center justify-between py-2 text-left text-base font-medium ${
+              className={`flex min-h-[46px] items-center justify-between py-2 text-left text-base font-medium ${
                 activePage === 'blog' ? 'text-[#F4BE2C]' : 'text-white'
               }`}
             >
@@ -267,7 +266,7 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
             <button
               type="button"
               onClick={() => handleNav('contact')}
-              className={`flex min-h-[44px] items-center justify-between py-2 text-left text-base font-medium ${
+              className={`flex min-h-[46px] items-center justify-between py-2 text-left text-base font-medium ${
                 activePage === 'contact' ? 'text-[#F4BE2C]' : 'text-white'
               }`}
             >
@@ -278,7 +277,7 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
               <button
                 type="button"
                 onClick={() => handleNav('courses')}
-                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#F4BE2C] px-5 py-3 text-sm font-bold text-[#030B1C] transition-colors hover:bg-[#D99B13]"
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-[#F4BE2C] px-5 py-3 text-sm font-bold text-[#030B1C] transition-colors hover:bg-[#D99B13]"
               >
                 <span>Get Started</span>
                 <ArrowRight className="h-4 w-4" />

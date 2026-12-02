@@ -23,7 +23,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
           <p className="text-xs font-semibold tracking-[0.2em] text-[#F4BE2C] uppercase">
             About Us
           </p>
-          <h1 className="mt-3 max-w-3xl font-display text-3xl font-bold tracking-tight text-white sm:text-5xl text-balance">
+          <h1 className="mt-3 max-w-3xl font-display text-[clamp(1.85rem,5vw,3rem)] font-bold tracking-tight text-white text-balance">
             Focused on Clarity, Discipline, and Long-Term Skill
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#B8C2D2] sm:text-lg">
@@ -82,7 +82,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
             <p className="text-xs font-semibold tracking-[0.22em] text-[#F4BE2C] uppercase">
               Our Vision
             </p>
-            <blockquote className="mt-5 font-display text-2xl font-medium leading-relaxed text-white sm:text-3xl text-balance">
+            <blockquote className="mt-5 font-display text-xl font-medium leading-relaxed text-white sm:text-2xl lg:text-3xl text-balance">
               “{BRAND.vision}”
             </blockquote>
           </div>
@@ -180,7 +180,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
             <button
               type="button"
               onClick={() => onNavigate('courses')}
-              className="inline-flex min-h-[46px] shrink-0 items-center gap-2 rounded-lg bg-[#F4BE2C] px-6 py-3 text-sm font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13] cursor-pointer"
+              className="inline-flex min-h-[48px] w-full sm:w-auto shrink-0 items-center justify-center gap-2 rounded-lg bg-[#F4BE2C] px-6 py-3 text-sm font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13] cursor-pointer"
             >
               <span>Browse Courses</span>
               <ArrowRight className="h-4 w-4" />

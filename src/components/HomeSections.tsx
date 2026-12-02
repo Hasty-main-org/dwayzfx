@@ -37,7 +37,7 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
               <p className="text-xs font-semibold tracking-[0.2em] text-[#D99B13] uppercase">
                 Welcome to DWAYZ Forex Academy
               </p>
-              <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#030B1C] sm:text-4xl lg:text-[42px] leading-[1.15] text-balance">
+              <h2 className="mt-3 font-display text-[clamp(1.65rem,4.4vw,2.625rem)] font-bold tracking-tight text-[#030B1C] leading-[1.15] text-balance">
                 Build Knowledge. Develop Discipline. Understand the Market.
               </h2>
               <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#334155] sm:text-lg">
@@ -47,11 +47,11 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
                 principles, objective chart reading, and patient decision-making.
               </p>
 
-              <div className="mt-8 flex flex-wrap items-center gap-4">
+              <div className="mt-8 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 sm:gap-4">
                 <button
                   type="button"
                   onClick={() => onNavigate('courses')}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-[#030B1C] px-6 py-3 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#07152B] cursor-pointer"
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-[#030B1C] px-6 py-3 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#07152B] cursor-pointer"
                 >
                   <span>Explore Courses</span>
                   <ArrowRight className="h-4 w-4 text-[#F4BE2C]" />
@@ -59,7 +59,7 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('about')}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-lg border border-[#030B1C]/20 px-6 py-3 text-sm font-semibold text-[#030B1C] transition-colors duration-150 hover:border-[#D99B13] hover:text-[#D99B13] cursor-pointer"
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg border border-[#030B1C]/20 px-6 py-3 text-sm font-semibold text-[#030B1C] transition-colors duration-150 hover:border-[#D99B13] hover:text-[#D99B13] cursor-pointer"
                 >
                   <span>Our Philosophy</span>
                 </button>
@@ -99,7 +99,7 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
               <span className="h-px w-8 bg-[#F4BE2C]" aria-hidden="true" />
             </div>
 
-            <blockquote className="mt-6 font-display text-2xl font-medium leading-relaxed text-white sm:text-3xl lg:text-[32px] text-balance">
+            <blockquote className="mt-6 font-display text-xl font-medium leading-relaxed text-white sm:text-2xl lg:text-[32px] text-balance">
               “{BRAND.vision}”
             </blockquote>
 
@@ -129,7 +129,7 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
           </div>
 
           {/* 10-Stage Grid */}
-          <div className="mt-10 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="mt-10 grid grid-cols-1 min-[360px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
             {LEARNING_PATH_STAGES.map((stage, idx) => {
               const isSelected = idx === selectedStageIndex;
               return (
@@ -296,7 +296,7 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('courses')}
-              className="inline-flex min-h-[48px] shrink-0 items-center gap-2.5 rounded-lg bg-[#F4BE2C] px-7 py-3.5 text-base font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13] cursor-pointer"
+              className="inline-flex min-h-[48px] w-full sm:w-auto shrink-0 items-center justify-center gap-2.5 rounded-lg bg-[#F4BE2C] px-7 py-3.5 text-base font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13] cursor-pointer"
             >
               <span>Get Started</span>
               <ArrowRight className="h-4 w-4" />

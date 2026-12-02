@@ -19,10 +19,12 @@
     scroll-behavior: smooth;
     background-color: #030B1C;
     color: #FFFFFF;
+    overflow-x: clip;
   }
 
   body {
-    overflow-x: hidden;
+    overflow-x: clip;
+    min-width: 320px;
   }
 
   :focus-visible {
@@ -38,6 +40,29 @@
 .font-mono-tabular {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* Soft multi-edge feather mask for hero imagery */
+.hero-fade-mask {
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0%, black 14%, black 86%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, black 12%, black 86%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent 0%, black 14%, black 86%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, black 12%, black 86%, transparent 100%);
+  mask-composite: intersect;
+}
+
+/* Responsive trapezoidal brand strip */
+.brand-trapezoid {
+  clip-path: polygon(12px 0%, calc(100% - 12px) 0%, 100% 100%, 0% 100%);
+}
+
+@media (min-width: 640px) {
+  .brand-trapezoid {
+    clip-path: polygon(22px 0%, calc(100% - 22px) 0%, 100% 100%, 0% 100%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

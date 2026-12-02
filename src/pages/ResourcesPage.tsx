@@ -89,7 +89,7 @@ export const ResourcesPage: React.FC = () => {
                 key={category.id}
                 type="button"
                 onClick={() => scrollToCategory(category.id)}
-                className="min-h-[38px] rounded-lg border border-[#F4BE2C]/35 bg-[#07152B] px-3.5 py-1.5 text-xs font-medium text-[#E6ECF5] transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] cursor-pointer"
+                className="min-h-[42px] rounded-lg border border-[#F4BE2C]/35 bg-[#07152B] px-3.5 py-2 text-xs font-medium text-[#E6ECF5] transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] cursor-pointer"
               >
                 {category.title}
               </button>
@@ -155,7 +155,7 @@ export const ResourcesPage: React.FC = () => {
                     key={opt.type}
                     type="button"
                     onClick={() => setSelectedIllustration(idx)}
-                    className={`min-h-[38px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`min-h-[42px] rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                       selectedIllustration === idx
                         ? 'bg-[#030B1C] text-[#F4BE2C]'
                         : 'border border-[#07152B]/15 bg-[#F8FAFC] text-[#334155] hover:border-[#D99B13]'
@@ -256,14 +256,45 @@ export const ResourcesPage: React.FC = () => {
                 Understanding why protecting capital matters mathematically before chasing returns.
               </p>
 
-              <div className="mt-5 overflow-x-auto overflow-hidden rounded-2xl border border-[#07152B]/15 bg-white">
+              {/* Mobile Card View (320px–639px) */}
+              <div className="mt-5 space-y-3 sm:hidden">
+                {RISK_RECOVERY_TABLE.map((row) => (
+                  <div
+                    key={row.drawdown}
+                    className="rounded-xl border border-[#07152B]/15 bg-white p-4"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold tracking-wider text-[#64748B] uppercase">
+                        Drawdown
+                      </span>
+                      <span className="font-mono-tabular text-sm font-bold text-[#030B1C]">
+                        -{row.drawdown}
+                      </span>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between">
+                      <span className="text-xs font-semibold tracking-wider text-[#64748B] uppercase">
+                        Gain to Recover
+                      </span>
+                      <span className="font-mono-tabular text-sm font-bold text-[#D99B13]">
+                        +{row.requiredGain}
+                      </span>
+                    </div>
+                    <p className="mt-2 border-t border-[#07152B]/10 pt-2 text-xs text-[#475569]">
+                      {row.riskNote}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Tablet/Desktop Table View (640px+) */}
+              <div className="mt-5 hidden sm:block overflow-x-auto overflow-hidden rounded-2xl border border-[#07152B]/15 bg-white">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-[#07152B]/15 bg-[#030B1C] text-white">
                     <tr>
-                      <th className="px-4 py-3 text-xs font-semibold tracking-wider uppercase">
+                      <th className="px-4 py-3 text-xs font-semibold tracking-wider uppercase whitespace-nowrap">
                         Drawdown
                       </th>
-                      <th className="px-4 py-3 text-xs font-semibold tracking-wider uppercase">
+                      <th className="px-4 py-3 text-xs font-semibold tracking-wider uppercase whitespace-nowrap">
                         Gain to Recover
                       </th>
                       <th className="px-4 py-3 text-xs font-semibold tracking-wider uppercase">
@@ -274,10 +305,10 @@ export const ResourcesPage: React.FC = () => {
                   <tbody className="divide-y divide-[#07152B]/10">
                     {RISK_RECOVERY_TABLE.map((row) => (
                       <tr key={row.drawdown}>
-                        <td className="px-4 py-3 font-mono-tabular font-semibold text-[#030B1C]">
+                        <td className="px-4 py-3 font-mono-tabular font-semibold text-[#030B1C] whitespace-nowrap">
                           -{row.drawdown}
                         </td>
-                        <td className="px-4 py-3 font-mono-tabular font-semibold text-[#D99B13]">
+                        <td className="px-4 py-3 font-mono-tabular font-semibold text-[#D99B13] whitespace-nowrap">
                           +{row.requiredGain}
                         </td>
                         <td className="px-4 py-3 text-xs text-[#475569]">{row.riskNote}</td>

@@ -29,12 +29,12 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             <h3 className="text-xs font-semibold tracking-[0.18em] text-[#F4BE2C] uppercase">
               Academy
             </h3>
-            <ul className="mt-4 space-y-2.5 text-sm text-[#B8C2D2]">
+            <ul className="mt-4 space-y-1.5 text-sm text-[#B8C2D2]">
               <li>
                 <button
                   type="button"
                   onClick={() => onNavigate('home')}
-                  className="hover:text-[#F4BE2C] transition-colors cursor-pointer"
+                  className="py-1.5 hover:text-[#F4BE2C] transition-colors cursor-pointer"
                 >
                   Home
                 </button>
@@ -43,7 +43,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                 <button
                   type="button"
                   onClick={() => onNavigate('courses')}
-                  className="hover:text-[#F4BE2C] transition-colors cursor-pointer"
+                  className="py-1.5 hover:text-[#F4BE2C] transition-colors cursor-pointer"
                 >
                   Courses
                 </button>
@@ -52,7 +52,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                 <button
                   type="button"
                   onClick={() => onNavigate('about')}
-                  className="hover:text-[#F4BE2C] transition-colors cursor-pointer"
+                  className="py-1.5 hover:text-[#F4BE2C] transition-colors cursor-pointer"
                 >
                   About Us
                 </button>
@@ -61,7 +61,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                 <button
                   type="button"
                   onClick={() => onNavigate('blog')}
-                  className="hover:text-[#F4BE2C] transition-colors cursor-pointer"
+                  className="py-1.5 hover:text-[#F4BE2C] transition-colors cursor-pointer"
                 >
                   Blog
                 </button>
@@ -70,7 +70,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                 <button
                   type="button"
                   onClick={() => onNavigate('contact')}
-                  className="hover:text-[#F4BE2C] transition-colors cursor-pointer"
+                  className="py-1.5 hover:text-[#F4BE2C] transition-colors cursor-pointer"
                 >
                   Contact
                 </button>
@@ -83,13 +83,13 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             <h3 className="text-xs font-semibold tracking-[0.18em] text-[#F4BE2C] uppercase">
               Learning Resources
             </h3>
-            <ul className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-sm text-[#B8C2D2]">
+            <ul className="mt-4 grid grid-cols-1 gap-1.5 min-[380px]:grid-cols-2 text-sm text-[#B8C2D2]">
               {RESOURCE_CATEGORIES.map((category) => (
                 <li key={category.id}>
                   <button
                     type="button"
                     onClick={() => onNavigate('resources', category.id)}
-                    className="text-left hover:text-[#F4BE2C] transition-colors cursor-pointer"
+                    className="py-1.5 text-left hover:text-[#F4BE2C] transition-colors cursor-pointer"
                   >
                     {category.title}
                   </button>
