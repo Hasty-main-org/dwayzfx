@@ -17,7 +17,8 @@ export const BRAND = {
 } as const;
 
 export const ASSETS = {
-  heroStudent: '/src/assets/images/hero_dwayz_student_1796200374905.jpg',
+  logo: '/assets/aistudio/logo_0c28d758.jpeg',
+  heroMain: '/assets/aistudio/main_35a5c85b.jpg',
   aboutDesk: '/src/assets/images/about_academy_desk_1796200376787.jpg',
   blogFeatured: '/src/assets/images/blog_featured_study_1796200377877.jpg',
   coursesVisual: '/src/assets/images/courses_overview_visual_1796200376975.jpg',

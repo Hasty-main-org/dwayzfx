@@ -58,17 +58,17 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
           </div>
 
           <div className="lg:col-span-6">
-            <div className="border border-[#07152B]/15 bg-[#F8FAFC] p-2">
+            <div className="overflow-hidden rounded-2xl border border-[#07152B]/15 bg-[#F8FAFC] p-2">
               {!imgError ? (
                 <img
                   src={ASSETS.aboutDesk}
                   alt="Study books, risk management notebook, and clean price chart display"
                   referrerPolicy="no-referrer"
                   onError={() => setImgError(true)}
-                  className="aspect-[4/3] w-full object-cover"
+                  className="aspect-[4/3] w-full rounded-xl object-cover"
                 />
               ) : (
-                <div className="aspect-[4/3] w-full bg-[#07152B]" />
+                <div className="aspect-[4/3] w-full rounded-xl bg-[#07152B]" />
               )}
             </div>
           </div>
@@ -78,7 +78,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
       {/* Our Vision */}
       <section className="border-y border-[#F4BE2C]/30 bg-[#07152B] text-white">
         <div className="mx-auto max-w-[1100px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
-          <div className="border border-[#F4BE2C]/40 bg-[#030B1C] px-6 py-10 sm:px-12 sm:py-14 text-center">
+          <div className="rounded-2xl border border-[#F4BE2C]/40 bg-[#030B1C] px-6 py-10 sm:px-12 sm:py-14 text-center">
             <p className="text-xs font-semibold tracking-[0.22em] text-[#F4BE2C] uppercase">
               Our Vision
             </p>
@@ -109,7 +109,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
             {ABOUT_PHILOSOPHY.map((item, idx) => (
               <div
                 key={item.title}
-                className="border border-[#07152B]/15 bg-white p-6 flex flex-col justify-between"
+                className="rounded-2xl border border-[#07152B]/15 bg-white p-6 flex flex-col justify-between"
               >
                 <div>
                   <span className="font-mono-tabular text-xs font-semibold text-[#D99B13]">
@@ -152,7 +152,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
             {ABOUT_APPROACH_STEPS.map((stage) => (
               <div
                 key={stage.step}
-                className="border border-[#07152B]/15 bg-[#030B1C] p-6 text-white"
+                className="rounded-2xl border border-[#07152B]/15 bg-[#030B1C] p-6 text-white"
               >
                 <span className="font-mono-tabular text-xs font-semibold text-[#F4BE2C]">
                   Step {stage.step}
@@ -167,7 +167,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
             ))}
           </div>
 
-          <div className="mt-12 flex flex-col items-start justify-between gap-6 border border-[#07152B]/15 bg-[#F6F8FB] p-8 sm:flex-row sm:items-center">
+          <div className="mt-12 flex flex-col items-start justify-between gap-6 rounded-2xl border border-[#07152B]/15 bg-[#F6F8FB] p-8 sm:flex-row sm:items-center">
             <div>
               <h3 className="font-display text-2xl font-bold text-[#030B1C]">
                 Ready to explore the curriculum?
@@ -180,7 +180,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
             <button
               type="button"
               onClick={() => onNavigate('courses')}
-              className="inline-flex min-h-[46px] shrink-0 items-center gap-2 rounded-sm bg-[#F4BE2C] px-6 py-3 text-sm font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13] cursor-pointer"
+              className="inline-flex min-h-[46px] shrink-0 items-center gap-2 rounded-lg bg-[#F4BE2C] px-6 py-3 text-sm font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13] cursor-pointer"
             >
               <span>Browse Courses</span>
               <ArrowRight className="h-4 w-4" />

@@ -104,7 +104,7 @@ export const ContactPage: React.FC = () => {
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
           {/* Left Context Panel */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="border border-[#07152B]/15 bg-[#030B1C] p-6 sm:p-8 text-white">
+            <div className="rounded-2xl border border-[#07152B]/15 bg-[#030B1C] p-6 sm:p-8 text-white">
               <h2 className="font-display text-2xl font-bold text-white">
                 {BRAND.name}
               </h2>
@@ -131,11 +131,11 @@ export const ContactPage: React.FC = () => {
 
           {/* Right Inquiry Form */}
           <div className="lg:col-span-7">
-            <div className="border border-[#07152B]/15 bg-white p-6 sm:p-8 lg:p-10">
+            <div className="rounded-2xl border border-[#07152B]/15 bg-white p-6 sm:p-8 lg:p-10">
               {submittedData ? (
                 <div
                   role="status"
-                  className="border border-[#030B1C]/15 bg-[#F8FAFC] p-6 sm:p-8"
+                  className="rounded-xl border border-[#030B1C]/15 bg-[#F8FAFC] p-6 sm:p-8"
                 >
                   <div className="flex items-start gap-3">
                     <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-[#D99B13]" />
@@ -166,7 +166,7 @@ export const ContactPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setSubmittedData(null)}
-                        className="mt-6 inline-flex min-h-[42px] items-center gap-2 rounded-sm bg-[#030B1C] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#07152B] cursor-pointer"
+                        className="mt-6 inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#030B1C] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#07152B] cursor-pointer"
                       >
                         Send Another Inquiry
                       </button>
@@ -201,7 +201,7 @@ export const ContactPage: React.FC = () => {
                         aria-invalid={Boolean(errors.fullName)}
                         aria-describedby={errors.fullName ? 'error-fullName' : undefined}
                         placeholder="Enter your full name"
-                        className={`mt-2 h-11 w-full rounded-sm border px-3.5 text-sm text-[#030B1C] placeholder:text-[#94A3B8] focus:outline-none ${
+                        className={`mt-2 h-11 w-full rounded-lg border px-3.5 text-sm text-[#030B1C] placeholder:text-[#94A3B8] focus:outline-none ${
                           errors.fullName
                             ? 'border-red-600 bg-red-50/40 focus:border-red-600'
                             : 'border-[#07152B]/20 bg-white focus:border-[#D99B13]'
@@ -230,7 +230,7 @@ export const ContactPage: React.FC = () => {
                         aria-invalid={Boolean(errors.email)}
                         aria-describedby={errors.email ? 'error-email' : undefined}
                         placeholder="you@example.com"
-                        className={`mt-2 h-11 w-full rounded-sm border px-3.5 text-sm text-[#030B1C] placeholder:text-[#94A3B8] focus:outline-none ${
+                        className={`mt-2 h-11 w-full rounded-lg border px-3.5 text-sm text-[#030B1C] placeholder:text-[#94A3B8] focus:outline-none ${
                           errors.email
                             ? 'border-red-600 bg-red-50/40 focus:border-red-600'
                             : 'border-[#07152B]/20 bg-white focus:border-[#D99B13]'
@@ -260,7 +260,7 @@ export const ContactPage: React.FC = () => {
                       aria-invalid={Boolean(errors.subject)}
                       aria-describedby={errors.subject ? 'error-subject' : undefined}
                       placeholder="Curriculum question or general inquiry"
-                      className={`mt-2 h-11 w-full rounded-sm border px-3.5 text-sm text-[#030B1C] placeholder:text-[#94A3B8] focus:outline-none ${
+                      className={`mt-2 h-11 w-full rounded-lg border px-3.5 text-sm text-[#030B1C] placeholder:text-[#94A3B8] focus:outline-none ${
                         errors.subject
                           ? 'border-red-600 bg-red-50/40 focus:border-red-600'
                           : 'border-[#07152B]/20 bg-white focus:border-[#D99B13]'
@@ -289,7 +289,7 @@ export const ContactPage: React.FC = () => {
                       aria-invalid={Boolean(errors.message)}
                       aria-describedby={errors.message ? 'error-message' : undefined}
                       placeholder="Write your question or inquiry..."
-                      className={`mt-2 w-full rounded-sm border p-3.5 text-sm text-[#030B1C] placeholder:text-[#94A3B8] focus:outline-none ${
+                      className={`mt-2 w-full rounded-lg border p-3.5 text-sm text-[#030B1C] placeholder:text-[#94A3B8] focus:outline-none ${
                         errors.message
                           ? 'border-red-600 bg-red-50/40 focus:border-red-600'
                           : 'border-[#07152B]/20 bg-white focus:border-[#D99B13]'
@@ -306,7 +306,7 @@ export const ContactPage: React.FC = () => {
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="inline-flex min-h-[48px] items-center gap-2 rounded-sm bg-[#F4BE2C] px-7 py-3 text-sm font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13] disabled:opacity-60 cursor-pointer"
+                      className="inline-flex min-h-[48px] items-center gap-2 rounded-lg bg-[#F4BE2C] px-7 py-3 text-sm font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13] disabled:opacity-60 cursor-pointer"
                     >
                       <span>{isSubmitting ? 'Validating...' : 'Submit Inquiry'}</span>
                       <ArrowRight className="h-4 w-4" />

@@ -89,7 +89,7 @@ export const ResourcesPage: React.FC = () => {
                 key={category.id}
                 type="button"
                 onClick={() => scrollToCategory(category.id)}
-                className="min-h-[38px] rounded-sm border border-[#F4BE2C]/35 bg-[#07152B] px-3.5 py-1.5 text-xs font-medium text-[#E6ECF5] transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] cursor-pointer"
+                className="min-h-[38px] rounded-lg border border-[#F4BE2C]/35 bg-[#07152B] px-3.5 py-1.5 text-xs font-medium text-[#E6ECF5] transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] cursor-pointer"
               >
                 {category.title}
               </button>
@@ -105,7 +105,7 @@ export const ResourcesPage: React.FC = () => {
             <div
               key={category.id}
               id={`resource-${category.id}`}
-              className="scroll-mt-24 flex flex-col justify-between border border-[#07152B]/15 bg-white p-6"
+              className="scroll-mt-24 flex flex-col justify-between rounded-2xl border border-[#07152B]/15 bg-white p-6"
             >
               <div>
                 <div className="flex items-center gap-2 text-xs font-medium text-[#64748B]">
@@ -155,7 +155,7 @@ export const ResourcesPage: React.FC = () => {
                     key={opt.type}
                     type="button"
                     onClick={() => setSelectedIllustration(idx)}
-                    className={`min-h-[38px] rounded-sm px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`min-h-[38px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                       selectedIllustration === idx
                         ? 'bg-[#030B1C] text-[#F4BE2C]'
                         : 'border border-[#07152B]/15 bg-[#F8FAFC] text-[#334155] hover:border-[#D99B13]'
@@ -166,7 +166,7 @@ export const ResourcesPage: React.FC = () => {
                 ))}
               </div>
 
-              <div className="mt-4 border border-[#07152B]/15 bg-[#030B1C]">
+              <div className="mt-4 overflow-hidden rounded-2xl border border-[#07152B]/15 bg-[#030B1C]">
                 <CourseDiagram
                   type={ILLUSTRATION_OPTIONS[selectedIllustration].type}
                   className="aspect-[16/8] w-full"
@@ -202,7 +202,7 @@ export const ResourcesPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="mt-5 divide-y divide-[#07152B]/10 border border-[#07152B]/15 bg-[#F8FAFC]">
+              <div className="mt-5 divide-y divide-[#07152B]/10 overflow-hidden rounded-2xl border border-[#07152B]/15 bg-[#F8FAFC]">
                 {PRE_TRADE_CHECKLIST.map((prompt, index) => {
                   const isChecked = checkedItems.includes(index);
                   return (
@@ -213,7 +213,7 @@ export const ResourcesPage: React.FC = () => {
                       className="flex w-full items-start gap-3.5 p-4 text-left transition-colors hover:bg-white cursor-pointer"
                     >
                       <span
-                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center border transition-colors ${
+                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
                           isChecked
                             ? 'border-[#030B1C] bg-[#030B1C] text-[#F4BE2C]'
                             : 'border-[#07152B]/30 bg-white'
@@ -256,7 +256,7 @@ export const ResourcesPage: React.FC = () => {
                 Understanding why protecting capital matters mathematically before chasing returns.
               </p>
 
-              <div className="mt-5 overflow-x-auto border border-[#07152B]/15 bg-white">
+              <div className="mt-5 overflow-x-auto overflow-hidden rounded-2xl border border-[#07152B]/15 bg-white">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-[#07152B]/15 bg-[#030B1C] text-white">
                     <tr>
@@ -308,12 +308,12 @@ export const ResourcesPage: React.FC = () => {
                     onChange={(e) => setGlossaryQuery(e.target.value)}
                     placeholder="Filter terms..."
                     aria-label="Filter glossary terms"
-                    className="h-10 w-full rounded-sm border border-[#07152B]/20 bg-white pl-9 pr-3 text-sm text-[#030B1C] placeholder:text-[#64748B] focus:border-[#D99B13] focus:outline-none"
+                    className="h-10 w-full rounded-lg border border-[#07152B]/20 bg-white pl-9 pr-3 text-sm text-[#030B1C] placeholder:text-[#64748B] focus:border-[#D99B13] focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="mt-5 divide-y divide-[#07152B]/10 border border-[#07152B]/15 bg-white">
+              <div className="mt-5 divide-y divide-[#07152B]/10 overflow-hidden rounded-2xl border border-[#07152B]/15 bg-white">
                 {filteredGlossary.length > 0 ? (
                   filteredGlossary.map((item) => (
                     <div key={item.term} className="p-5">

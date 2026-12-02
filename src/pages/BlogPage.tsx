@@ -59,7 +59,7 @@ export const BlogPage: React.FC = () => {
 
       {/* Featured Sample Article */}
       <section className="mx-auto max-w-[1320px] px-4 pt-12 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 overflow-hidden border border-[#07152B]/15 bg-white lg:grid-cols-12">
+        <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-[#07152B]/15 bg-white lg:grid-cols-12">
           <div className="lg:col-span-6 bg-[#07152B]">
             {!featuredImgError ? (
               <img
@@ -126,7 +126,7 @@ export const BlogPage: React.FC = () => {
                   role="tab"
                   aria-selected={isSelected}
                   onClick={() => setSelectedCategory(category)}
-                  className={`min-h-[40px] rounded-sm px-4 py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`min-h-[40px] rounded-lg px-4 py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     isSelected
                       ? 'bg-[#030B1C] text-[#F4BE2C]'
                       : 'border border-[#07152B]/15 bg-white text-[#334155] hover:border-[#D99B13] hover:text-[#030B1C]'
@@ -146,7 +146,7 @@ export const BlogPage: React.FC = () => {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search sample articles..."
               aria-label="Search sample articles"
-              className="h-10 w-full rounded-sm border border-[#07152B]/20 bg-white pl-10 pr-4 text-sm text-[#030B1C] placeholder:text-[#64748B] focus:border-[#D99B13] focus:outline-none"
+              className="h-10 w-full rounded-lg border border-[#07152B]/20 bg-white pl-10 pr-4 text-sm text-[#030B1C] placeholder:text-[#64748B] focus:border-[#D99B13] focus:outline-none"
             />
           </div>
         </div>
@@ -156,7 +156,7 @@ export const BlogPage: React.FC = () => {
             {filteredArticles.map((article) => (
               <article
                 key={article.id}
-                className="flex flex-col justify-between border border-[#07152B]/15 bg-white p-6 transition-colors hover:border-[#D99B13]"
+                className="flex flex-col justify-between rounded-2xl border border-[#07152B]/15 bg-white p-6 transition-colors hover:border-[#D99B13]"
               >
                 <div>
                   <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#64748B]">
@@ -190,7 +190,7 @@ export const BlogPage: React.FC = () => {
             ))}
           </div>
         ) : (
-          <div className="mt-8 border border-[#07152B]/15 bg-white p-10 text-center">
+          <div className="mt-8 rounded-2xl border border-[#07152B]/15 bg-white p-10 text-center">
             <p className="text-base font-medium text-[#030B1C]">No sample articles found</p>
             <p className="mt-1 text-sm text-[#475569]">
               Try clearing your search or selecting another category.
@@ -209,7 +209,7 @@ export const BlogPage: React.FC = () => {
           onClick={() => setActiveArticle(null)}
         >
           <div
-            className="relative max-h-[88vh] w-full max-w-2xl overflow-y-auto border border-[#F4BE2C]/40 bg-white text-[#030B1C] shadow-2xl"
+            className="relative max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#F4BE2C]/40 bg-white text-[#030B1C] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="sticky top-0 flex items-center justify-between border-b border-[#07152B]/15 bg-[#030B1C] px-6 py-4 text-white">
@@ -223,7 +223,7 @@ export const BlogPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveArticle(null)}
-                className="flex h-10 w-10 items-center justify-center rounded-sm border border-white/15 text-[#B8C2D2] hover:border-[#F4BE2C] hover:text-white cursor-pointer"
+                className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 text-[#B8C2D2] hover:border-[#F4BE2C] hover:text-white cursor-pointer"
                 aria-label="Close article reader"
               >
                 <X className="h-4 w-4" />

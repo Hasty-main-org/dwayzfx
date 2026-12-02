@@ -51,7 +51,7 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('courses')}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-sm bg-[#030B1C] px-6 py-3 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#07152B] cursor-pointer"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-[#030B1C] px-6 py-3 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#07152B] cursor-pointer"
                 >
                   <span>Explore Courses</span>
                   <ArrowRight className="h-4 w-4 text-[#F4BE2C]" />
@@ -59,7 +59,7 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('about')}
-                  className="inline-flex min-h-[46px] items-center gap-2 border border-[#030B1C]/20 px-6 py-3 text-sm font-semibold text-[#030B1C] transition-colors duration-150 hover:border-[#D99B13] hover:text-[#D99B13] cursor-pointer"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-lg border border-[#030B1C]/20 px-6 py-3 text-sm font-semibold text-[#030B1C] transition-colors duration-150 hover:border-[#D99B13] hover:text-[#D99B13] cursor-pointer"
                 >
                   <span>Our Philosophy</span>
                 </button>
@@ -67,17 +67,17 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
             </div>
 
             <div className="lg:col-span-5">
-              <div className="border border-[#07152B]/15 bg-[#F8FAFC] p-2">
+              <div className="overflow-hidden rounded-2xl border border-[#07152B]/15 bg-[#F8FAFC] p-2">
                 {!welcomeImgError ? (
                   <img
                     src={ASSETS.aboutDesk}
                     alt="Structured Forex education study materials, notebooks, and price action chart monitor"
                     referrerPolicy="no-referrer"
                     onError={() => setWelcomeImgError(true)}
-                    className="aspect-[4/3] w-full object-cover"
+                    className="aspect-[4/3] w-full rounded-xl object-cover"
                   />
                 ) : (
-                  <div className="flex aspect-[4/3] w-full items-center justify-center bg-[#07152B] p-6 text-center text-sm text-[#B8C2D2]">
+                  <div className="flex aspect-[4/3] w-full items-center justify-center rounded-xl bg-[#07152B] p-6 text-center text-sm text-[#B8C2D2]">
                     Structured Forex Education Workspace
                   </div>
                 )}
@@ -90,7 +90,7 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
       {/* 2. Our Vision (Official Statement) */}
       <section className="border-y border-[#F4BE2C]/30 bg-[#030B1C] text-white">
         <div className="mx-auto max-w-[1100px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24">
-          <div className="border border-[#F4BE2C]/40 bg-[#07152B] px-6 py-10 sm:px-12 sm:py-14 text-center">
+          <div className="rounded-2xl border border-[#F4BE2C]/40 bg-[#07152B] px-6 py-10 sm:px-12 sm:py-14 text-center">
             <div className="mx-auto flex items-center justify-center gap-3">
               <span className="h-px w-8 bg-[#F4BE2C]" aria-hidden="true" />
               <h2 className="text-xs font-semibold tracking-[0.22em] text-[#F4BE2C] uppercase">
@@ -137,7 +137,7 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
                   key={stage.step}
                   type="button"
                   onClick={() => setSelectedStageIndex(idx)}
-                  className={`flex flex-col items-start justify-between border p-4 text-left transition-colors duration-150 cursor-pointer ${
+                  className={`flex flex-col items-start justify-between rounded-xl border p-4 text-left transition-colors duration-150 cursor-pointer ${
                     isSelected
                       ? 'border-[#F4BE2C] bg-[#030B1C] text-white'
                       : 'border-[#07152B]/15 bg-white text-[#030B1C] hover:border-[#D99B13]'
@@ -169,7 +169,7 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
           </div>
 
           {/* Active Stage Inspector */}
-          <div className="mt-6 flex flex-col justify-between gap-4 border border-[#07152B]/15 bg-white p-6 sm:flex-row sm:items-center">
+          <div className="mt-6 flex flex-col justify-between gap-4 rounded-2xl border border-[#07152B]/15 bg-white p-6 sm:flex-row sm:items-center">
             <div>
               <div className="flex items-center gap-2 text-xs font-medium text-[#64748B]">
                 <span className="font-mono-tabular font-semibold text-[#D99B13]">
@@ -188,7 +188,7 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('courses')}
-              className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-sm border border-[#030B1C] px-5 py-2.5 text-sm font-semibold text-[#030B1C] transition-colors hover:bg-[#030B1C] hover:text-white cursor-pointer"
+              className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-lg border border-[#030B1C] px-5 py-2.5 text-sm font-semibold text-[#030B1C] transition-colors hover:bg-[#030B1C] hover:text-white cursor-pointer"
             >
               <span>Explore Curriculum</span>
               <ArrowRight className="h-4 w-4" />
@@ -258,7 +258,7 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
               return (
                 <div
                   key={pillar.number}
-                  className="flex flex-col justify-between border border-[#F4BE2C]/25 bg-[#030B1C] p-6"
+                  className="flex flex-col justify-between rounded-2xl border border-[#F4BE2C]/25 bg-[#030B1C] p-6"
                 >
                   <div>
                     <div className="flex items-center justify-between">
@@ -284,7 +284,7 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
       {/* 6. Final Call to Action */}
       <section className="bg-[#030B1C] text-white border-t border-white/10">
         <div className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
-          <div className="flex flex-col items-start justify-between gap-8 border border-[#F4BE2C]/45 bg-[#07152B] px-6 py-10 sm:px-10 sm:py-12 lg:flex-row lg:items-center">
+          <div className="flex flex-col items-start justify-between gap-8 rounded-2xl border border-[#F4BE2C]/45 bg-[#07152B] px-6 py-10 sm:px-10 sm:py-12 lg:flex-row lg:items-center">
             <div>
               <h2 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
                 Your Learning Journey Starts Here.
@@ -296,7 +296,7 @@ export const HomeSections: React.FC<HomeSectionsProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('courses')}
-              className="inline-flex min-h-[48px] shrink-0 items-center gap-2.5 rounded-sm bg-[#F4BE2C] px-7 py-3.5 text-base font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13] cursor-pointer"
+              className="inline-flex min-h-[48px] shrink-0 items-center gap-2.5 rounded-lg bg-[#F4BE2C] px-7 py-3.5 text-base font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13] cursor-pointer"
             >
               <span>Get Started</span>
               <ArrowRight className="h-4 w-4" />

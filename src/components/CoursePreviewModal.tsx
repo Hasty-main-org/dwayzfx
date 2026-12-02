@@ -34,7 +34,7 @@ export const CoursePreviewModal: React.FC<CoursePreviewModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto border border-[#F4BE2C]/45 bg-[#07152B] text-white shadow-2xl"
+        className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#F4BE2C]/45 bg-[#07152B] text-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
@@ -51,7 +51,7 @@ export const CoursePreviewModal: React.FC<CoursePreviewModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-10 w-10 items-center justify-center rounded-sm border border-white/15 text-[#B8C2D2] transition-colors hover:border-[#F4BE2C] hover:text-white cursor-pointer"
+            className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 text-[#B8C2D2] transition-colors hover:border-[#F4BE2C] hover:text-white cursor-pointer"
             aria-label="Close course preview"
           >
             <X className="h-4 w-4" />
@@ -66,7 +66,7 @@ export const CoursePreviewModal: React.FC<CoursePreviewModalProps> = ({
           </h2>
           <p className="mt-3 text-base leading-relaxed text-[#E6ECF5]">{course.description}</p>
 
-          <div className="mt-6 border border-[#F4BE2C]/25 bg-[#030B1C] p-5">
+          <div className="mt-6 rounded-xl border border-[#F4BE2C]/25 bg-[#030B1C] p-5">
             <h3 className="text-xs font-semibold tracking-[0.16em] text-[#F4BE2C] uppercase">
               Primary Study Focus
             </h3>
@@ -98,7 +98,7 @@ export const CoursePreviewModal: React.FC<CoursePreviewModalProps> = ({
                   onClose();
                   onNavigate('contact');
                 }}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-sm bg-[#F4BE2C] px-5 py-2.5 text-sm font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13] cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#F4BE2C] px-5 py-2.5 text-sm font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13] cursor-pointer"
               >
                 <span>Inquire About This Course</span>
                 <ArrowRight className="h-4 w-4" />

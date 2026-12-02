@@ -18,7 +18,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
 
   return (
     <article
-      className={`group flex flex-col justify-between border transition-colors duration-150 ${
+      className={`group flex flex-col justify-between overflow-hidden rounded-2xl border transition-colors duration-150 ${
         isDark
           ? 'border-[#F4BE2C]/25 bg-[#07152B] hover:border-[#F4BE2C]/70'
           : 'border-[#07152B]/15 bg-white hover:border-[#D99B13]'

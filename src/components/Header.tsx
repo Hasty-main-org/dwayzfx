@@ -41,27 +41,30 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
     onNavigate(page, anchorId);
   };
 
+  // Match main.jpg: active nav item uses solid gold rounded pill/box with dark navy text; inactive items are crisp white
   const navLinkClass = (isActive: boolean) =>
-    `relative py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
-      isActive ? 'text-[#F4BE2C]' : 'text-[#E6ECF5] hover:text-[#F4BE2C]'
+    `relative rounded-lg px-3.5 py-2 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
+      isActive
+        ? 'bg-[#F4BE2C] text-[#030B1C]'
+        : 'text-white hover:text-[#F4BE2C]'
     }`;
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-[#F4BE2C]/25 bg-[#030B1C]/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-16 lg:h-[74px] max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        {/* Left: DWAYZ Logo + Vertical Divider + Nav */}
-        <div className="flex items-center gap-6 lg:gap-7">
+    <header className="sticky top-0 z-50 w-full border-b-2 border-[#F4BE2C] bg-[#030B1C]">
+      <div className="mx-auto flex h-[74px] max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        {/* Left: Uploaded Logo + Dwayz Lockup + Vertical Gold Divider + Nav */}
+        <div className="flex items-center gap-5 lg:gap-6">
           <BrandLogo onClick={() => handleNav('home')} />
 
-          {/* Vertical divider as specified in reference */}
+          {/* Vertical divider matching main.jpg */}
           <div
-            className="hidden lg:block h-8 w-px bg-[#F4BE2C]/35 shrink-0"
+            className="hidden lg:block h-9 w-px bg-[#F4BE2C]/80 shrink-0"
             aria-hidden="true"
           />
 
           {/* Desktop Navigation */}
           <nav
-            className="hidden lg:flex items-center gap-6 xl:gap-7"
+            className="hidden lg:flex items-center gap-3 xl:gap-5"
             aria-label="Primary Navigation"
           >
             <button
@@ -70,9 +73,6 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
               className={navLinkClass(activePage === 'home')}
             >
               Home
-              {activePage === 'home' && (
-                <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#F4BE2C]" />
-              )}
             </button>
 
             <button
@@ -81,9 +81,6 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
               className={navLinkClass(activePage === 'courses')}
             >
               Courses
-              {activePage === 'courses' && (
-                <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#F4BE2C]" />
-              )}
             </button>
 
             <button
@@ -92,9 +89,6 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
               className={navLinkClass(activePage === 'about')}
             >
               About Us
-              {activePage === 'about' && (
-                <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#F4BE2C]" />
-              )}
             </button>
 
             {/* Resources Dropdown */}
@@ -109,17 +103,14 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
                 <span>Resources</span>
                 <ChevronDown
                   className={`h-3.5 w-3.5 transition-transform duration-150 ${
-                    resourcesOpen ? 'rotate-180 text-[#F4BE2C]' : ''
+                    resourcesOpen ? 'rotate-180' : ''
                   }`}
                 />
-                {activePage === 'resources' && (
-                  <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#F4BE2C]" />
-                )}
               </button>
 
               {resourcesOpen && (
                 <div
-                  className="absolute left-0 top-full mt-2 w-72 border border-[#F4BE2C]/35 bg-[#07152B] py-2 shadow-2xl"
+                  className="absolute left-0 top-full mt-3 w-72 overflow-hidden rounded-xl border border-[#F4BE2C]/45 bg-[#07152B] py-2 shadow-2xl"
                   role="menu"
                 >
                   <button
@@ -157,9 +148,6 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
               className={navLinkClass(activePage === 'blog')}
             >
               Blog
-              {activePage === 'blog' && (
-                <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#F4BE2C]" />
-              )}
             </button>
 
             <button
@@ -168,9 +156,6 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
               className={navLinkClass(activePage === 'contact')}
             >
               Contact
-              {activePage === 'contact' && (
-                <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#F4BE2C]" />
-              )}
             </button>
           </nav>
         </div>
@@ -180,7 +165,7 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
           <button
             type="button"
             onClick={() => handleNav('courses')}
-            className="hidden sm:inline-flex items-center gap-2 rounded-sm bg-[#F4BE2C] px-5 py-2.5 text-sm font-semibold text-[#030B1C] transition-colors duration-150 hover:bg-[#D99B13] whitespace-nowrap shrink-0 cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-2 rounded-lg bg-[#F4BE2C] px-5 py-2.5 text-sm font-bold text-[#030B1C] transition-colors duration-150 hover:bg-[#D99B13] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>Get Started</span>
             <ArrowRight className="h-4 w-4" />
@@ -189,7 +174,7 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-sm border border-[#F4BE2C]/35 bg-[#07152B] text-white transition-colors hover:border-[#F4BE2C] lg:hidden cursor-pointer"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#F4BE2C]/45 bg-[#07152B] text-white transition-colors hover:border-[#F4BE2C] lg:hidden cursor-pointer"
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileMenuOpen}
           >
@@ -293,7 +278,7 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
               <button
                 type="button"
                 onClick={() => handleNav('courses')}
-                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-sm bg-[#F4BE2C] px-5 py-3 text-sm font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13]"
+                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#F4BE2C] px-5 py-3 text-sm font-bold text-[#030B1C] transition-colors hover:bg-[#D99B13]"
               >
                 <span>Get Started</span>
                 <ArrowRight className="h-4 w-4" />

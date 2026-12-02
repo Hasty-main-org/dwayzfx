@@ -47,17 +47,17 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onSelectCourse }) => {
             </div>
 
             <div className="lg:col-span-5">
-              <div className="border border-[#F4BE2C]/30 bg-[#07152B] p-1.5">
+              <div className="overflow-hidden rounded-2xl border border-[#F4BE2C]/30 bg-[#07152B] p-1.5">
                 {!imgError ? (
                   <img
                     src={ASSETS.coursesVisual}
                     alt="Minimalist brass dividers and geometric grid illustrating technical Forex education"
                     referrerPolicy="no-referrer"
                     onError={() => setImgError(true)}
-                    className="aspect-[16/10] w-full object-cover"
+                    className="aspect-[16/10] w-full rounded-xl object-cover"
                   />
                 ) : (
-                  <div className="aspect-[16/10] w-full bg-[#07152B]" />
+                  <div className="aspect-[16/10] w-full rounded-xl bg-[#07152B]" />
                 )}
               </div>
             </div>
@@ -82,7 +82,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onSelectCourse }) => {
                   role="tab"
                   aria-selected={isSelected}
                   onClick={() => setActiveFilter(option)}
-                  className={`min-h-[40px] rounded-sm px-4 py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`min-h-[40px] rounded-lg px-4 py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     isSelected
                       ? 'bg-[#030B1C] text-[#F4BE2C]'
                       : 'border border-[#07152B]/15 bg-white text-[#334155] hover:border-[#D99B13] hover:text-[#030B1C]'
