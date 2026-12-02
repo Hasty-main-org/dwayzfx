@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { CourseItem, PageId } from './types';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
@@ -11,11 +11,22 @@ import { FeatureStrip } from './components/FeatureStrip';
 import { HomeSections } from './components/HomeSections';
 import { Footer } from './components/Footer';
 import { CoursePreviewModal } from './components/CoursePreviewModal';
-import { CoursesPage } from './pages/CoursesPage';
-import { AboutPage } from './pages/AboutPage';
-import { ResourcesPage } from './pages/ResourcesPage';
-import { BlogPage } from './pages/BlogPage';
-import { ContactPage } from './pages/ContactPage';
+
+const CoursesPage = lazy(() =>
+  import('./pages/CoursesPage').then((m) => ({ default: m.CoursesPage }))
+);
+const AboutPage = lazy(() =>
+  import('./pages/AboutPage').then((m) => ({ default: m.AboutPage }))
+);
+const ResourcesPage = lazy(() =>
+  import('./pages/ResourcesPage').then((m) => ({ default: m.ResourcesPage }))
+);
+const BlogPage = lazy(() =>
+  import('./pages/BlogPage').then((m) => ({ default: m.BlogPage }))
+);
+const ContactPage = lazy(() =>
+  import('./pages/ContactPage').then((m) => ({ default: m.ContactPage }))
+);
 
 const VALID_PAGES: PageId[] = ['home', 'courses', 'about', 'resources', 'blog', 'contact'];
 
@@ -73,7 +84,7 @@ export default function App() {
           target.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
         setPendingAnchor(null);
-      }, 60);
+      }, 120);
       return () => window.clearTimeout(timer);
     }
   }, [activePage, pendingAnchor]);
@@ -108,17 +119,27 @@ export default function App() {
           </>
         )}
 
-        {activePage === 'courses' && (
-          <CoursesPage onSelectCourse={setSelectedCourse} />
+        {activePage !== 'home' && (
+          <Suspense
+            fallback={
+              <div className="mx-auto max-w-[1360px] px-4 py-20 text-center text-sm text-[#B8C2D2]">
+                Loading page...
+              </div>
+            }
+          >
+            {activePage === 'courses' && (
+              <CoursesPage onSelectCourse={setSelectedCourse} />
+            )}
+
+            {activePage === 'about' && <AboutPage onNavigate={handleNavigate} />}
+
+            {activePage === 'resources' && <ResourcesPage />}
+
+            {activePage === 'blog' && <BlogPage />}
+
+            {activePage === 'contact' && <ContactPage />}
+          </Suspense>
         )}
-
-        {activePage === 'about' && <AboutPage onNavigate={handleNavigate} />}
-
-        {activePage === 'resources' && <ResourcesPage />}
-
-        {activePage === 'blog' && <BlogPage />}
-
-        {activePage === 'contact' && <ContactPage />}
       </main>
 
       <Footer onNavigate={handleNavigate} />

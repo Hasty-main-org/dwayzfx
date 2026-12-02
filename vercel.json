@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!assets/|src/assets/).*)",
+      "source": "/((?!assets/|src/assets/|robots\\.txt|favicon\\.ico).*)",
       "destination": "/index.html"
     }
   ],
@@ -28,11 +28,20 @@
       ]
     },
     {
-      "source": "/(assets|src/assets)/(.*)",
+      "source": "/assets/(.*\\.(?:js|css))",
       "headers": [
         {
           "key": "Cache-Control",
           "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/(assets/aistudio|src/assets/images)/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
         }
       ]
     }
