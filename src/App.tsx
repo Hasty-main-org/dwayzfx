@@ -1,0 +1,102 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { useEffect, useState } from 'react';
+import { CourseItem, PageId } from './types';
+import { Header } from './components/Header';
+import { Hero } from './components/Hero';
+import { FeatureStrip } from './components/FeatureStrip';
+import { HomeSections } from './components/HomeSections';
+import { Footer } from './components/Footer';
+import { CoursePreviewModal } from './components/CoursePreviewModal';
+import { CoursesPage } from './pages/CoursesPage';
+import { AboutPage } from './pages/AboutPage';
+import { ResourcesPage } from './pages/ResourcesPage';
+import { BlogPage } from './pages/BlogPage';
+import { ContactPage } from './pages/ContactPage';
+
+const VALID_PAGES: PageId[] = ['home', 'courses', 'about', 'resources', 'blog', 'contact'];
+
+function getInitialPage(): PageId {
+  const hash = window.location.hash.replace('#', '').split('/')[0] as PageId;
+  return VALID_PAGES.includes(hash) ? hash : 'home';
+}
+
+export default function App() {
+  const [activePage, setActivePage] = useState<PageId>(getInitialPage);
+  const [selectedCourse, setSelectedCourse] = useState<CourseItem | null>(null);
+  const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      setActivePage(getInitialPage());
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (pendingAnchor) {
+      const timer = window.setTimeout(() => {
+        const target = document.getElementById(`resource-${pendingAnchor}`);
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        setPendingAnchor(null);
+      }, 60);
+      return () => window.clearTimeout(timer);
+    }
+  }, [activePage, pendingAnchor]);
+
+  const handleNavigate = (page: PageId, anchorId?: string) => {
+    setActivePage(page);
+    window.history.replaceState(null, '', page === 'home' ? '#home' : `#${page}`);
+
+    if (anchorId && page === 'resources') {
+      setPendingAnchor(anchorId);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[#030B1C] text-white">
+      <Header activePage={activePage} onNavigate={handleNavigate} />
+
+      <main className="flex-1">
+        {activePage === 'home' && (
+          <>
+            <Hero onNavigate={handleNavigate} />
+            <FeatureStrip />
+            <HomeSections
+              onNavigate={handleNavigate}
+              onSelectCourse={setSelectedCourse}
+            />
+          </>
+        )}
+
+        {activePage === 'courses' && (
+          <CoursesPage onSelectCourse={setSelectedCourse} />
+        )}
+
+        {activePage === 'about' && <AboutPage onNavigate={handleNavigate} />}
+
+        {activePage === 'resources' && <ResourcesPage />}
+
+        {activePage === 'blog' && <BlogPage />}
+
+        {activePage === 'contact' && <ContactPage />}
+      </main>
+
+      <Footer onNavigate={handleNavigate} />
+
+      <CoursePreviewModal
+        course={selectedCourse}
+        onClose={() => setSelectedCourse(null)}
+        onNavigate={handleNavigate}
+      />
+    </div>
+  );
+}

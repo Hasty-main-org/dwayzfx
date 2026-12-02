@@ -1,0 +1,6 @@
+{
+  "name": "DWAYZ Forex Academy",
+  "description": "Premium Forex education platform focused on structured market knowledge, disciplined trading habits, and risk awareness.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
