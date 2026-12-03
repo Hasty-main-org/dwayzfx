@@ -25,7 +25,7 @@ interface FaqAssistantProps {
 const INITIAL_ASSISTANT_MESSAGE: FaqMessage = {
   id: 'welcome',
   role: 'assistant',
-  content: `Welcome to ${BRAND.name}. Ask me anything about our Free Course, Psychological Part (UGX 50,000), Full Course (UGX 100,000), 9-module curriculum, or joining our live WhatsApp community.`,
+  content: `Welcome to ${BRAND.name}. Ask me anything about our Free Course, Psychological Part (UGX 100,000), Full Course (UGX 200,000), 9-module curriculum, or joining our live WhatsApp community.`,
 };
 
 const MAX_INPUT_CHARS = 600;

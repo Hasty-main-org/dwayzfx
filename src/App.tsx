@@ -10,7 +10,6 @@ import { AuthProvider } from './contexts/AuthContext';
 import { ProtectedRouteGate } from './components/ProtectedRouteGate';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
-import { FeatureStrip } from './components/FeatureStrip';
 import { HomeSections } from './components/HomeSections';
 import { Footer } from './components/Footer';
 import { CoursePreviewModal } from './components/CoursePreviewModal';
@@ -157,11 +156,7 @@ export default function App() {
                 {activePage === 'home' && (
                   <>
                     <Hero onNavigate={handleNavigate} />
-                    <FeatureStrip />
-                    <HomeSections
-                      onNavigate={handleNavigate}
-                      onSelectCourse={setSelectedCourse}
-                    />
+                    <HomeSections onNavigate={handleNavigate} />
                   </>
                 )}
 
@@ -229,10 +224,15 @@ export default function App() {
             onNavigate={handleNavigate}
           />
 
-          <FaqAssistant
-            onNavigate={handleNavigate}
-            onSelectCourse={setSelectedCourse}
-          />
+          {activePage !== 'home' &&
+            activePage !== 'pending-approval' &&
+            activePage !== 'dashboard' &&
+            activePage !== 'admin' && (
+              <FaqAssistant
+                onNavigate={handleNavigate}
+                onSelectCourse={setSelectedCourse}
+              />
+            )}
         </div>
       </MotionConfig>
     </AuthProvider>

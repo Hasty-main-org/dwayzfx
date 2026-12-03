@@ -19,12 +19,12 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ onClick, compact = false }
       {!logoError ? (
         <img
           src={ASSETS.logo}
-          alt="D-WAYZ FX Logo"
+          alt="DWAYZ Forex Academy Logo"
           onError={() => setLogoError(true)}
-          className="h-9 w-9 sm:h-11 sm:w-11 rounded-lg border border-white/15 bg-black object-cover shrink-0 transition-transform duration-150 group-hover:scale-[1.02]"
+          className="h-9 w-9 sm:h-10 sm:w-10 rounded-lg border border-white/15 bg-black object-cover shrink-0 transition-transform duration-150 group-hover:scale-[1.02]"
         />
       ) : (
-        <span className="flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-lg border border-[#F4BE2C]/60 bg-[#07152B] font-bold text-[#F4BE2C]">
+        <span className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-lg border border-[#F4BE2C]/60 bg-[#07152B] font-bold text-[#F4BE2C]">
           D
         </span>
       )}
@@ -32,13 +32,13 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ onClick, compact = false }
       <span className="flex flex-col leading-none">
         <span
           className={`font-bold tracking-tight text-white ${
-            compact ? 'text-base sm:text-lg' : 'text-lg sm:text-xl xl:text-2xl'
+            compact ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'
           }`}
         >
-          Dwayz
+          DWAYZ
         </span>
-        <span className="mt-0.5 text-[10px] sm:text-[11px] font-semibold tracking-wide text-[#F4BE2C] whitespace-nowrap">
-          Forex Academy
+        <span className="mt-1 text-[10px] font-semibold tracking-[0.16em] text-[#F4BE2C] uppercase whitespace-nowrap">
+          FOREX ACADEMY
         </span>
       </span>
     </button>

@@ -37,7 +37,7 @@ const URL_REGEX = /(https:\/\/[^\s)]+)/g;
 const INITIAL_STUDY_MESSAGE: FaqMessage = {
   id: 'study-welcome',
   role: 'assistant',
-  content: `Welcome to the DWAYZ Study & Community Hub. Ask about our Free Course, Psychological Part (UGX 50,000), Full Course (UGX 100,000), chart lessons, or join fellow traders in our WhatsApp Community.`,
+  content: `Welcome to the DWAYZ Study & Community Hub. Ask about our Free Course, Psychological Part (UGX 100,000), Full Course (UGX 200,000), chart lessons, or join fellow traders in our WhatsApp Community.`,
 };
 
 function renderSafeChatText(text: string): React.ReactNode {

@@ -2,29 +2,55 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 /**
  * Public Supabase runtime configuration read strictly from Vite client env vars.
+ * Supports both `VITE_SUPABASE_PUBLISHABLE_KEY` (modern Supabase Publishable key)
+ * and `VITE_SUPABASE_ANON_KEY` (legacy anon key name).
+ *
  * Private keys (such as SUPABASE_SERVICE_ROLE_KEY) must NEVER be placed here or
  * prefixed with `VITE_`.
  */
-const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
-const supabaseAnonKey =
-  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? '';
+const rawUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
+const rawPublishableKey =
+  (
+    (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) ??
+    (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)
+  )?.trim() ?? '';
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+function isValidHttpUrl(value: string): boolean {
+  if (!value) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function isUsablePublicKey(value: string): boolean {
+  if (!value) return false;
+  if (value.startsWith('[') && value.endsWith(']')) return false;
+  return value.length >= 16;
+}
+
+const supabaseUrl = isValidHttpUrl(rawUrl) ? rawUrl : '';
+const supabasePublicKey = isUsablePublicKey(rawPublishableKey) ? rawPublishableKey : '';
+
+export const isSupabaseUrlConfigured = Boolean(supabaseUrl);
+export const isSupabaseKeyConfigured = Boolean(supabasePublicKey);
+export const isSupabaseConfigured = Boolean(supabaseUrl && supabasePublicKey);
 
 let cachedClient: SupabaseClient | null = null;
 
 /**
  * Lazily returns the Supabase browser client when both `VITE_SUPABASE_URL` and
- * `VITE_SUPABASE_ANON_KEY` are configured in the environment. Returns `null`
- * until the Supabase project is connected, ensuring public pages render cleanly
- * without mock sessions or broken startup errors.
+ * `VITE_SUPABASE_PUBLISHABLE_KEY` (or `VITE_SUPABASE_ANON_KEY`) are configured.
+ * Returns `null` safely until valid configuration is provided.
  */
 export function getSupabaseClient(): SupabaseClient | null {
   if (!isSupabaseConfigured) {
     return null;
   }
   if (!cachedClient) {
-    cachedClient = createClient(supabaseUrl, supabaseAnonKey, {
+    cachedClient = createClient(supabaseUrl, supabasePublicKey, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
@@ -33,6 +59,102 @@ export function getSupabaseClient(): SupabaseClient | null {
     });
   }
   return cachedClient;
+}
+
+export const supabase = getSupabaseClient();
+
+export interface SupabaseConnectionStatus {
+  status: 'connected' | 'unconfigured' | 'unreachable';
+  urlConfigured: boolean;
+  keyConfigured: boolean;
+  configured: boolean;
+  reachable: boolean;
+  message: string;
+}
+
+/**
+ * Performs a safe, non-table connection-status check without exposing URLs or keys.
+ * Uses Auth health endpoint and `auth.getSession()` so no database tables are needed.
+ */
+export async function testSupabaseConnection(): Promise<SupabaseConnectionStatus> {
+  if (!isSupabaseConfigured) {
+    const missing: string[] = [];
+    if (!isSupabaseUrlConfigured) missing.push('VITE_SUPABASE_URL');
+    if (!isSupabaseKeyConfigured) missing.push('VITE_SUPABASE_PUBLISHABLE_KEY');
+
+    return {
+      status: 'unconfigured',
+      urlConfigured: isSupabaseUrlConfigured,
+      keyConfigured: isSupabaseKeyConfigured,
+      configured: false,
+      reachable: false,
+      message: `Supabase environment configuration incomplete. Missing: ${missing.join(', ')}.`,
+    };
+  }
+
+  const client = getSupabaseClient();
+  if (!client) {
+    return {
+      status: 'unconfigured',
+      urlConfigured: isSupabaseUrlConfigured,
+      keyConfigured: isSupabaseKeyConfigured,
+      configured: false,
+      reachable: false,
+      message: 'Supabase client could not be initialized.',
+    };
+  }
+
+  try {
+    const { error: sessionError } = await client.auth.getSession();
+    if (sessionError) {
+      return {
+        status: 'unreachable',
+        urlConfigured: true,
+        keyConfigured: true,
+        configured: true,
+        reachable: false,
+        message: 'Supabase client initialized, but session verification returned an error.',
+      };
+    }
+
+    const healthUrl = new URL('/auth/v1/health', supabaseUrl).toString();
+    const response = await fetch(healthUrl, {
+      method: 'GET',
+      headers: {
+        apikey: supabasePublicKey,
+      },
+      signal: AbortSignal.timeout(6000),
+    });
+
+    if (!response.ok) {
+      return {
+        status: 'unreachable',
+        urlConfigured: true,
+        keyConfigured: true,
+        configured: true,
+        reachable: false,
+        message: `Supabase Auth endpoint responded with HTTP ${response.status}. Verify the publishable key.`,
+      };
+    }
+
+    return {
+      status: 'connected',
+      urlConfigured: true,
+      keyConfigured: true,
+      configured: true,
+      reachable: true,
+      message: 'Supabase client initialized and Auth service is reachable.',
+    };
+  } catch {
+    return {
+      status: 'unreachable',
+      urlConfigured: true,
+      keyConfigured: true,
+      configured: true,
+      reachable: false,
+      message: 'Unable to reach Supabase Auth service from the current environment.',
+    };
+  }
 }
 
 /**
@@ -47,18 +169,23 @@ export const SUPABASE_INTEGRATION_CONTRACTS = {
       'Every authenticated session resolves `profiles.role` and `profiles.approval_status` from PostgreSQL under RLS.',
   },
   tables: {
-    profiles: 'id (uuid PK -> auth.users.id), full_name, email, role (learner|admin), approval_status (pending|approved|rejected), created_at',
+    profiles:
+      'id (uuid PK -> auth.users.id), full_name, email, role (learner|admin), approval_status (pending|approved|rejected), created_at',
     courses: 'id, slug, title, tier_ugx, is_published, created_at',
     lessons: 'id, course_id, order_index, title, content_type, storage_path, is_preview',
     enrollments: 'id, user_id, course_id, granted_by_admin_id, status, created_at',
     lessonProgress: 'id, user_id, lesson_id, completed, updated_at',
-    communityMessages: 'id, room_id, author_id, body, moderation_status (visible|removed), created_at',
-    learningResources: 'id, title, category, storage_bucket, storage_path, required_status',
+    communityMessages:
+      'id, room_id, author_id, body, moderation_status (visible|removed), created_at',
+    learningResources:
+      'id, title, category, storage_bucket, storage_path, required_status',
     platformSettings: 'key, value, updated_by_admin_id, updated_at',
   },
   storageBuckets: {
-    lessonMedia: 'lesson-materials (private bucket — signed URLs issued only to approved/enrolled learners)',
-    memberResources: 'member-resources (private bucket — signed URLs gated by RLS policy)',
+    lessonMedia:
+      'lesson-materials (private bucket — signed URLs issued only to approved/enrolled learners)',
+    memberResources:
+      'member-resources (private bucket — signed URLs gated by RLS policy)',
     publicAssets: 'academy-public-media (public course thumbnails only)',
   },
   rlsPolicies: [

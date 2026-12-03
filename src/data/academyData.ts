@@ -575,7 +575,7 @@ export const COURSE_TIERS: CourseTier[] = [
     id: 'psychological-part',
     name: 'Psychological Part',
     categoryLabel: 'Mindset & Discipline',
-    priceLabel: 'UGX 50,000',
+    priceLabel: 'UGX 100,000',
     currencyNote: 'Ugandan Shillings (UGX)',
     summary:
       'Focused training on trading psychology, emotional control, patience, and building disciplined review habits alongside Demo Account and Journal workflows.',
@@ -591,7 +591,7 @@ export const COURSE_TIERS: CourseTier[] = [
     id: 'full-course',
     name: 'Full Course',
     categoryLabel: 'Complete Academy Track',
-    priceLabel: 'UGX 100,000',
+    priceLabel: 'UGX 200,000',
     currencyNote: 'Ugandan Shillings (UGX)',
     recommended: true,
     summary:
@@ -607,8 +607,8 @@ export const COURSE_TIERS: CourseTier[] = [
 ];
 
 export const FAQ_STARTER_PROMPTS: string[] = [
-  'What does the Full Course (UGX 100,000) cover?',
-  'Tell me about the Psychological Part (UGX 50,000)',
+  'What does the Full Course (UGX 200,000) cover?',
+  'Tell me about the Psychological Part (UGX 100,000)',
   'What is included in the Free Course?',
   'How do I join the WhatsApp community?',
 ];

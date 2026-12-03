@@ -16,10 +16,10 @@ interface KnowledgeEntry {
 const KNOWLEDGE_BASE: KnowledgeEntry[] = [
   {
     id: 'full-course',
-    keywords: ['full', '100k', '100000', '100,000', 'complete', 'all', 'nine', '9'],
-    phrases: ['full course', 'complete course', 'ugx 100', '100 000'],
+    keywords: ['full', '200k', '200000', '200,000', 'complete', 'all', 'nine', '9'],
+    phrases: ['full course', 'complete course', 'ugx 200', '200 000'],
     answer: [
-      'The DWAYZ Full Course is UGX 100,000 and covers our complete 9-module curriculum:',
+      'The DWAYZ Full Course is UGX 200,000 and covers our complete 9-module curriculum:',
       '• Foundations & Technicals: (01) Forex Foundations, (02) Chart Fundamentals, (03) Candlestick Analysis, (04) Market Structure, (05) Support & Resistance, (06) Supply & Demand, and (07) Fair Value Gaps.',
       '• Execution & Mindset: (08) Risk Management and (09) Trading Psychology, plus the 10-stage learning progression, checklists, and Demo Account & Trading Journal prep.',
       `Join fellow students and ask enrollment questions directly in our WhatsApp Community: ${DWAYZ_WHATSAPP_URL}`,
@@ -27,10 +27,10 @@ const KNOWLEDGE_BASE: KnowledgeEntry[] = [
   },
   {
     id: 'psychological-part',
-    keywords: ['psychology', 'psychological', 'mindset', '50k', '50000', '50,000', 'emotion', 'fomo', 'revenge', 'discipline'],
-    phrases: ['psychological part', 'trading psychology', 'ugx 50', '50 000', 'emotional control'],
+    keywords: ['psychology', 'psychological', 'mindset', '100k', '100000', '100,000', 'emotion', 'fomo', 'revenge', 'discipline'],
+    phrases: ['psychological part', 'trading psychology', 'ugx 100', '100 000', 'emotional control'],
     answer: [
-      'The Psychological Part is UGX 50,000 and focuses on building calm, rule-based execution:',
+      'The Psychological Part is UGX 100,000 and focuses on building calm, rule-based execution:',
       '• Overcome FOMO, hesitation, and revenge trading under live market movement.',
       '• Think in probabilities across large sample sizes and follow a pre-trade readiness checklist.',
       '• Prepare your routine for structured Demo Account practice and objective Trading Journal reviews.',
@@ -56,8 +56,8 @@ const KNOWLEDGE_BASE: KnowledgeEntry[] = [
     answer: [
       'DWAYZ Forex Academy offers three clear study tracks in Ugandan Shillings (UGX):',
       '1. Free Course — UGX 0: Module 01 (Forex Foundations), Module 02 (Chart Fundamentals), and core study checklists.',
-      '2. Psychological Part — UGX 50,000: Focused mindset, FOMO/discipline training, and Trading Journal routine.',
-      '3. Full Course — UGX 100,000 (Recommended): All 9 modules from Foundations to Supply & Demand, Fair Value Gaps, Risk Management, and Psychology.',
+      '2. Psychological Part — UGX 100,000: Focused mindset, FOMO/discipline training, and Trading Journal routine.',
+      '3. Full Course — UGX 200,000 (Recommended): All 9 modules from Foundations to Supply & Demand, Fair Value Gaps, Risk Management, and Psychology.',
       `To get started or ask about enrollment, join our WhatsApp Community (${DWAYZ_WHATSAPP_URL}) or reach out via the Contact page.`,
     ].join('\n'),
   },
@@ -85,7 +85,7 @@ const KNOWLEDGE_BASE: KnowledgeEntry[] = [
     keywords: ['structure', 'bos', 'supply', 'demand', 'fvg', 'imbalance', 'support', 'resistance', 'liquidity', 'technical'],
     phrases: ['market structure', 'supply and demand', 'fair value gap', 'support and resistance', 'price action'],
     answer: [
-      'DWAYZ teaches clean, structured price-action analysis across Modules 04–07 (included in the UGX 100,000 Full Course):',
+      'DWAYZ teaches clean, structured price-action analysis across Modules 04–07 (included in the UGX 200,000 Full Course):',
       '• Module 04 (Market Structure): Swing highs/lows, Breaks of Structure (BOS), and structural shifts.',
       '• Module 05 (Support & Resistance): Major horizontal key zones, role reversals, and liquidity sweeps.',
       '• Module 06 & 07 (Supply & Demand + Fair Value Gaps): Origin zones of strong displacement and three-candle price imbalances.',
@@ -175,7 +175,7 @@ export function buildVerifiedDwayzReply(messages: SimpleChatTurn[]): string {
 
   if (!query) {
     return [
-      'Welcome to DWAYZ Forex Academy! Ask me about our Free Course (UGX 0), Psychological Part (UGX 50,000), Full Course (UGX 100,000), 9-module curriculum, or joining our WhatsApp Community:',
+      'Welcome to DWAYZ Forex Academy! Ask me about our Free Course (UGX 0), Psychological Part (UGX 100,000), Full Course (UGX 200,000), 9-module curriculum, or joining our WhatsApp Community:',
       DWAYZ_WHATSAPP_URL,
     ].join('\n');
   }
@@ -196,7 +196,7 @@ export function buildVerifiedDwayzReply(messages: SimpleChatTurn[]): string {
   if (isPureGreeting) {
     return [
       'Hello! Welcome to DWAYZ Forex Academy ("Learn • Grow • Excel"). How can I help today?',
-      '• Courses in UGX: Free Course (UGX 0), Psychological Part (UGX 50,000), Full Course (UGX 100,000).',
+      '• Courses in UGX: Free Course (UGX 0), Psychological Part (UGX 100,000), Full Course (UGX 200,000).',
       '• Study Tools: 9 structured modules, Live TradingView charts, Risk & Expectancy Lab, and Pre-Trade Checklists.',
       `• Live Community: ${DWAYZ_WHATSAPP_URL}`,
     ].join('\n');
@@ -242,7 +242,7 @@ export function buildVerifiedDwayzReply(messages: SimpleChatTurn[]): string {
   // Clear general academy overview for open-ended questions
   return [
     'Here is a quick overview of DWAYZ Forex Academy:',
-    '• Course Tiers: Free Course (UGX 0), Psychological Part (UGX 50,000), and Full Course (UGX 100,000 for all 9 modules from Forex Foundations to Supply & Demand, Fair Value Gaps, Risk Management, and Psychology).',
+    '• Course Tiers: Free Course (UGX 0), Psychological Part (UGX 100,000), and Full Course (UGX 200,000 for all 9 modules from Forex Foundations to Supply & Demand, Fair Value Gaps, Risk Management, and Psychology).',
     '• Practice & Tools: Use the homepage Live TradingView Workspace (EUR/USD, GBP/USD, USD/JPY, XAU/USD) and the Resources Risk & Expectancy Simulator.',
     `• Community & Enrollment: Ask questions anytime in our WhatsApp Community: ${DWAYZ_WHATSAPP_URL}`,
   ].join('\n');
