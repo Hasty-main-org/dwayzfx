@@ -259,7 +259,50 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
     );
   }
 
-  // 4. Non-admin attempting to access Administrator Console
+  // 4. Separate Admin Console from Learner Portal (/dashboard)
+  if (requiredLevel === 'approved_learner' && accessState === 'admin') {
+    return (
+      <section className="bg-[#030B1C] text-white">
+        <div className="mx-auto max-w-[760px] px-4 py-16 sm:px-6 sm:py-24">
+          <div className="rounded-2xl border border-[#F4BE2C]/35 bg-[#07152B] p-6 sm:p-10">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#F4BE2C]/40 bg-[#030B1C] text-[#F4BE2C]">
+              <ShieldAlert className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <p className="mt-5 text-xs font-semibold tracking-[0.2em] text-[#F4BE2C] uppercase">
+              Portal Separation
+            </p>
+            <h1 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">
+              Administrator Account Signed In
+            </h1>
+            <p className="mt-3 text-sm leading-relaxed text-[#B8C2D2]">
+              The Learner Portal is reserved for learner accounts. Use the standalone DWAYZ
+              Administrator Portal to review registrations, manage courses, upload resources, and
+              moderate community discussions.
+            </p>
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onNavigate('admin')}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#F4BE2C] px-5 py-2.5 text-sm font-bold text-[#030B1C] hover:bg-[#D99B13] cursor-pointer"
+              >
+                <span>Open Administrator Portal</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('home')}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-white/20 px-4 py-2.5 text-sm font-semibold text-white hover:border-[#F4BE2C] cursor-pointer"
+              >
+                <span>Public Website</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  // 5. Non-admin attempting to access Administrator Console
   if (requiredLevel === 'admin' && accessState !== 'admin') {
     return (
       <section className="bg-[#030B1C] text-white">

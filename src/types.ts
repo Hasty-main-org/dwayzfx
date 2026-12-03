@@ -52,12 +52,13 @@ export type LearnerSectionId =
 
 export type AdminSectionId =
   | 'overview'
-  | 'learner-management'
   | 'registration-approvals'
+  | 'learner-management'
   | 'course-management'
   | 'lesson-management'
-  | 'chat-moderation'
   | 'learning-resources'
+  | 'chat-moderation'
+  | 'reports-analytics'
   | 'platform-settings';
 
 export type CourseDiagramType =

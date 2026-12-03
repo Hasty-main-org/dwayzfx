@@ -5,7 +5,7 @@
 
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { CourseItem, PageId } from './types';
+import { AdminSectionId, CourseItem, PageId } from './types';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ProtectedRouteGate } from './components/ProtectedRouteGate';
 import { Header } from './components/Header';
@@ -94,35 +94,85 @@ const PAGE_TITLES: Record<PageId, string> = {
   admin: 'Admin Console — DWAYZ Forex Academy',
 };
 
-function getInitialPage(): PageId {
-  const pathSegment = window.location.pathname
+const ADMIN_SECTION_SLUGS: Record<AdminSectionId, string> = {
+  overview: 'overview',
+  'registration-approvals': 'registrations',
+  'learner-management': 'learners',
+  'course-management': 'courses',
+  'lesson-management': 'curriculum',
+  'learning-resources': 'resources',
+  'chat-moderation': 'community',
+  'reports-analytics': 'analytics',
+  'platform-settings': 'settings',
+};
+
+const SLUG_TO_ADMIN_SECTION: Record<string, AdminSectionId> = Object.fromEntries(
+  Object.entries(ADMIN_SECTION_SLUGS).map(([section, slug]) => [slug, section as AdminSectionId])
+);
+
+const ADMIN_SECTION_TITLES: Record<AdminSectionId, string> = {
+  overview: 'Admin Overview — DWAYZ Forex Academy',
+  'registration-approvals': 'Registration Management — DWAYZ Admin',
+  'learner-management': 'Learner Management — DWAYZ Admin',
+  'course-management': 'Course Management — DWAYZ Admin',
+  'lesson-management': 'Curriculum & Lessons — DWAYZ Admin',
+  'learning-resources': 'Learning Resources — DWAYZ Admin',
+  'chat-moderation': 'Community Moderation — DWAYZ Admin',
+  'reports-analytics': 'Reports & Analytics — DWAYZ Admin',
+  'platform-settings': 'Platform Settings — DWAYZ Admin',
+};
+
+function getInitialLocationState(): { page: PageId; adminSection: AdminSectionId } {
+  const pathParts = window.location.pathname
     .replace(/^\/+|\/+$/g, '')
-    .split('/')[0] as PageId;
-  if (VALID_PAGES.includes(pathSegment)) {
-    return pathSegment;
+    .split('/')
+    .filter(Boolean);
+  const firstSegment = pathParts[0] as PageId | undefined;
+  const secondSegment = pathParts[1] ?? '';
+
+  if (firstSegment && VALID_PAGES.includes(firstSegment)) {
+    const adminSection =
+      firstSegment === 'admin' && secondSegment && SLUG_TO_ADMIN_SECTION[secondSegment]
+        ? SLUG_TO_ADMIN_SECTION[secondSegment]
+        : 'overview';
+    return { page: firstSegment, adminSection };
   }
 
-  const hashSegment = window.location.hash.replace('#', '').split('/')[0] as PageId;
-  if (VALID_PAGES.includes(hashSegment)) {
-    return hashSegment;
+  const hashParts = window.location.hash.replace('#', '').split('/').filter(Boolean);
+  const hashFirst = hashParts[0] as PageId | undefined;
+  if (hashFirst && VALID_PAGES.includes(hashFirst)) {
+    const adminSection =
+      hashFirst === 'admin' && hashParts[1] && SLUG_TO_ADMIN_SECTION[hashParts[1]]
+        ? SLUG_TO_ADMIN_SECTION[hashParts[1]]
+        : 'overview';
+    return { page: hashFirst, adminSection };
   }
 
-  return 'home';
+  return { page: 'home', adminSection: 'overview' };
 }
 
 function AppShell() {
-  const { isPasswordRecovery } = useAuth();
-  const [activePage, setActivePage] = useState<PageId>(getInitialPage);
+  const { accessState, isPasswordRecovery } = useAuth();
+  const [initialLocation] = useState(getInitialLocationState);
+  const [activePage, setActivePage] = useState<PageId>(initialLocation.page);
+  const [activeAdminSection, setActiveAdminSection] = useState<AdminSectionId>(
+    initialLocation.adminSection
+  );
   const [selectedCourse, setSelectedCourse] = useState<CourseItem | null>(null);
   const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title = PAGE_TITLES[activePage];
-  }, [activePage]);
+    document.title =
+      activePage === 'admin'
+        ? ADMIN_SECTION_TITLES[activeAdminSection]
+        : PAGE_TITLES[activePage];
+  }, [activePage, activeAdminSection]);
 
   useEffect(() => {
     const handlePopOrHash = () => {
-      setActivePage(getInitialPage());
+      const next = getInitialLocationState();
+      setActivePage(next.page);
+      setActiveAdminSection(next.adminSection);
     };
     window.addEventListener('popstate', handlePopOrHash);
     window.addEventListener('hashchange', handlePopOrHash);
@@ -145,17 +195,37 @@ function AppShell() {
     }
   }, [activePage, pendingAnchor]);
 
-  const handleNavigate = useCallback((page: PageId, anchorId?: string) => {
-    setActivePage(page);
-    const nextPath = page === 'home' ? '/' : `/${page}`;
+  const handleNavigate = useCallback(
+    (page: PageId, anchorId?: string) => {
+      setActivePage(page);
+      const nextPath =
+        page === 'home'
+          ? '/'
+          : page === 'admin'
+            ? activeAdminSection === 'overview'
+              ? '/admin'
+              : `/admin/${ADMIN_SECTION_SLUGS[activeAdminSection]}`
+            : `/${page}`;
+      if (window.location.pathname !== nextPath || window.location.hash) {
+        window.history.pushState(null, '', nextPath);
+      }
+
+      if (anchorId && page === 'resources') {
+        setPendingAnchor(anchorId);
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [activeAdminSection]
+  );
+
+  const handleSelectAdminSection = useCallback((section: AdminSectionId) => {
+    setActiveAdminSection(section);
+    setActivePage('admin');
+    const nextPath =
+      section === 'overview' ? '/admin' : `/admin/${ADMIN_SECTION_SLUGS[section]}`;
     if (window.location.pathname !== nextPath || window.location.hash) {
       window.history.pushState(null, '', nextPath);
-    }
-
-    if (anchorId && page === 'resources') {
-      setPendingAnchor(anchorId);
-    } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, []);
 
@@ -165,10 +235,37 @@ function AppShell() {
     }
   }, [isPasswordRecovery, activePage, handleNavigate]);
 
+  const isStandaloneAdminShell = activePage === 'admin' && accessState === 'admin';
+
+  if (isStandaloneAdminShell) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <Suspense
+          fallback={
+            <div className="flex min-h-screen items-center justify-center bg-[#030B1C] text-sm text-[#B8C2D2]">
+              Loading DWAYZ Administrator Portal...
+            </div>
+          }
+        >
+          <ProtectedRouteGate requiredLevel="admin" onNavigate={handleNavigate}>
+            <AdminDashboardPage
+              onNavigate={handleNavigate}
+              activeSection={activeAdminSection}
+              onSelectSection={handleSelectAdminSection}
+            />
+          </ProtectedRouteGate>
+        </Suspense>
+      </MotionConfig>
+    );
+  }
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="flex min-h-screen flex-col bg-[#030B1C] text-white">
-        <Header activePage={activePage} onNavigate={handleNavigate} />
+        <Header
+          activePage={activePage}
+          onNavigate={handleNavigate}
+        />
 
         <main className="flex-1">
           <AnimatePresence mode="wait">
@@ -241,7 +338,11 @@ function AppShell() {
 
                   {activePage === 'admin' && (
                     <ProtectedRouteGate requiredLevel="admin" onNavigate={handleNavigate}>
-                      <AdminDashboardPage onNavigate={handleNavigate} />
+                      <AdminDashboardPage
+                        onNavigate={handleNavigate}
+                        activeSection={activeAdminSection}
+                        onSelectSection={handleSelectAdminSection}
+                      />
                     </ProtectedRouteGate>
                   )}
                 </Suspense>

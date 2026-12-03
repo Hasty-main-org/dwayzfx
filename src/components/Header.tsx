@@ -80,10 +80,7 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
         <BrandLogo onClick={() => handleNav('home')} />
 
         {/* Zone 2: Minimal Navigation */}
-        <nav
-          className="hidden lg:flex items-center gap-4 xl:gap-6"
-          aria-label="Primary Navigation"
-        >
+        <nav className="hidden lg:flex items-center gap-4 xl:gap-6" aria-label="Primary Navigation">
           {NAV_ITEMS.map((item) => {
             const isActive = activePage === item.id;
             return (
