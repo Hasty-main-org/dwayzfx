@@ -3,8 +3,10 @@ import { motion } from 'motion/react';
 import { ASSETS, BRAND } from '../data/academyData';
 import { PageId } from '../types';
 
+type AuthLayoutMode = 'login' | 'signup' | 'forgot-password' | 'reset-password';
+
 interface AuthLayoutProps {
-  mode: 'login' | 'signup';
+  mode: AuthLayoutMode;
   onNavigate: (page: PageId) => void;
   children: React.ReactNode;
 }
@@ -12,7 +14,7 @@ interface AuthLayoutProps {
 const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
 
 const EDITORIAL_STEPS: Record<
-  'login' | 'signup',
+  AuthLayoutMode,
   {
     eyebrow: string;
     title: string;
@@ -31,7 +33,7 @@ const EDITORIAL_STEPS: Record<
         index: '01.',
         heading: 'Verified Member Session',
         detail:
-          'Session credentials and approval status are verified against your member profile upon sign-in.',
+          'Session credentials and approval status are verified against your database profile upon sign-in.',
       },
       {
         index: '02.',
@@ -76,6 +78,62 @@ const EDITORIAL_STEPS: Record<
     ],
     footnote:
       'Public sign-up creates Learner accounts only. Administrator roles are provisioned strictly on the backend.',
+  },
+  'forgot-password': {
+    eyebrow: 'Account Recovery',
+    title: 'Restore Access to Your Account',
+    subtitle:
+      'Request a secure, time-limited password reset link sent directly to your registered email address.',
+    steps: [
+      {
+        index: '01.',
+        heading: 'Submit Registered Email',
+        detail:
+          'Enter the email address associated with your DWAYZ Forex Academy profile.',
+      },
+      {
+        index: '02.',
+        heading: 'Open Recovery Email',
+        detail:
+          'Use the time-limited reset link delivered by Supabase Authentication.',
+      },
+      {
+        index: '03.',
+        heading: 'Choose a Strong Password',
+        detail:
+          'Set a new password of at least 8 characters and return to your authorized portal.',
+      },
+    ],
+    footnote:
+      'Password recovery never alters your approval status or account privileges.',
+  },
+  'reset-password': {
+    eyebrow: 'Password Update',
+    title: 'Set a New Account Password',
+    subtitle:
+      'Complete your password recovery by choosing a new, strong password for your DWAYZ member account.',
+    steps: [
+      {
+        index: '01.',
+        heading: 'Verified Recovery Link',
+        detail:
+          'Your recovery token is validated directly by Supabase Authentication.',
+      },
+      {
+        index: '02.',
+        heading: 'Update Credentials',
+        detail:
+          'Enter and confirm your new password (minimum 8 characters).',
+      },
+      {
+        index: '03.',
+        heading: 'Authorized Portal Routing',
+        detail:
+          'After updating, access continues to follow your verified database approval status.',
+      },
+    ],
+    footnote:
+      'If your recovery link has expired, request a fresh link from the Forgot Password page.',
   },
 };
 

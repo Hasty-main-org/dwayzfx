@@ -6,7 +6,9 @@ export type PublicPageId =
   | 'blog'
   | 'contact'
   | 'login'
-  | 'signup';
+  | 'signup'
+  | 'forgot-password'
+  | 'reset-password';
 
 export type ProtectedPageId = 'pending-approval' | 'dashboard' | 'admin';
 
@@ -14,14 +16,18 @@ export type PageId = PublicPageId | ProtectedPageId;
 
 export type AccountRole = 'learner' | 'admin';
 
-export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
+
+export type ProfileFetchState = 'idle' | 'loading' | 'loaded' | 'missing' | 'error';
 
 export type AccessState =
   | 'anonymous'
+  | 'profile_unavailable'
   | 'pending_learner'
   | 'approved_learner'
   | 'admin'
-  | 'rejected';
+  | 'rejected'
+  | 'suspended';
 
 export interface MemberProfile {
   id: string;
@@ -30,6 +36,8 @@ export interface MemberProfile {
   role: AccountRole;
   approvalStatus: ApprovalStatus;
   enrolledTrack?: string | null;
+  reviewedAt?: string | null;
+  statusReason?: string | null;
   createdAt?: string;
 }
 

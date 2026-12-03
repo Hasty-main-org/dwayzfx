@@ -170,28 +170,28 @@ export const SUPABASE_INTEGRATION_CONTRACTS = {
   },
   tables: {
     profiles:
-      'id (uuid PK -> auth.users.id), full_name, email, role (learner|admin), approval_status (pending|approved|rejected), created_at',
-    courses: 'id, slug, title, tier_ugx, is_published, created_at',
-    lessons: 'id, course_id, order_index, title, content_type, storage_path, is_preview',
-    enrollments: 'id, user_id, course_id, granted_by_admin_id, status, created_at',
-    lessonProgress: 'id, user_id, lesson_id, completed, updated_at',
+      'id (uuid PK -> auth.users.id), full_name, email, role (learner|admin), approval_status (pending|approved|rejected|suspended), enrolled_track, status_reason, created_at',
+    courses: 'id, slug, title, subtitle, level, price_ugx, is_published, is_archived, created_at',
+    lessons: 'id, course_id, module_id, lesson_order, title, content_type, storage_bucket, storage_path, is_preview, is_published',
+    enrollments: 'id, user_id, course_id, granted_by, status (active|completed|revoked), enrolled_at, expires_at',
+    lessonProgress: 'id, user_id, course_id, lesson_id, completed, progress_percent, completed_at, updated_at',
     communityMessages:
-      'id, room_id, author_id, body, moderation_status (visible|removed), created_at',
+      'chat_rooms & chat_messages: id, room_id, sender_id, body, moderation_status (visible|hidden|removed), created_at',
     learningResources:
-      'id, title, category, storage_bucket, storage_path, required_status',
-    platformSettings: 'key, value, updated_by_admin_id, updated_at',
+      'resources: id, course_id, module_id, title, category, resource_type, storage_bucket, storage_path, external_url, access_level, is_published',
+    platformSettings: 'Platform governance & RLS policies enforced in PostgreSQL migrations',
   },
   storageBuckets: {
     lessonMedia:
       'lesson-materials (private bucket — signed URLs issued only to approved/enrolled learners)',
     memberResources:
       'member-resources (private bucket — signed URLs gated by RLS policy)',
-    publicAssets: 'academy-public-media (public course thumbnails only)',
+    publicAssets: 'academy-public-media (public course thumbnails & public_preview files only)',
   },
   rlsPolicies: [
     'Anonymous visitors: read-only access strictly to published public previews.',
-    'Pending learners: read own profile row only; zero access to lessons, private resources, or community_messages.',
-    'Approved learners: read enrolled courses/lessons, manage own lesson_progress, and read/insert community_messages.',
-    'Administrators: verified server-side via JWT claims / admin role lookup; approve/reject registrations, manage courses/lessons/resources, moderate chat, and update platform_settings.',
+    'Pending, rejected, or suspended learners: read own profile row only; zero access to lessons, private resources, or community chat.',
+    'Approved learners: read enrolled courses/lessons, manage own lesson_progress, and read/insert chat_messages in authorized rooms.',
+    'Administrators: verified server-side via database profile role lookup; approve/reject/suspend registrations, manage courses/modules/lessons/resources, and moderate chat.',
   ],
 } as const;

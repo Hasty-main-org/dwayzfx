@@ -21,7 +21,7 @@ const NAV_ITEMS: { id: PageId; label: string }[] = [
 ];
 
 export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
-  const { accessState } = useAuth();
+  const { accessState, signOut } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const portalTarget: PageId =
@@ -29,7 +29,10 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
       ? 'admin'
       : accessState === 'approved_learner'
         ? 'dashboard'
-        : accessState === 'pending_learner' || accessState === 'rejected'
+        : accessState === 'pending_learner' ||
+            accessState === 'rejected' ||
+            accessState === 'suspended' ||
+            accessState === 'profile_unavailable'
           ? 'pending-approval'
           : 'signup';
 
@@ -38,9 +41,11 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
       ? 'Admin Console'
       : accessState === 'approved_learner'
         ? 'Learner Portal'
-        : accessState === 'pending_learner' || accessState === 'rejected'
-          ? 'Approval Status'
-          : 'Sign Up';
+        : accessState === 'rejected' || accessState === 'suspended'
+          ? 'Account Status'
+          : accessState === 'pending_learner' || accessState === 'profile_unavailable'
+            ? 'Approval Status'
+            : 'Sign Up';
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
@@ -55,6 +60,12 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
   const handleNav = (page: PageId) => {
     setMobileMenuOpen(false);
     onNavigate(page);
+  };
+
+  const handleSignOut = async () => {
+    setMobileMenuOpen(false);
+    await signOut();
+    onNavigate('home');
   };
 
   const navLinkClass = (isActive: boolean) =>
@@ -96,9 +107,9 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
           })}
         </nav>
 
-        {/* Zone 3: Login Link + Prominent Gold Sign Up CTA + Mobile Trigger */}
+        {/* Zone 3: Auth Actions + Mobile Trigger */}
         <div className="flex items-center gap-4 sm:gap-5 shrink-0">
-          {accessState === 'anonymous' && (
+          {accessState === 'anonymous' ? (
             <button
               type="button"
               onClick={() => handleNav('login')}
@@ -109,6 +120,14 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
               }`}
             >
               Login
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="hidden sm:inline-flex min-h-[40px] items-center text-sm font-semibold text-[#E2E8F0] hover:text-[#F4BE2C] whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer"
+            >
+              Sign Out
             </button>
           )}
 
@@ -160,13 +179,21 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
               ))}
 
               <div className="flex flex-col gap-3 pt-4 pb-2">
-                {accessState === 'anonymous' && (
+                {accessState === 'anonymous' ? (
                   <button
                     type="button"
                     onClick={() => handleNav('login')}
                     className="flex min-h-[46px] w-full items-center justify-center rounded-full border border-white/20 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] cursor-pointer"
                   >
                     Login
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOut()}
+                    className="flex min-h-[46px] w-full items-center justify-center rounded-full border border-white/20 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] cursor-pointer"
+                  >
+                    Sign Out
                   </button>
                 )}
                 <button

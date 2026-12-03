@@ -7,8 +7,10 @@ import {
   Info,
   Lock,
   Mail,
+  RefreshCw,
   ShieldAlert,
   User,
+  UserCheck,
 } from 'lucide-react';
 import { AuthLayout } from '../components/AuthLayout';
 import { useAuth } from '../contexts/AuthContext';
@@ -26,9 +28,19 @@ interface SignUpErrors {
 }
 
 export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
-  const { isSupabaseConfigured, signUpLearner } = useAuth();
+  const {
+    isLoading,
+    accessState,
+    profile,
+    isSupabaseConfigured,
+    signUpLearner,
+    resendVerificationEmail,
+    signOut,
+  } = useAuth();
+
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [registeredEmail, setRegisteredEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -37,7 +49,13 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
     ok: boolean;
     message: string;
     requiresApproval?: boolean;
+    requiresEmailVerification?: boolean;
   } | null>(null);
+  const [resendMessage, setResendMessage] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [isResending, setIsResending] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const hasMinLength = password.length >= 8;
@@ -65,26 +83,57 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitState(null);
+    setResendMessage(null);
+
     const nextErrors = validate();
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       return;
     }
 
+    const submittedAddress = email.trim();
     setIsSubmitting(true);
-    const result = await signUpLearner({ fullName, email, password });
+    const result = await signUpLearner({ fullName, email: submittedAddress, password });
     setIsSubmitting(false);
 
     setSubmitState(result);
     if (result.ok) {
+      setRegisteredEmail(submittedAddress);
       setPassword('');
       setConfirmPassword('');
     }
   };
 
+  const handleResend = async () => {
+    if (!registeredEmail) return;
+    setIsResending(true);
+    const result = await resendVerificationEmail(registeredEmail);
+    setIsResending(false);
+    setResendMessage(result);
+  };
+
+  const activePortalPage: PageId =
+    accessState === 'admin'
+      ? 'admin'
+      : accessState === 'approved_learner'
+        ? 'dashboard'
+        : 'pending-approval';
+
   return (
     <AuthLayout mode="signup" onNavigate={onNavigate}>
-      {submitState?.ok ? (
+      {isLoading ? (
+        <div className="space-y-3 py-6">
+          <p className="text-xs font-semibold tracking-[0.16em] text-[#F4BE2C] uppercase">
+            Session Check
+          </p>
+          <h2 className="font-display text-2xl font-bold text-white">
+            Checking Session Status...
+          </h2>
+          <p className="text-sm text-[#B8C2D2]">
+            Confirming whether you already have an active DWAYZ member session.
+          </p>
+        </div>
+      ) : submitState?.ok ? (
         <div className="space-y-6">
           <div className="flex items-start gap-3.5">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#F4BE2C]/35 bg-[#030B1C] text-[#F4BE2C]">
@@ -92,10 +141,14 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
             </div>
             <div>
               <p className="text-xs font-semibold tracking-[0.16em] text-[#F4BE2C] uppercase">
-                Status: Pending Approval
+                {submitState.requiresEmailVerification
+                  ? 'Step 1: Verify Email · Step 2: Admin Approval'
+                  : 'Status: Pending Administrator Approval'}
               </p>
               <h2 className="mt-1 font-display text-2xl font-bold text-white">
-                Learner Registration Submitted
+                {submitState.requiresEmailVerification
+                  ? 'Confirm Your Email Address'
+                  : 'Learner Registration Submitted'}
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-[#B8C2D2]">
                 {submitState.message}
@@ -103,21 +156,110 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-3 border-t border-white/10 pt-5">
-            <button
-              type="button"
-              onClick={() => onNavigate('pending-approval')}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-6 py-3 text-sm font-bold text-[#030B1C] transition-colors hover:bg-[#D99B13] whitespace-nowrap cursor-pointer"
+          <div className="rounded-xl border border-white/10 bg-[#030B1C] p-4 text-xs leading-relaxed text-[#E2E8F0]">
+            <p className="font-semibold text-[#F4BE2C]">Approval Gate Policy</p>
+            <p className="mt-1 text-[#B8C2D2]">
+              All new public registrations are created with the{' '}
+              <span className="font-mono-tabular text-white">learner</span> role and{' '}
+              <span className="font-mono-tabular text-white">pending</span> approval status.
+              Lessons, private resources, and community chat stay locked until an academy
+              administrator approves your profile.
+            </p>
+          </div>
+
+          {resendMessage && (
+            <div
+              role="status"
+              className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-xs leading-relaxed ${
+                resendMessage.ok
+                  ? 'border-emerald-400/35 bg-emerald-950/60 text-emerald-100'
+                  : 'border-red-400/35 bg-red-950/60 text-red-100'
+              }`}
             >
-              <span>View Approval Status</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{resendMessage.message}</span>
+            </div>
+          )}
+
+          <div className="flex flex-col flex-wrap gap-3 border-t border-white/10 pt-5 sm:flex-row">
+            {submitState.requiresEmailVerification ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('login')}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-6 py-3 text-sm font-bold text-[#030B1C] transition-colors hover:bg-[#D99B13] whitespace-nowrap cursor-pointer"
+                >
+                  <span>Go to Member Login</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  disabled={isResending}
+                  onClick={() => void handleResend()}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-white/20 bg-[#030B1C] px-5 py-3 text-sm font-semibold text-white transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] disabled:opacity-60 whitespace-nowrap cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 ${isResending ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>{isResending ? 'Sending...' : 'Resend Verification Email'}</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onNavigate('pending-approval')}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-6 py-3 text-sm font-bold text-[#030B1C] transition-colors hover:bg-[#D99B13] whitespace-nowrap cursor-pointer"
+              >
+                <span>View Approval Status</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => onNavigate('home')}
               className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-white/20 bg-[#030B1C] px-5 py-3 text-sm font-semibold text-white transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] whitespace-nowrap cursor-pointer"
             >
               Return to Home
+            </button>
+          </div>
+        </div>
+      ) : accessState !== 'anonymous' ? (
+        <div className="space-y-6">
+          <div className="flex items-start gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#F4BE2C]/35 bg-[#030B1C] text-[#F4BE2C]">
+              <UserCheck className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold tracking-[0.16em] text-[#F4BE2C] uppercase">
+                Already Signed In
+              </p>
+              <h2 className="mt-1 font-display text-2xl font-bold text-white">
+                {profile ? `Signed in as ${profile.fullName}` : 'Active Session Detected'}
+              </h2>
+              <p className="mt-2 text-sm text-[#B8C2D2]">
+                You are currently signed in. Continue to your authorized portal or sign out
+                before registering a new learner account.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 border-t border-white/10 pt-5 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => onNavigate(activePortalPage)}
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-6 py-3 text-sm font-bold text-[#030B1C] transition-colors hover:bg-[#D99B13] whitespace-nowrap cursor-pointer"
+            >
+              <span>Open My Portal</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-white/20 bg-[#030B1C] px-5 py-3 text-sm font-semibold text-white transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] whitespace-nowrap cursor-pointer"
+            >
+              Sign Out
             </button>
           </div>
         </div>
@@ -140,12 +282,14 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
             >
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#F4BE2C]" aria-hidden="true" />
               <div>
-                <p className="font-semibold text-white">Supabase Backend Not Connected Yet</p>
+                <p className="font-semibold text-white">Supabase Backend Not Configured</p>
                 <p className="mt-1 text-[#B8C2D2]">
-                  Field validation and learner registration hooks are ready. Live submissions will
-                  register accounts once <span className="font-mono-tabular text-white">VITE_SUPABASE_URL</span>{' '}
-                  and <span className="font-mono-tabular text-white">VITE_SUPABASE_ANON_KEY</span>{' '}
-                  are connected.
+                  Configure <span className="font-mono-tabular text-white">VITE_SUPABASE_URL</span>{' '}
+                  and{' '}
+                  <span className="font-mono-tabular text-white">
+                    VITE_SUPABASE_PUBLISHABLE_KEY
+                  </span>{' '}
+                  to submit live learner registrations.
                 </p>
               </div>
             </div>
@@ -319,17 +463,16 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
             </div>
           </div>
 
-          {/* Unboxed real-time validation readiness indicators */}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[#94A3B8]">
-            <span className={hasMinLength ? 'text-[#F4BE2C] font-medium' : ''}>
+            <span className={hasMinLength ? 'font-medium text-[#F4BE2C]' : ''}>
               {hasMinLength ? '✓' : '·'} Minimum 8 characters
             </span>
-            <span className={passwordsMatch ? 'text-[#F4BE2C] font-medium' : ''}>
+            <span className={passwordsMatch ? 'font-medium text-[#F4BE2C]' : ''}>
               {passwordsMatch ? '✓' : '·'} Passwords match
             </span>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-white/10 pt-5">
+          <div className="flex flex-col items-stretch justify-between gap-3 border-t border-white/10 pt-5 sm:flex-row sm:items-center">
             <button
               type="submit"
               disabled={isSubmitting}
@@ -338,7 +481,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
               <span>
                 {isSubmitting ? 'Submitting Registration...' : 'Create Learner Account'}
               </span>
-              <ArrowRight className="h-4 w-4" />
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
 
             <button

@@ -1,12 +1,33 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseConfig';
-import { AccessState, AccountRole, ApprovalStatus, MemberProfile } from '../types';
+import {
+  AccessState,
+  AccountRole,
+  ApprovalStatus,
+  MemberProfile,
+  ProfileFetchState,
+} from '../types';
 
 export interface AuthActionResult {
   ok: boolean;
   message: string;
   requiresApproval?: boolean;
+  requiresEmailVerification?: boolean;
+  needsEmailConfirmation?: boolean;
+  accessState?: AccessState;
+}
+
+export interface AuthNotice {
+  type: 'success' | 'info' | 'error';
+  message: string;
 }
 
 export interface SignUpLearnerInput {
@@ -21,9 +42,18 @@ interface AuthContextValue {
   session: Session | null;
   user: User | null;
   profile: MemberProfile | null;
+  profileStatus: ProfileFetchState;
+  profileError: string | null;
   accessState: AccessState;
+  isPasswordRecovery: boolean;
+  authNotice: AuthNotice | null;
+  clearAuthNotice: () => void;
+  clearPasswordRecovery: () => void;
   signInWithEmail: (email: string, password: string) => Promise<AuthActionResult>;
   signUpLearner: (input: SignUpLearnerInput) => Promise<AuthActionResult>;
+  resendVerificationEmail: (email: string) => Promise<AuthActionResult>;
+  requestPasswordReset: (email: string) => Promise<AuthActionResult>;
+  updatePassword: (newPassword: string) => Promise<AuthActionResult>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -34,11 +64,17 @@ function deriveAccessState(
   user: User | null,
   profile: MemberProfile | null
 ): AccessState {
-  if (!user || !profile) {
+  if (!user) {
     return 'anonymous';
+  }
+  if (!profile) {
+    return 'profile_unavailable';
   }
   if (profile.approvalStatus === 'rejected') {
     return 'rejected';
+  }
+  if (profile.approvalStatus === 'suspended') {
+    return 'suspended';
   }
   if (profile.approvalStatus !== 'approved') {
     return 'pending_learner';
@@ -54,89 +90,361 @@ function normalizeRole(raw: unknown): AccountRole {
 }
 
 function normalizeApproval(raw: unknown): ApprovalStatus {
-  if (raw === 'approved' || raw === 'rejected') {
+  if (
+    raw === 'approved' ||
+    raw === 'rejected' ||
+    raw === 'suspended' ||
+    raw === 'pending'
+  ) {
     return raw;
   }
   return 'pending';
 }
 
+function mapSupabaseAuthError(message: string, fallback: string): string {
+  const normalized = message.toLowerCase();
+  if (normalized.includes('invalid login credentials')) {
+    return 'Invalid email address or password. Please check your credentials and try again.';
+  }
+  if (normalized.includes('email not confirmed')) {
+    return 'Please verify your email address using the confirmation link in your inbox before signing in.';
+  }
+  if (normalized.includes('user already registered')) {
+    return 'An account with this email address is already registered. Please sign in or reset your password.';
+  }
+  if (normalized.includes('rate limit') || normalized.includes('too many requests')) {
+    return 'Too many attempts. Please wait a moment and try again.';
+  }
+  if (normalized.includes('same password') || normalized.includes('different from the old password')) {
+    return 'Your new password must be different from your previous password.';
+  }
+  if (normalized.includes('expired') || normalized.includes('invalid token') || normalized.includes('otp')) {
+    return 'This verification or reset link has expired or is invalid. Please request a new one.';
+  }
+  return message || fallback;
+}
+
+function getAuthRedirectUrl(path: '/login' | '/reset-password'): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return `${window.location.origin}${path}`;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+interface ParsedUrlAuthSignals {
+  notice: AuthNotice | null;
+  isRecovery: boolean;
+  shouldCleanParams: boolean;
+}
+
+function parseInitialUrlAuthSignals(): ParsedUrlAuthSignals {
+  if (typeof window === 'undefined') {
+    return { notice: null, isRecovery: false, shouldCleanParams: false };
+  }
+
+  const hashRaw = window.location.hash.replace(/^#/, '');
+  const hashParams = new URLSearchParams(hashRaw);
+  const searchParams = new URLSearchParams(window.location.search);
+
+  const urlError =
+    hashParams.get('error_description') ||
+    searchParams.get('error_description') ||
+    hashParams.get('error') ||
+    searchParams.get('error');
+
+  if (urlError) {
+    const cleanText = decodeURIComponent(urlError.replace(/\+/g, ' '));
+    return {
+      notice: {
+        type: 'error',
+        message: mapSupabaseAuthError(
+          cleanText,
+          'The authentication link could not be verified. Please request a fresh link.'
+        ),
+      },
+      isRecovery: window.location.pathname.startsWith('/reset-password'),
+      shouldCleanParams: true,
+    };
+  }
+
+  const authType = hashParams.get('type') || searchParams.get('type');
+  if (authType === 'recovery') {
+    return {
+      notice: null,
+      isRecovery: true,
+      shouldCleanParams: false,
+    };
+  }
+
+  if (authType === 'signup' || authType === 'email' || authType === 'email_change') {
+    return {
+      notice: {
+        type: 'success',
+        message:
+          'Your email address has been verified. Your account remains subject to administrator approval before full LMS access opens.',
+      },
+      isRecovery: false,
+      shouldCleanParams: false,
+    };
+  }
+
+  return { notice: null, isRecovery: false, shouldCleanParams: false };
+}
+
+function isInvalidSessionError(err: { status?: number; message?: string } | null): boolean {
+  if (!err) return false;
+  if (err.status === 401 || err.status === 403) return true;
+  const msg = (err.message ?? '').toLowerCase();
+  return (
+    msg.includes('jwt expired') ||
+    msg.includes('invalid jwt') ||
+    msg.includes('user from sub claim in jwt does not exist') ||
+    msg.includes('session not found') ||
+    msg.includes('refresh_token_not_found')
+  );
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const initialSignalsRef = useRef<ParsedUrlAuthSignals | null>(null);
+  if (!initialSignalsRef.current) {
+    initialSignalsRef.current = parseInitialUrlAuthSignals();
+  }
+
   const [isLoading, setIsLoading] = useState<boolean>(isSupabaseConfigured);
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<MemberProfile | null>(null);
+  const [profileStatus, setProfileStatus] = useState<ProfileFetchState>('idle');
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(
+    initialSignalsRef.current.isRecovery
+  );
+  const [authNotice, setAuthNotice] = useState<AuthNotice | null>(
+    initialSignalsRef.current.notice
+  );
 
-  const fetchMemberProfile = useCallback(async (authUser: User | null) => {
-    const client = getSupabaseClient();
-    if (!client || !authUser) {
-      setProfile(null);
-      return;
-    }
+  const fetchSeqRef = useRef(0);
+  const mountedRef = useRef(true);
 
-    const { data, error } = await client
-      .from('profiles')
-      .select('id, full_name, email, role, approval_status, created_at')
-      .eq('id', authUser.id)
-      .maybeSingle();
-
-    if (error || !data) {
-      // Fail closed to pending learner profile view if profile row is unavailable
-      setProfile({
-        id: authUser.id,
-        fullName: String(authUser.user_metadata?.full_name || 'DWAYZ Learner'),
-        email: authUser.email ?? '',
-        role: 'learner',
-        approvalStatus: 'pending',
-      });
-      return;
-    }
-
-    setProfile({
-      id: String(data.id),
-      fullName: String(data.full_name || authUser.user_metadata?.full_name || 'DWAYZ Member'),
-      email: String(data.email || authUser.email || ''),
-      role: normalizeRole(data.role),
-      approvalStatus: normalizeApproval(data.approval_status),
-      createdAt: typeof data.created_at === 'string' ? data.created_at : undefined,
-    });
+  const clearAuthNotice = useCallback(() => {
+    setAuthNotice(null);
   }, []);
 
+  const clearPasswordRecovery = useCallback(() => {
+    setIsPasswordRecovery(false);
+  }, []);
+
+  const clearSessionState = useCallback(() => {
+    setSession(null);
+    setUser(null);
+    setProfile(null);
+    setProfileStatus('idle');
+    setProfileError(null);
+  }, []);
+
+  const fetchMemberProfile = useCallback(
+    async (
+      authUser: User | null,
+      options?: { retryOnMissing?: boolean; verifyServerUser?: boolean }
+    ): Promise<MemberProfile | null> => {
+      const seq = ++fetchSeqRef.current;
+      const client = getSupabaseClient();
+
+      if (!client || !authUser) {
+        if (mountedRef.current && seq === fetchSeqRef.current) {
+          setProfile(null);
+          setProfileStatus('idle');
+          setProfileError(null);
+        }
+        return null;
+      }
+
+      if (mountedRef.current && seq === fetchSeqRef.current) {
+        setProfileStatus('loading');
+        setProfileError(null);
+      }
+
+      if (options?.verifyServerUser) {
+        const { data: userCheck, error: userError } = await client.auth.getUser();
+        if (!mountedRef.current || seq !== fetchSeqRef.current) return null;
+
+        if (userError && isInvalidSessionError(userError)) {
+          await client.auth.signOut();
+          if (mountedRef.current && seq === fetchSeqRef.current) {
+            clearSessionState();
+            setIsPasswordRecovery(false);
+            setAuthNotice({
+              type: 'info',
+              message: 'Your session expired. Please sign in again to continue.',
+            });
+          }
+          return null;
+        }
+        if (!userError && !userCheck.user) {
+          if (mountedRef.current && seq === fetchSeqRef.current) {
+            clearSessionState();
+          }
+          return null;
+        }
+      }
+
+      const maxAttempts = options?.retryOnMissing ? 3 : 1;
+
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        const { data, error } = await client
+          .from('profiles')
+          .select(
+            'id, full_name, email, role, approval_status, enrolled_track, reviewed_at, status_reason, created_at'
+          )
+          .eq('id', authUser.id)
+          .maybeSingle();
+
+        if (!mountedRef.current || seq !== fetchSeqRef.current) {
+          return null;
+        }
+
+        if (error) {
+          setProfile(null);
+          setProfileStatus('error');
+          setProfileError(
+            'Unable to load your member profile from Supabase right now. Please try again.'
+          );
+          return null;
+        }
+
+        if (data) {
+          const loadedProfile: MemberProfile = {
+            id: String(data.id),
+            fullName: String(data.full_name || 'DWAYZ Member'),
+            email: String(data.email || authUser.email || ''),
+            role: normalizeRole(data.role),
+            approvalStatus: normalizeApproval(data.approval_status),
+            enrolledTrack:
+              typeof data.enrolled_track === 'string' ? data.enrolled_track : null,
+            reviewedAt: typeof data.reviewed_at === 'string' ? data.reviewed_at : null,
+            statusReason:
+              typeof data.status_reason === 'string' ? data.status_reason : null,
+            createdAt: typeof data.created_at === 'string' ? data.created_at : undefined,
+          };
+          setProfile(loadedProfile);
+          setProfileStatus('loaded');
+          setProfileError(null);
+          return loadedProfile;
+        }
+
+        if (attempt < maxAttempts - 1) {
+          await sleep(attempt === 0 ? 450 : 850);
+          if (!mountedRef.current || seq !== fetchSeqRef.current) {
+            return null;
+          }
+        }
+      }
+
+      // Fail closed if the profile row does not exist yet
+      setProfile(null);
+      setProfileStatus('missing');
+      setProfileError(
+        'Your member profile is still initializing or could not be found. Retry below or sign out and try again.'
+      );
+      return null;
+    },
+    [clearSessionState]
+  );
+
   useEffect(() => {
+    mountedRef.current = true;
+
+    if (initialSignalsRef.current?.shouldCleanParams && typeof window !== 'undefined') {
+      const cleanPath = window.location.pathname || '/';
+      window.history.replaceState(null, '', cleanPath);
+    }
+
     const client = getSupabaseClient();
     if (!client) {
       setIsLoading(false);
-      return;
+      return () => {
+        mountedRef.current = false;
+      };
     }
 
-    let mounted = true;
+    let initialResolved = false;
 
-    void client.auth.getSession().then(async ({ data }) => {
-      if (!mounted) return;
-      const currentSession = data.session ?? null;
-      setSession(currentSession);
-      setUser(currentSession?.user ?? null);
-      await fetchMemberProfile(currentSession?.user ?? null);
-      if (mounted) {
-        setIsLoading(false);
+    void client.auth
+      .getSession()
+      .then(async ({ data, error }) => {
+        if (!mountedRef.current) return;
+        if (error && isInvalidSessionError(error)) {
+          await client.auth.signOut();
+          if (mountedRef.current) {
+            clearSessionState();
+            setIsPasswordRecovery(false);
+          }
+          return;
+        }
+
+        const currentSession = data.session ?? null;
+        setSession(currentSession);
+        setUser(currentSession?.user ?? null);
+
+        if (currentSession?.user) {
+          await fetchMemberProfile(currentSession.user, {
+            retryOnMissing: true,
+            verifyServerUser: true,
+          });
+        } else {
+          setProfile(null);
+          setProfileStatus('idle');
+          setProfileError(null);
+        }
+      })
+      .finally(() => {
+        initialResolved = true;
+        if (mountedRef.current) {
+          setIsLoading(false);
+        }
+      });
+
+    const { data: listener } = client.auth.onAuthStateChange((event, nextSession) => {
+      if (!mountedRef.current) return;
+
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
       }
-    });
 
-    const { data: listener } = client.auth.onAuthStateChange((_event, nextSession) => {
-      if (!mounted) return;
+      if (event === 'SIGNED_OUT' || !nextSession?.user) {
+        fetchSeqRef.current += 1;
+        clearSessionState();
+        setIsPasswordRecovery(false);
+        if (initialResolved) {
+          setIsLoading(false);
+        }
+        return;
+      }
+
       setSession(nextSession);
-      setUser(nextSession?.user ?? null);
-      void fetchMemberProfile(nextSession?.user ?? null).finally(() => {
-        if (mounted) {
+      setUser(nextSession.user);
+
+      // Avoid double-fetching before initial getSession check settles unless event is a new transition
+      if (event === 'INITIAL_SESSION' && !initialResolved) {
+        return;
+      }
+
+      void fetchMemberProfile(nextSession.user, {
+        retryOnMissing: event === 'SIGNED_IN' || event === 'USER_UPDATED',
+      }).finally(() => {
+        if (mountedRef.current && initialResolved) {
           setIsLoading(false);
         }
       });
     });
 
     return () => {
-      mounted = false;
+      mountedRef.current = false;
       listener.subscription.unsubscribe();
     };
-  }, [fetchMemberProfile]);
+  }, [clearSessionState, fetchMemberProfile]);
 
   const signInWithEmail = async (
     email: string,
@@ -147,7 +455,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return {
         ok: false,
         message:
-          'Authentication backend is not connected yet. Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable member login.',
+          'Authentication backend is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.',
       };
     }
 
@@ -157,22 +465,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     if (error) {
+      const needsEmailConfirmation = error.message
+        .toLowerCase()
+        .includes('email not confirmed');
       return {
         ok: false,
-        message: error.message || 'Unable to sign in. Please verify your credentials.',
+        needsEmailConfirmation,
+        message: mapSupabaseAuthError(
+          error.message,
+          'Unable to sign in. Please verify your credentials.'
+        ),
       };
     }
 
-    await fetchMemberProfile(data.user ?? null);
+    setSession(data.session ?? null);
+    setUser(data.user ?? null);
+    setIsPasswordRecovery(false);
+    setAuthNotice(null);
+
+    const loadedProfile = await fetchMemberProfile(data.user ?? null, {
+      retryOnMissing: true,
+    });
+    const resolvedState = deriveAccessState(data.user ?? null, loadedProfile);
+
     return {
       ok: true,
       message: 'Signed in successfully.',
+      accessState: resolvedState,
     };
   };
 
   /**
    * Public registration creates Learner accounts only (`pending` approval by default).
-   * Administrator accounts can never be self-registered from the frontend.
+   * Administrator roles and approval statuses are never accepted from client metadata.
    */
   const signUpLearner = async (
     input: SignUpLearnerInput
@@ -182,17 +507,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return {
         ok: false,
         message:
-          'Registration backend is not connected yet. Configure Supabase environment variables to submit live learner registrations for admin approval.',
+          'Registration backend is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.',
       };
     }
 
+    const trimmedName = input.fullName.trim();
+    const trimmedEmail = input.email.trim();
+
     const { data, error } = await client.auth.signUp({
-      email: input.email.trim(),
+      email: trimmedEmail,
       password: input.password,
       options: {
+        emailRedirectTo: getAuthRedirectUrl('/login'),
         data: {
-          full_name: input.fullName.trim(),
-          account_type: 'learner',
+          full_name: trimmedName,
         },
       },
     });
@@ -200,34 +528,186 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (error) {
       return {
         ok: false,
-        message: error.message || 'Unable to create learner registration.',
+        message: mapSupabaseAuthError(
+          error.message,
+          'Unable to submit learner registration.'
+        ),
       };
     }
 
-    if (data.user) {
-      await fetchMemberProfile(data.user);
+    // Supabase returns a user object with an empty identities array when email confirmation
+    // is enabled and an account already exists for that address.
+    if (
+      data.user &&
+      Array.isArray(data.user.identities) &&
+      data.user.identities.length === 0
+    ) {
+      return {
+        ok: false,
+        message:
+          'An account with this email address is already registered. Please sign in or use Forgot Password to recover access.',
+      };
+    }
+
+    if (data.session && data.user) {
+      setSession(data.session);
+      setUser(data.user);
+      await fetchMemberProfile(data.user, { retryOnMissing: true });
+      return {
+        ok: true,
+        requiresApproval: true,
+        requiresEmailVerification: false,
+        message:
+          'Your learner registration has been created with pending approval status. An academy administrator must approve your account before full LMS access opens.',
+      };
     }
 
     return {
       ok: true,
       requiresApproval: true,
+      requiresEmailVerification: true,
       message:
-        'Your learner registration has been submitted with pending approval status. An administrator must approve your account before full LMS access is unlocked.',
+        'Check your inbox to confirm your email address. Once verified, sign in—your account will remain pending administrator approval before learning modules unlock.',
+    };
+  };
+
+  const resendVerificationEmail = async (email: string): Promise<AuthActionResult> => {
+    const client = getSupabaseClient();
+    if (!client) {
+      return {
+        ok: false,
+        message: 'Supabase authentication is not configured.',
+      };
+    }
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      return {
+        ok: false,
+        message: 'Enter your email address first so we know where to send the verification link.',
+      };
+    }
+
+    const { error } = await client.auth.resend({
+      type: 'signup',
+      email: trimmedEmail,
+      options: {
+        emailRedirectTo: getAuthRedirectUrl('/login'),
+      },
+    });
+
+    if (error) {
+      return {
+        ok: false,
+        message: mapSupabaseAuthError(
+          error.message,
+          'Unable to resend verification email right now.'
+        ),
+      };
+    }
+
+    return {
+      ok: true,
+      message: `A fresh verification link has been sent to ${trimmedEmail}. Please check your inbox and spam folder.`,
+    };
+  };
+
+  const requestPasswordReset = async (email: string): Promise<AuthActionResult> => {
+    const client = getSupabaseClient();
+    if (!client) {
+      return {
+        ok: false,
+        message: 'Supabase authentication is not configured.',
+      };
+    }
+
+    const trimmedEmail = email.trim();
+    const { error } = await client.auth.resetPasswordForEmail(trimmedEmail, {
+      redirectTo: getAuthRedirectUrl('/reset-password'),
+    });
+
+    if (error) {
+      return {
+        ok: false,
+        message: mapSupabaseAuthError(
+          error.message,
+          'Unable to send password reset email right now.'
+        ),
+      };
+    }
+
+    return {
+      ok: true,
+      message:
+        'If an account exists for that email address, a password reset link has been sent. Open the link in your email to set a new password.',
+    };
+  };
+
+  const updatePassword = async (newPassword: string): Promise<AuthActionResult> => {
+    const client = getSupabaseClient();
+    if (!client) {
+      return {
+        ok: false,
+        message: 'Supabase authentication is not configured.',
+      };
+    }
+
+    const { data: currentSessionData } = await client.auth.getSession();
+    if (!currentSessionData.session) {
+      return {
+        ok: false,
+        message:
+          'Your password reset session is missing or expired. Please request a new reset link.',
+      };
+    }
+
+    const { data, error } = await client.auth.updateUser({ password: newPassword });
+    if (error) {
+      return {
+        ok: false,
+        message: mapSupabaseAuthError(
+          error.message,
+          'Unable to update your password. Please try again.'
+        ),
+      };
+    }
+
+    setIsPasswordRecovery(false);
+    if (data.user) {
+      setUser(data.user);
+      await fetchMemberProfile(data.user, { retryOnMissing: true });
+    }
+
+    return {
+      ok: true,
+      message: 'Your password has been updated successfully.',
     };
   };
 
   const signOut = async (): Promise<void> => {
     const client = getSupabaseClient();
+    fetchSeqRef.current += 1;
     if (client) {
       await client.auth.signOut();
     }
-    setSession(null);
-    setUser(null);
-    setProfile(null);
+    clearSessionState();
+    setIsPasswordRecovery(false);
+    setAuthNotice(null);
   };
 
   const refreshProfile = async (): Promise<void> => {
-    await fetchMemberProfile(user);
+    const client = getSupabaseClient();
+    if (!client) return;
+
+    const { data } = await client.auth.getSession();
+    const activeUser = data.session?.user ?? null;
+    setSession(data.session ?? null);
+    setUser(activeUser);
+
+    await fetchMemberProfile(activeUser, {
+      retryOnMissing: false,
+      verifyServerUser: true,
+    });
   };
 
   const accessState = deriveAccessState(user, profile);
@@ -240,9 +720,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         session,
         user,
         profile,
+        profileStatus,
+        profileError,
         accessState,
+        isPasswordRecovery,
+        authNotice,
+        clearAuthNotice,
+        clearPasswordRecovery,
         signInWithEmail,
         signUpLearner,
+        resendVerificationEmail,
+        requestPasswordReset,
+        updatePassword,
         signOut,
         refreshProfile,
       }}
