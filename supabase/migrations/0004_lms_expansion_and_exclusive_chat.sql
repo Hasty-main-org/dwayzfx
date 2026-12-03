@@ -73,10 +73,11 @@ BEGIN
   IF TG_OP = 'UPDATE' AND OLD.is_system_room = true THEN
     IF NEW.slug IS DISTINCT FROM OLD.slug
       OR NEW.room_scope IS DISTINCT FROM OLD.room_scope
+      OR NEW.course_id IS DISTINCT FROM OLD.course_id
       OR NEW.package_id IS DISTINCT FROM OLD.package_id
       OR NEW.is_system_room IS DISTINCT FROM OLD.is_system_room
     THEN
-      RAISE EXCEPTION 'System chat room slug, scope, and bound package cannot be altered.';
+      RAISE EXCEPTION 'System chat room slug, scope, and bound target cannot be altered.';
     END IF;
   END IF;
 
@@ -95,30 +96,40 @@ DECLARE
   v_free_id uuid;
   v_full_id uuid;
   v_psych_id uuid;
+  v_existing_general_chat_id uuid;
   v_legacy_general_id uuid;
 BEGIN
   SELECT id INTO v_free_id FROM public.membership_packages WHERE code = 'free_pool';
   SELECT id INTO v_full_id FROM public.membership_packages WHERE code = 'full_course';
   SELECT id INTO v_psych_id FROM public.membership_packages WHERE code = 'psychological_course';
 
-  -- Bind any pre-existing legacy general room cleanly to free_pool so paid tiers lose access
+  -- Bind any pre-existing legacy general room cleanly to free_pool without colliding
+  -- if a 'general-community-chat' slug row already exists.
   SELECT cr.id
-  INTO v_legacy_general_id
+  INTO v_existing_general_chat_id
   FROM public.chat_rooms cr
-  WHERE cr.room_scope = 'general'
-    AND cr.slug IN ('general', 'general-community', 'general-community-chat')
-  ORDER BY cr.created_at ASC
+  WHERE cr.slug = 'general-community-chat'
   LIMIT 1;
 
-  IF v_legacy_general_id IS NOT NULL AND v_free_id IS NOT NULL THEN
-    UPDATE public.chat_rooms
-    SET slug = 'general-community-chat',
-        name = COALESCE(NULLIF(btrim(name), ''), 'General Community Chat'),
-        room_scope = 'package',
-        course_id = NULL,
-        package_id = v_free_id,
-        is_system_room = true
-    WHERE id = v_legacy_general_id;
+  IF v_existing_general_chat_id IS NULL THEN
+    SELECT cr.id
+    INTO v_legacy_general_id
+    FROM public.chat_rooms cr
+    WHERE cr.room_scope = 'general'
+      AND cr.slug IN ('general', 'general-community')
+    ORDER BY cr.created_at ASC
+    LIMIT 1;
+
+    IF v_legacy_general_id IS NOT NULL AND v_free_id IS NOT NULL THEN
+      UPDATE public.chat_rooms
+      SET slug = 'general-community-chat',
+          name = COALESCE(NULLIF(btrim(name), ''), 'General Community Chat'),
+          room_scope = 'package',
+          course_id = NULL,
+          package_id = v_free_id,
+          is_system_room = true
+      WHERE id = v_legacy_general_id;
+    END IF;
   END IF;
 
   IF v_free_id IS NOT NULL THEN
@@ -349,7 +360,10 @@ ALTER TABLE public.resources
       )
     ),
   ADD CONSTRAINT chk_resources_package_rules
-    CHECK (access_level <> 'package_only' OR package_id IS NOT NULL);
+    CHECK (
+      (access_level <> 'package_only' OR package_id IS NOT NULL)
+      AND (access_level <> 'admin_only' OR package_id IS NULL)
+    );
 
 CREATE INDEX IF NOT EXISTS idx_resources_package_published
   ON public.resources (package_id, is_published, access_level)
@@ -612,6 +626,10 @@ CREATE INDEX idx_live_sessions_package
   ON public.live_sessions (package_id, scheduled_start DESC)
   WHERE package_id IS NOT NULL;
 
+CREATE INDEX idx_live_sessions_course
+  ON public.live_sessions (course_id, scheduled_start DESC)
+  WHERE course_id IS NOT NULL;
+
 CREATE TRIGGER trg_live_sessions_updated_at
   BEFORE UPDATE ON public.live_sessions
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
@@ -665,7 +683,8 @@ CREATE TABLE public.assignment_submissions (
   assignment_id uuid NOT NULL,
   course_id uuid NOT NULL,
   user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
-  submission_text text NOT NULL DEFAULT '',
+  submission_text text NOT NULL DEFAULT ''
+    CHECK (char_length(submission_text) <= 50000),
   attachment_bucket text
     CHECK (attachment_bucket IS NULL OR attachment_bucket = 'assignment-submissions'),
   attachment_path text
@@ -699,6 +718,9 @@ CREATE TABLE public.assignment_submissions (
   ),
   CONSTRAINT chk_submissions_content_present CHECK (
     btrim(submission_text) <> '' OR attachment_path IS NOT NULL
+  ),
+  CONSTRAINT chk_submissions_graded_has_score CHECK (
+    status <> 'graded' OR score IS NOT NULL
   )
 );
 
@@ -710,6 +732,33 @@ CREATE INDEX idx_assignment_submissions_assignment_status
 
 CREATE INDEX idx_assignment_submissions_user
   ON public.assignment_submissions (user_id, updated_at DESC);
+
+CREATE TABLE public.assignment_grading_history (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  submission_id uuid NOT NULL REFERENCES public.assignment_submissions(id) ON DELETE CASCADE,
+  assignment_id uuid NOT NULL REFERENCES public.assignments(id) ON DELETE RESTRICT,
+  course_id uuid NOT NULL,
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  previous_status text,
+  new_status text NOT NULL
+    CHECK (new_status IN ('submitted', 'under_review', 'graded', 'resubmit_requested')),
+  previous_score integer,
+  new_score integer,
+  feedback text NOT NULL DEFAULT '',
+  action text NOT NULL
+    CHECK (action IN ('submitted', 'under_review', 'graded', 'regraded', 'resubmit_requested', 'resubmitted')),
+  actor_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+COMMENT ON TABLE public.assignment_grading_history IS
+  'Immutable append-only audit log of all assignment submissions, grades, re-grades, and resubmission requests.';
+
+CREATE INDEX idx_assignment_grading_history_submission
+  ON public.assignment_grading_history (submission_id, created_at DESC);
+
+CREATE INDEX idx_assignment_grading_history_user_assignment
+  ON public.assignment_grading_history (user_id, assignment_id, created_at DESC);
 
 CREATE OR REPLACE FUNCTION public.current_user_can_access_assignment(p_assignment_id uuid)
 RETURNS boolean
@@ -825,6 +874,35 @@ AS $$
   );
 $$;
 
+CREATE OR REPLACE FUNCTION public.guard_assignment_max_score_reduction()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_highest_score integer;
+BEGIN
+  IF NEW.max_score < OLD.max_score THEN
+    SELECT MAX(s.score)
+    INTO v_highest_score
+    FROM public.assignment_submissions s
+    WHERE s.assignment_id = NEW.id
+      AND s.score IS NOT NULL;
+
+    IF v_highest_score IS NOT NULL AND NEW.max_score < v_highest_score THEN
+      RAISE EXCEPTION 'Cannot lower max_score (%) below existing graded score (%).', NEW.max_score, v_highest_score;
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_guard_assignment_max_score_reduction
+  BEFORE UPDATE OF max_score ON public.assignments
+  FOR EACH ROW EXECUTE FUNCTION public.guard_assignment_max_score_reduction();
+
 CREATE OR REPLACE FUNCTION public.guard_assignment_submission_workflow()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -881,14 +959,38 @@ BEGIN
       IF NEW.status NOT IN ('draft', 'submitted') THEN
         RAISE EXCEPTION 'Learners can only save a draft or submit for review.';
       END IF;
+      -- When resubmitting after resubmit_requested, clear current active grade fields
+      -- while the prior grade remains preserved in assignment_grading_history.
+      IF OLD.status = 'resubmit_requested' THEN
+        NEW.score := NULL;
+        NEW.graded_by := NULL;
+        NEW.graded_at := NULL;
+      END IF;
       IF NEW.status = 'submitted' THEN
         NEW.submitted_at := now();
       END IF;
     END IF;
   ELSE
-    IF NEW.status = 'graded' AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'graded' OR NEW.score IS DISTINCT FROM OLD.score) THEN
-      NEW.graded_by := COALESCE(NEW.graded_by, auth.uid());
-      NEW.graded_at := COALESCE(NEW.graded_at, now());
+    IF NEW.status = 'graded' AND NEW.score IS NULL THEN
+      RAISE EXCEPTION 'A numeric score is required when marking a submission as graded.';
+    END IF;
+    IF TG_OP = 'INSERT' THEN
+      IF NEW.status = 'graded' THEN
+        NEW.graded_by := COALESCE(NEW.graded_by, auth.uid());
+        NEW.graded_at := COALESCE(NEW.graded_at, now());
+      END IF;
+    ELSIF TG_OP = 'UPDATE' THEN
+      IF NEW.status = 'graded' AND (
+        OLD.status IS DISTINCT FROM 'graded'
+        OR NEW.score IS DISTINCT FROM OLD.score
+        OR NEW.feedback IS DISTINCT FROM OLD.feedback
+      ) THEN
+        NEW.graded_by := COALESCE(auth.uid(), NEW.graded_by);
+        NEW.graded_at := now();
+      ELSIF NEW.status = 'resubmit_requested' AND OLD.status IS DISTINCT FROM 'resubmit_requested' THEN
+        NEW.graded_by := COALESCE(auth.uid(), NEW.graded_by);
+        NEW.graded_at := now();
+      END IF;
     END IF;
   END IF;
 
@@ -900,9 +1002,163 @@ CREATE TRIGGER trg_guard_assignment_submission_workflow
   BEFORE INSERT OR UPDATE ON public.assignment_submissions
   FOR EACH ROW EXECUTE FUNCTION public.guard_assignment_submission_workflow();
 
+CREATE OR REPLACE FUNCTION public.record_assignment_grading_history()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_action text;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.status = 'draft' THEN
+      RETURN NEW;
+    END IF;
+    v_action := CASE
+      WHEN NEW.status = 'graded' THEN 'graded'
+      WHEN NEW.status = 'under_review' THEN 'under_review'
+      WHEN NEW.status = 'resubmit_requested' THEN 'resubmit_requested'
+      ELSE 'submitted'
+    END;
+
+    INSERT INTO public.assignment_grading_history (
+      submission_id, assignment_id, course_id, user_id,
+      previous_status, new_status, previous_score, new_score,
+      feedback, action, actor_id
+    )
+    VALUES (
+      NEW.id, NEW.assignment_id, NEW.course_id, NEW.user_id,
+      NULL, NEW.status, NULL, NEW.score,
+      NEW.feedback, v_action, COALESCE(auth.uid(), NEW.graded_by, NEW.user_id)
+    );
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.status = 'draft' AND OLD.status = 'draft' THEN
+      RETURN NEW;
+    END IF;
+
+    IF NEW.status IS NOT DISTINCT FROM OLD.status
+      AND NEW.score IS NOT DISTINCT FROM OLD.score
+      AND NEW.feedback IS NOT DISTINCT FROM OLD.feedback
+    THEN
+      RETURN NEW;
+    END IF;
+
+    IF NEW.status = 'graded' THEN
+      v_action := CASE WHEN OLD.status = 'graded' THEN 'regraded' ELSE 'graded' END;
+    ELSIF NEW.status = 'resubmit_requested' THEN
+      v_action := 'resubmit_requested';
+    ELSIF NEW.status = 'under_review' THEN
+      v_action := 'under_review';
+    ELSIF NEW.status = 'submitted' THEN
+      v_action := CASE WHEN OLD.status = 'resubmit_requested' THEN 'resubmitted' ELSE 'submitted' END;
+    ELSE
+      RETURN NEW;
+    END IF;
+
+    INSERT INTO public.assignment_grading_history (
+      submission_id, assignment_id, course_id, user_id,
+      previous_status, new_status, previous_score, new_score,
+      feedback, action, actor_id
+    )
+    VALUES (
+      NEW.id, NEW.assignment_id, NEW.course_id, NEW.user_id,
+      OLD.status, NEW.status, OLD.score, NEW.score,
+      NEW.feedback, v_action, COALESCE(auth.uid(), NEW.graded_by, NEW.user_id)
+    );
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_record_assignment_grading_history
+  AFTER INSERT OR UPDATE ON public.assignment_submissions
+  FOR EACH ROW EXECUTE FUNCTION public.record_assignment_grading_history();
+
+CREATE OR REPLACE FUNCTION public.protect_assignment_submission_history()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF public.is_privileged_db_context() THEN
+    RETURN OLD;
+  END IF;
+
+  IF OLD.status <> 'draft'
+    OR OLD.graded_at IS NOT NULL
+    OR EXISTS (
+      SELECT 1
+      FROM public.assignment_grading_history h
+      WHERE h.submission_id = OLD.id
+    )
+  THEN
+    RAISE EXCEPTION 'Submitted or graded assignment submissions cannot be deleted.';
+  END IF;
+
+  RETURN OLD;
+END;
+$$;
+
+CREATE TRIGGER trg_protect_assignment_submission_history
+  BEFORE DELETE ON public.assignment_submissions
+  FOR EACH ROW EXECUTE FUNCTION public.protect_assignment_submission_history();
+
+CREATE OR REPLACE FUNCTION public.protect_assignment_grading_history_immutable()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF public.is_privileged_db_context() THEN
+    RETURN COALESCE(NEW, OLD);
+  END IF;
+
+  RAISE EXCEPTION 'Assignment grading history records are immutable.';
+END;
+$$;
+
+CREATE TRIGGER trg_protect_assignment_grading_history_immutable
+  BEFORE UPDATE OR DELETE ON public.assignment_grading_history
+  FOR EACH ROW EXECUTE FUNCTION public.protect_assignment_grading_history_immutable();
+
 CREATE TRIGGER trg_assignment_submissions_updated_at
   BEFORE UPDATE ON public.assignment_submissions
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE OR REPLACE FUNCTION public.can_delete_assignment_submission_object(
+  p_bucket_id text,
+  p_object_name text
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT (
+    p_bucket_id = 'assignment-submissions'
+    AND (
+      public.current_user_is_admin()
+      OR (
+        public.current_user_is_approved()
+        AND (storage.foldername(p_object_name))[1] = auth.uid()::text
+      )
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM public.assignment_submissions s
+      WHERE s.attachment_bucket = 'assignment-submissions'
+        AND s.attachment_path = p_object_name
+        AND s.status IN ('submitted', 'under_review', 'graded')
+    )
+  );
+$$;
 
 -- Private storage bucket for learner assignment uploads (strictly user-prefixed)
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -947,12 +1203,14 @@ CREATE POLICY "storage_assignment_submissions_insert_own"
   TO authenticated
   WITH CHECK (
     bucket_id = 'assignment-submissions'
+    AND btrim(name) <> ''
     AND name !~ '^/'
     AND name NOT LIKE '%..%'
     AND (
       public.current_user_is_admin()
       OR (
         public.current_user_is_approved()
+        AND name LIKE (auth.uid()::text || '/%')
         AND (storage.foldername(name))[1] = auth.uid()::text
       )
     )
@@ -964,13 +1222,7 @@ CREATE POLICY "storage_assignment_submissions_delete_own_or_admin"
   TO authenticated
   USING (
     bucket_id = 'assignment-submissions'
-    AND (
-      public.current_user_is_admin()
-      OR (
-        public.current_user_is_approved()
-        AND (storage.foldername(name))[1] = auth.uid()::text
-      )
-    )
+    AND public.can_delete_assignment_submission_object(bucket_id, name)
   );
 
 -- ----------------------------------------------------------------------------
@@ -1094,9 +1346,36 @@ CREATE TRIGGER trg_assessment_answer_keys_updated_at
   BEFORE UPDATE ON public.assessment_answer_keys
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
+CREATE OR REPLACE FUNCTION public.validate_question_options_against_answer_key()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_correct_idx integer;
+BEGIN
+  SELECT ak.correct_option_index
+  INTO v_correct_idx
+  FROM public.assessment_answer_keys ak
+  WHERE ak.question_id = NEW.id
+    AND ak.assessment_id = NEW.assessment_id;
+
+  IF v_correct_idx IS NOT NULL AND v_correct_idx >= jsonb_array_length(NEW.options) THEN
+    RAISE EXCEPTION 'Cannot reduce question options below existing answer key index (%).', v_correct_idx;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_validate_question_options_against_answer_key
+  AFTER UPDATE OF options ON public.assessment_questions
+  FOR EACH ROW EXECUTE FUNCTION public.validate_question_options_against_answer_key();
+
 CREATE TABLE public.assessment_attempts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  assessment_id uuid NOT NULL REFERENCES public.assessments(id) ON DELETE CASCADE,
+  assessment_id uuid NOT NULL REFERENCES public.assessments(id) ON DELETE RESTRICT,
   user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   attempt_number integer NOT NULL
     CHECK (attempt_number > 0),
@@ -1120,6 +1399,58 @@ COMMENT ON TABLE public.assessment_attempts IS
 
 CREATE INDEX idx_assessment_attempts_user_assessment
   ON public.assessment_attempts (user_id, assessment_id, submitted_at DESC);
+
+CREATE OR REPLACE FUNCTION public.protect_attempted_assessment_questions()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF public.is_privileged_db_context() THEN
+    RETURN OLD;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.assessment_attempts aa
+    WHERE aa.assessment_id = OLD.assessment_id
+  ) THEN
+    RAISE EXCEPTION 'Questions cannot be deleted after learners have recorded attempts on this assessment.';
+  END IF;
+
+  RETURN OLD;
+END;
+$$;
+
+CREATE TRIGGER trg_protect_attempted_assessment_questions
+  BEFORE DELETE ON public.assessment_questions
+  FOR EACH ROW EXECUTE FUNCTION public.protect_attempted_assessment_questions();
+
+CREATE OR REPLACE FUNCTION public.protect_assessment_attempts_immutable()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF public.is_privileged_db_context() THEN
+    RETURN COALESCE(NEW, OLD);
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    IF current_setting('app.dwayz_assessment_submit', true) = '1' THEN
+      RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'Assessment attempts may only be created through submit_assessment_attempt().';
+  END IF;
+
+  RAISE EXCEPTION 'Assessment attempts and grading history are immutable and cannot be modified or deleted.';
+END;
+$$;
+
+CREATE TRIGGER trg_protect_assessment_attempts_immutable
+  BEFORE INSERT OR UPDATE OR DELETE ON public.assessment_attempts
+  FOR EACH ROW EXECUTE FUNCTION public.protect_assessment_attempts_immutable();
 
 CREATE OR REPLACE FUNCTION public.current_user_can_access_assessment(p_assessment_id uuid)
 RETURNS boolean
@@ -1171,12 +1502,18 @@ DECLARE
   v_user_id uuid := auth.uid();
   v_assessment public.assessments%ROWTYPE;
   v_existing_attempts integer := 0;
+  v_next_attempt_number integer := 1;
   v_total_points integer := 0;
   v_earned_points integer := 0;
   v_question_count integer := 0;
   v_keyed_count integer := 0;
   v_score_percent numeric(5,2) := 0;
   v_passed boolean := false;
+  v_clean_answers jsonb := '{}'::jsonb;
+  v_ans_key text;
+  v_ans_val jsonb;
+  v_opt_count integer;
+  v_selected_idx integer;
   v_attempt public.assessment_attempts%ROWTYPE;
 BEGIN
   IF v_user_id IS NULL THEN
@@ -1204,8 +1541,8 @@ BEGIN
     RAISE EXCEPTION 'Assessment not found or not accessible under your active package.';
   END IF;
 
-  SELECT COUNT(*)
-  INTO v_existing_attempts
+  SELECT COUNT(*), COALESCE(MAX(aa.attempt_number), 0) + 1
+  INTO v_existing_attempts, v_next_attempt_number
   FROM public.assessment_attempts aa
   WHERE aa.assessment_id = p_assessment_id
     AND aa.user_id = v_user_id;
@@ -1214,6 +1551,41 @@ BEGIN
     RAISE EXCEPTION 'Maximum attempt limit (%) reached for this assessment.', v_assessment.max_attempts;
   END IF;
 
+  -- Validate every submitted answer key/value against questions in this assessment
+  FOR v_ans_key, v_ans_val IN SELECT key, value FROM jsonb_each(p_answers)
+  LOOP
+    IF v_ans_key !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+      RAISE EXCEPTION 'Invalid question identifier in submitted answers.';
+    END IF;
+
+    SELECT jsonb_array_length(aq.options)
+    INTO v_opt_count
+    FROM public.assessment_questions aq
+    WHERE aq.id = v_ans_key::uuid
+      AND aq.assessment_id = p_assessment_id;
+
+    IF v_opt_count IS NULL THEN
+      RAISE EXCEPTION 'Submitted answer references a question outside this assessment.';
+    END IF;
+
+    IF jsonb_typeof(v_ans_val) = 'null' THEN
+      CONTINUE;
+    END IF;
+
+    IF jsonb_typeof(v_ans_val) NOT IN ('number', 'string')
+      OR (v_ans_val #>> '{}') !~ '^[0-9]{1,2}$'
+    THEN
+      RAISE EXCEPTION 'Submitted option index must be a non-negative integer.';
+    END IF;
+
+    v_selected_idx := (v_ans_val #>> '{}')::integer;
+    IF v_selected_idx < 0 OR v_selected_idx >= v_opt_count THEN
+      RAISE EXCEPTION 'Submitted option index (%) is out of bounds for question.', v_selected_idx;
+    END IF;
+
+    v_clean_answers := v_clean_answers || jsonb_build_object(v_ans_key, v_selected_idx);
+  END LOOP;
+
   SELECT
     COUNT(aq.id),
     COUNT(ak.question_id),
@@ -1221,9 +1593,8 @@ BEGIN
     COALESCE(
       SUM(
         CASE
-          WHEN (p_answers ? aq.id::text)
-            AND (p_answers ->> aq.id::text) ~ '^[0-9]{1,2}$'
-            AND (p_answers ->> aq.id::text)::integer = ak.correct_option_index
+          WHEN (v_clean_answers ? aq.id::text)
+            AND (v_clean_answers ->> aq.id::text)::integer = ak.correct_option_index
           THEN aq.points
           ELSE 0
         END
@@ -1252,6 +1623,7 @@ BEGIN
   v_score_percent := round((v_earned_points::numeric * 100.0) / v_total_points::numeric, 2);
   v_passed := v_score_percent >= v_assessment.pass_score_percent;
 
+  PERFORM set_config('app.dwayz_assessment_submit', '1', true);
   INSERT INTO public.assessment_attempts (
     assessment_id,
     user_id,
@@ -1267,8 +1639,8 @@ BEGIN
   VALUES (
     p_assessment_id,
     v_user_id,
-    v_existing_attempts + 1,
-    p_answers,
+    v_next_attempt_number,
+    v_clean_answers,
     v_earned_points,
     v_total_points,
     v_score_percent,
@@ -1277,24 +1649,43 @@ BEGIN
     now()
   )
   RETURNING * INTO v_attempt;
+  PERFORM set_config('app.dwayz_assessment_submit', '', true);
 
   RETURN v_attempt;
 END;
 $$;
 
--- Function privilege locks
-REVOKE ALL ON FUNCTION public.protect_system_chat_rooms() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.guard_assignment_submission_workflow() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.validate_assessment_answer_key() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.current_user_can_access_video(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.current_user_can_access_assignment(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.current_user_can_access_assessment(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.submit_assessment_attempt(uuid, jsonb) FROM PUBLIC;
+-- Function privilege locks (revoke from PUBLIC, anon, authenticated explicitly)
+REVOKE ALL ON FUNCTION public.protect_system_chat_rooms() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.guard_assignment_max_score_reduction() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.guard_assignment_submission_workflow() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.record_assignment_grading_history() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.protect_assignment_submission_history() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.protect_assignment_grading_history_immutable() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.validate_assessment_answer_key() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.validate_question_options_against_answer_key() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.protect_attempted_assessment_questions() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.protect_assessment_attempts_immutable() FROM PUBLIC, anon, authenticated;
 
-GRANT EXECUTE ON FUNCTION public.current_user_can_access_video(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.current_user_can_access_assignment(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.current_user_can_access_assessment(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.submit_assessment_attempt(uuid, jsonb) TO authenticated;
+REVOKE ALL ON FUNCTION public.current_user_can_read_room(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.current_user_can_post_in_room(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.current_user_can_read_lesson_storage(text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.current_user_can_read_resource_storage(text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.current_user_can_access_video(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.current_user_can_access_assignment(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.can_delete_assignment_submission_object(text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.current_user_can_access_assessment(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.submit_assessment_attempt(uuid, jsonb) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.current_user_can_read_room(uuid) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.current_user_can_post_in_room(uuid) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.current_user_can_read_lesson_storage(text, text) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.current_user_can_read_resource_storage(text, text) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.current_user_can_access_video(uuid) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.current_user_can_access_assignment(uuid) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.can_delete_assignment_submission_object(text, text) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.current_user_can_access_assessment(uuid) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.submit_assessment_attempt(uuid, jsonb) TO authenticated, service_role;
 
 -- ----------------------------------------------------------------------------
 -- 8. Row Level Security & Least-Privilege Grants for New LMS Tables
@@ -1304,6 +1695,7 @@ ALTER TABLE public.video_library ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.live_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.assignments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.assignment_submissions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.assignment_grading_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.assessments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.assessment_questions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.assessment_answer_keys ENABLE ROW LEVEL SECURITY;
@@ -1314,6 +1706,7 @@ REVOKE ALL ON public.video_library FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON public.live_sessions FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON public.assignments FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON public.assignment_submissions FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.assignment_grading_history FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON public.assessments FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON public.assessment_questions FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON public.assessment_answer_keys FROM PUBLIC, anon, authenticated;
@@ -1324,6 +1717,7 @@ GRANT ALL ON public.video_library TO service_role;
 GRANT ALL ON public.live_sessions TO service_role;
 GRANT ALL ON public.assignments TO service_role;
 GRANT ALL ON public.assignment_submissions TO service_role;
+GRANT ALL ON public.assignment_grading_history TO service_role;
 GRANT ALL ON public.assessments TO service_role;
 GRANT ALL ON public.assessment_questions TO service_role;
 GRANT ALL ON public.assessment_answer_keys TO service_role;
@@ -1334,11 +1728,12 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.video_library TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.live_sessions TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.assignments TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.assignment_submissions TO authenticated;
+GRANT SELECT ON public.assignment_grading_history TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.assessments TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.assessment_questions TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.assessment_answer_keys TO authenticated;
--- Learners can only SELECT own attempts; RPC handles graded inserts
-GRANT SELECT, DELETE ON public.assessment_attempts TO authenticated;
+-- Assessment attempts are strictly immutable; only SELECT is granted and RPC handles graded inserts
+GRANT SELECT ON public.assessment_attempts TO authenticated;
 
 -- 8.1 community_announcements
 CREATE POLICY "announcements_select_authorized"
@@ -1517,10 +1912,25 @@ CREATE POLICY "assignment_submissions_delete_own_draft_or_admin"
   FOR DELETE
   TO authenticated
   USING (
+    status = 'draft'
+    AND graded_at IS NULL
+    AND (
+      public.current_user_is_admin()
+      OR (
+        user_id = auth.uid()
+        AND public.current_user_is_approved()
+      )
+    )
+  );
+
+CREATE POLICY "assignment_grading_history_select_own_or_admin"
+  ON public.assignment_grading_history
+  FOR SELECT
+  TO authenticated
+  USING (
     public.current_user_is_admin()
     OR (
       user_id = auth.uid()
-      AND status = 'draft'
       AND public.current_user_is_approved()
     )
   );
@@ -1584,7 +1994,7 @@ CREATE POLICY "assessment_answer_keys_admin_all"
   USING (public.current_user_is_admin())
   WITH CHECK (public.current_user_is_admin());
 
--- 8.8 assessment_attempts (SELECT own/admin; DELETE admin-only; inserts via RPC only)
+-- 8.8 assessment_attempts (SELECT own/admin only; strictly immutable; inserts via RPC only)
 CREATE POLICY "assessment_attempts_select_own_or_admin"
   ON public.assessment_attempts
   FOR SELECT
@@ -1596,12 +2006,6 @@ CREATE POLICY "assessment_attempts_select_own_or_admin"
       AND public.current_user_is_approved()
     )
   );
-
-CREATE POLICY "assessment_attempts_delete_admin"
-  ON public.assessment_attempts
-  FOR DELETE
-  TO authenticated
-  USING (public.current_user_is_admin());
 
 -- ----------------------------------------------------------------------------
 -- 9. Optional Realtime Publication Enrollment (Safe / Non-Fatal if Absent)
