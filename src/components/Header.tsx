@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, ChevronDown, Menu, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, LogIn, Menu, X } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 import { PageId } from '../types';
 import { RESOURCE_CATEGORIES } from '../data/academyData';
 import { BrandLogo } from './BrandLogo';
@@ -13,10 +14,29 @@ interface HeaderProps {
 const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
 
 export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
+  const { accessState } = useAuth();
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileResourcesOpen, setMobileResourcesOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const portalTarget: PageId =
+    accessState === 'admin'
+      ? 'admin'
+      : accessState === 'approved_learner'
+        ? 'dashboard'
+        : accessState === 'pending_learner' || accessState === 'rejected'
+          ? 'pending-approval'
+          : 'signup';
+
+  const portalLabel =
+    accessState === 'admin'
+      ? 'Admin Console'
+      : accessState === 'approved_learner'
+        ? 'Learner Portal'
+        : accessState === 'pending_learner' || accessState === 'rejected'
+          ? 'Approval Status'
+          : 'Get Started';
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -60,10 +80,16 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
     ) : null;
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-[#F4BE2C]/35 bg-[#030B1C]/95 backdrop-blur-md">
+    <header className="sticky top-0 z-50 w-full border-b border-[#F4BE2C]/75 bg-[#030B1C]/95 backdrop-blur-md">
       <div className="mx-auto flex h-16 sm:h-[74px] max-w-[1360px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        {/* Zone 1: Brand Lockup */}
-        <BrandLogo onClick={() => handleNav('home')} />
+        {/* Zone 1: Brand Lockup + Desktop Hairline Divider */}
+        <div className="flex items-center gap-5 xl:gap-7 shrink-0">
+          <BrandLogo onClick={() => handleNav('home')} />
+          <span
+            aria-hidden="true"
+            className="hidden lg:block h-7 w-px bg-white/20"
+          />
+        </div>
 
         {/* Zone 2: Clean Typographic Navigation */}
         <nav
@@ -174,15 +200,30 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
           </button>
         </nav>
 
-        {/* Zone 3: Single Primary Action & Mobile Drawer Button */}
-        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+        {/* Zone 3: Member Login, Get Started / Portal Action & Mobile Drawer Button */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {accessState === 'anonymous' && (
+            <button
+              type="button"
+              onClick={() => handleNav('login')}
+              className={`hidden sm:inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
+                activePage === 'login'
+                  ? 'border-[#F4BE2C] text-[#F4BE2C]'
+                  : 'border-white/15 text-[#E2E8F0] hover:border-[#F4BE2C] hover:text-white'
+              }`}
+            >
+              <LogIn className="h-3.5 w-3.5 text-[#F4BE2C]" aria-hidden="true" />
+              <span>Login</span>
+            </button>
+          )}
+
           <motion.button
             type="button"
             whileTap={{ scale: 0.98 }}
-            onClick={() => handleNav('courses')}
+            onClick={() => handleNav(portalTarget)}
             className="hidden sm:inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#F4BE2C] px-4 xl:px-5 py-2 text-sm font-bold text-[#030B1C] transition-colors duration-150 hover:bg-[#D99B13] whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span>Get Started</span>
+            <span>{portalLabel}</span>
             <ArrowRight className="h-4 w-4" />
           </motion.button>
 
@@ -296,13 +337,23 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
                 <span>Contact</span>
               </button>
 
-              <div className="pt-4 pb-2">
+              <div className="flex flex-col gap-2.5 pt-4 pb-2">
+                {accessState === 'anonymous' && (
+                  <button
+                    type="button"
+                    onClick={() => handleNav('login')}
+                    className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg border border-white/20 bg-[#07152B] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C]"
+                  >
+                    <LogIn className="h-4 w-4 text-[#F4BE2C]" aria-hidden="true" />
+                    <span>Member Login</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => handleNav('courses')}
+                  onClick={() => handleNav(portalTarget)}
                   className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-[#F4BE2C] px-5 py-3 text-sm font-bold text-[#030B1C] transition-colors hover:bg-[#D99B13]"
                 >
-                  <span>Get Started</span>
+                  <span>{portalLabel}</span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>

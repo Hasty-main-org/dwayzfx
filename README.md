@@ -17,7 +17,8 @@ Phase 2 build for **DWAYZ Forex Academy**, a Forex education platform built with
 - **Quantitative & Topic ML:** TensorFlow.js (`@tensorflow/tfjs`) powering the interactive Risk & Expectancy Simulator and in-browser FAQ module matching
 - **Icons:** Lucide React (`lucide-react`)
 - **AI FAQ Backend:** Vercel Serverless Function (`/api/faq`) & local Express proxy (`server.ts`) calling Hugging Face Inference Providers (`https://router.huggingface.co/v1/chat/completions`)
-- **Routing:** Client-side History API routing (`/`, `/courses`, `/about`, `/resources`, `/blog`, `/contact`) with Vercel SPA fallback
+- **Routing:** Client-side History API routing with public routes (`/`, `/courses`, `/about`, `/resources`, `/blog`, `/contact`, `/login`, `/signup`) and guarded LMS routes (`/pending-approval`, `/dashboard`, `/admin`) with Vercel SPA fallback
+- **Auth & LMS Architecture:** Prepared for Supabase Authentication (`@supabase/supabase-js`), PostgreSQL, private Storage signed URLs, and Row Level Security (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`)
 - **Deployment Target:** Vercel (Vite SPA + `/api/faq` Serverless Function)
 
 ---
@@ -28,14 +29,18 @@ Phase 2 build for **DWAYZ Forex Academy**, a Forex education platform built with
 ├── api/
 │   └── faq.ts                    # Vercel Serverless Function endpoint for POST /api/faq
 ├── server/
-│   └── faqHandler.ts             # Shared validation & Hugging Face router integration
+│   └── faqHandler.ts             # Shared validation, Hugging Face router & verified FAQ fallback
 ├── server.ts                     # Local Express + Vite middleware dev/start server (port 3000)
 ├── public/
 │   ├── assets/aistudio/          # Brand logo, reference layout, and hero image assets
 │   └── robots.txt                # Search crawler instructions
 ├── src/
 │   ├── assets/images/            # Supporting editorial imagery bundled into dist/
-│   ├── components/               # Reusable UI components
+│   ├── lib/
+│   │   └── supabaseConfig.ts     # Lazy Supabase client & PostgreSQL/Storage/RLS contracts
+│   ├── contexts/
+│   │   └── AuthContext.tsx       # Supabase Auth state, role & pending-approval workflow
+│   ├── components/               # Reusable UI components & ProtectedRouteGate
 │   │   ├── BrandLogo.tsx
 │   │   ├── CourseCard.tsx
 │   │   ├── CourseDiagram.tsx
@@ -45,23 +50,31 @@ Phase 2 build for **DWAYZ Forex Academy**, a Forex education platform built with
 │   │   ├── Footer.tsx
 │   │   ├── Header.tsx
 │   │   ├── Hero.tsx
+│   │   ├── HomeMarketCommunitySection.tsx
 │   │   ├── HomeSections.tsx
+│   │   ├── ProtectedRouteGate.tsx
 │   │   └── RiskExpectancyLab.tsx
 │   ├── utils/
+│   │   ├── dwayzFaqResponder.ts  # Verified DWAYZ FAQ responder (shared server + client)
 │   │   └── tfTopicMatcher.ts     # Client-side TensorFlow.js cosine similarity matcher
 │   ├── data/
 │   │   └── academyData.ts        # Brand constants, UGX tiers, curriculum, resources, glossary
-│   ├── pages/                    # Dedicated route views
+│   ├── pages/                    # Public, Auth, and Protected LMS route views
 │   │   ├── AboutPage.tsx
+│   │   ├── AdminDashboardPage.tsx
 │   │   ├── BlogPage.tsx
 │   │   ├── ContactPage.tsx
 │   │   ├── CoursesPage.tsx
-│   │   └── ResourcesPage.tsx
-│   ├── App.tsx                   # Route management, lazy-loaded pages & FAQ assistant shell
+│   │   ├── LearnerDashboardPage.tsx
+│   │   ├── LoginPage.tsx
+│   │   ├── PendingApprovalPage.tsx
+│   │   ├── ResourcesPage.tsx
+│   │   └── SignUpPage.tsx
+│   ├── App.tsx                   # Route management, AuthProvider & ProtectedRouteGate wiring
 │   ├── index.css                 # Tailwind theme tokens, typography & responsive utilities
 │   ├── main.tsx                  # React entry point
 │   └── types.ts                  # Shared TypeScript interfaces
-├── .env.example                  # Environment variable template (HF_TOKEN + future Supabase)
+├── .env.example                  # Environment variable template (HF_TOKEN + Supabase)
 ├── .gitignore                    # Excludes node_modules, dist, .env*, .vercel
 ├── index.html                    # Entry HTML with fonts, favicon, and OpenGraph metadata
 ├── package.json                  # Scripts & dependencies

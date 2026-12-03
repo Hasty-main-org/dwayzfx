@@ -19,6 +19,7 @@ import {
   HOMEPAGE_INSTRUMENTS,
 } from '../data/academyData';
 import { CourseItem, FaqMessage, PageId } from '../types';
+import { buildVerifiedDwayzReply } from '../utils/dwayzFaqResponder';
 import { matchCurriculumWithTf, MatchedTopic } from '../utils/tfTopicMatcher';
 
 interface HomeMarketCommunitySectionProps {
@@ -218,28 +219,37 @@ export const HomeMarketCommunitySection: React.FC<HomeMarketCommunitySectionProp
         error?: string;
       } | null;
 
-      if (!response.ok || !payload?.reply) {
+      if (response.status === 400) {
         setChatError(
-          payload?.error ||
-            'The study assistant is temporarily unavailable. You can retry or join our WhatsApp Community directly.'
+          payload?.error || 'Please enter a valid question for the DWAYZ assistant.'
         );
         setLastFailedQuestion(trimmed);
         return;
       }
+
+      const replyText =
+        response.ok && payload?.reply
+          ? payload.reply
+          : buildVerifiedDwayzReply(historyForApi);
 
       setMessages((prev) => [
         ...prev,
         {
           id: `home-a-${Date.now()}`,
           role: 'assistant',
-          content: payload.reply as string,
+          content: replyText,
         },
       ]);
     } catch {
-      setChatError(
-        'Connection issue reaching the academy assistant. Please retry or tap Join the Community below.'
-      );
-      setLastFailedQuestion(trimmed);
+      const localReply = buildVerifiedDwayzReply(historyForApi);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `home-a-${Date.now()}`,
+          role: 'assistant',
+          content: localReply,
+        },
+      ]);
     } finally {
       setIsSending(false);
     }
@@ -560,6 +570,15 @@ export const HomeMarketCommunitySection: React.FC<HomeMarketCommunitySectionProp
                         <span>Join the Community on WhatsApp</span>
                         <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                       </a>
+
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('login')}
+                        className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#F4BE2C]/45 bg-[#07152B] px-4 py-2.5 text-xs font-semibold text-[#F4BE2C] transition-colors hover:border-[#F4BE2C] hover:text-white cursor-pointer"
+                      >
+                        <span>Private LMS Member Chat (Login Required)</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
 
                       <button
                         type="button"

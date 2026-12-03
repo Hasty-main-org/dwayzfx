@@ -6,6 +6,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { CourseItem, PageId } from './types';
+import { AuthProvider } from './contexts/AuthContext';
+import { ProtectedRouteGate } from './components/ProtectedRouteGate';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
 import { FeatureStrip } from './components/FeatureStrip';
@@ -29,16 +31,48 @@ const BlogPage = lazy(() =>
 const ContactPage = lazy(() =>
   import('./pages/ContactPage').then((m) => ({ default: m.ContactPage }))
 );
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then((m) => ({ default: m.LoginPage }))
+);
+const SignUpPage = lazy(() =>
+  import('./pages/SignUpPage').then((m) => ({ default: m.SignUpPage }))
+);
+const PendingApprovalPage = lazy(() =>
+  import('./pages/PendingApprovalPage').then((m) => ({ default: m.PendingApprovalPage }))
+);
+const LearnerDashboardPage = lazy(() =>
+  import('./pages/LearnerDashboardPage').then((m) => ({ default: m.LearnerDashboardPage }))
+);
+const AdminDashboardPage = lazy(() =>
+  import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
+);
 
-const VALID_PAGES: PageId[] = ['home', 'courses', 'about', 'resources', 'blog', 'contact'];
+const VALID_PAGES: PageId[] = [
+  'home',
+  'courses',
+  'about',
+  'resources',
+  'blog',
+  'contact',
+  'login',
+  'signup',
+  'pending-approval',
+  'dashboard',
+  'admin',
+];
 
 const PAGE_TITLES: Record<PageId, string> = {
   home: 'DWAYZ Forex Academy — Learn • Grow • Excel',
-  courses: 'Courses — DWAYZ Forex Academy',
+  courses: 'Course Previews — DWAYZ Forex Academy',
   about: 'About Us — DWAYZ Forex Academy',
-  resources: 'Study Resources — DWAYZ Forex Academy',
+  resources: 'Resource Previews — DWAYZ Forex Academy',
   blog: 'Academy Journal — DWAYZ Forex Academy',
   contact: 'Contact — DWAYZ Forex Academy',
+  login: 'Member Login — DWAYZ Forex Academy',
+  signup: 'Learner Sign Up — DWAYZ Forex Academy',
+  'pending-approval': 'Approval Status — DWAYZ Forex Academy',
+  dashboard: 'Learner Dashboard — DWAYZ Forex Academy',
+  admin: 'Admin Console — DWAYZ Forex Academy',
 };
 
 function getInitialPage(): PageId {
@@ -106,68 +140,101 @@ export default function App() {
   };
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="flex min-h-screen flex-col bg-[#030B1C] text-white">
-        <Header activePage={activePage} onNavigate={handleNavigate} />
+    <AuthProvider>
+      <MotionConfig reducedMotion="user">
+        <div className="flex min-h-screen flex-col bg-[#030B1C] text-white">
+          <Header activePage={activePage} onNavigate={handleNavigate} />
 
-        <main className="flex-1">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activePage}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            >
-              {activePage === 'home' && (
-                <>
-                  <Hero onNavigate={handleNavigate} />
-                  <FeatureStrip />
-                  <HomeSections
-                    onNavigate={handleNavigate}
-                    onSelectCourse={setSelectedCourse}
-                  />
-                </>
-              )}
+          <main className="flex-1">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activePage}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              >
+                {activePage === 'home' && (
+                  <>
+                    <Hero onNavigate={handleNavigate} />
+                    <FeatureStrip />
+                    <HomeSections
+                      onNavigate={handleNavigate}
+                      onSelectCourse={setSelectedCourse}
+                    />
+                  </>
+                )}
 
-              {activePage !== 'home' && (
-                <Suspense
-                  fallback={
-                    <div className="mx-auto max-w-[1360px] px-4 py-20 text-center text-sm text-[#B8C2D2]">
-                      Loading page...
-                    </div>
-                  }
-                >
-                  {activePage === 'courses' && (
-                    <CoursesPage onSelectCourse={setSelectedCourse} />
-                  )}
+                {activePage !== 'home' && (
+                  <Suspense
+                    fallback={
+                      <div className="mx-auto max-w-[1360px] px-4 py-20 text-center text-sm text-[#B8C2D2]">
+                        Loading page...
+                      </div>
+                    }
+                  >
+                    {activePage === 'courses' && (
+                      <CoursesPage
+                        onSelectCourse={setSelectedCourse}
+                        onNavigate={handleNavigate}
+                      />
+                    )}
 
-                  {activePage === 'about' && <AboutPage onNavigate={handleNavigate} />}
+                    {activePage === 'about' && <AboutPage onNavigate={handleNavigate} />}
 
-                  {activePage === 'resources' && <ResourcesPage />}
+                    {activePage === 'resources' && <ResourcesPage />}
 
-                  {activePage === 'blog' && <BlogPage />}
+                    {activePage === 'blog' && <BlogPage />}
 
-                  {activePage === 'contact' && <ContactPage />}
-                </Suspense>
-              )}
-            </motion.div>
-          </AnimatePresence>
-        </main>
+                    {activePage === 'contact' && <ContactPage />}
 
-        <Footer onNavigate={handleNavigate} />
+                    {activePage === 'login' && <LoginPage onNavigate={handleNavigate} />}
 
-        <CoursePreviewModal
-          course={selectedCourse}
-          onClose={() => setSelectedCourse(null)}
-          onNavigate={handleNavigate}
-        />
+                    {activePage === 'signup' && <SignUpPage onNavigate={handleNavigate} />}
 
-        <FaqAssistant
-          onNavigate={handleNavigate}
-          onSelectCourse={setSelectedCourse}
-        />
-      </div>
-    </MotionConfig>
+                    {activePage === 'pending-approval' && (
+                      <ProtectedRouteGate
+                        requiredLevel="pending_or_active"
+                        onNavigate={handleNavigate}
+                      >
+                        <PendingApprovalPage onNavigate={handleNavigate} />
+                      </ProtectedRouteGate>
+                    )}
+
+                    {activePage === 'dashboard' && (
+                      <ProtectedRouteGate
+                        requiredLevel="approved_learner"
+                        onNavigate={handleNavigate}
+                      >
+                        <LearnerDashboardPage onNavigate={handleNavigate} />
+                      </ProtectedRouteGate>
+                    )}
+
+                    {activePage === 'admin' && (
+                      <ProtectedRouteGate requiredLevel="admin" onNavigate={handleNavigate}>
+                        <AdminDashboardPage onNavigate={handleNavigate} />
+                      </ProtectedRouteGate>
+                    )}
+                  </Suspense>
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </main>
+
+          <Footer onNavigate={handleNavigate} />
+
+          <CoursePreviewModal
+            course={selectedCourse}
+            onClose={() => setSelectedCourse(null)}
+            onNavigate={handleNavigate}
+          />
+
+          <FaqAssistant
+            onNavigate={handleNavigate}
+            onSelectCourse={setSelectedCourse}
+          />
+        </div>
+      </MotionConfig>
+    </AuthProvider>
   );
 }

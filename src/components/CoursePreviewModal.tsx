@@ -54,7 +54,7 @@ export const CoursePreviewModal: React.FC<CoursePreviewModalProps> = ({
                 <span aria-hidden="true">·</span>
                 <span>{course.level}</span>
                 <span aria-hidden="true">·</span>
-                <span>Module Syllabus</span>
+                <span>Public Syllabus Preview</span>
               </div>
 
               <button
@@ -105,18 +105,28 @@ export const CoursePreviewModal: React.FC<CoursePreviewModalProps> = ({
 
               <div className="mt-8 flex flex-col gap-3 border-t border-white/10 pt-6 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-[#B8C2D2]">
-                  Included in the DWAYZ Full Course (UGX 100,000) track.
+                  Full lessons unlock inside the approved Learner Dashboard.
                 </p>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => {
                       onClose();
-                      onNavigate('contact');
+                      onNavigate('login');
+                    }}
+                    className="inline-flex min-h-[44px] items-center rounded-lg border border-white/20 px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] cursor-pointer"
+                  >
+                    Member Login
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onNavigate('signup');
                     }}
                     className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#F4BE2C] px-5 py-2.5 text-sm font-semibold text-[#030B1C] transition-colors hover:bg-[#D99B13] cursor-pointer"
                   >
-                    <span>Inquire About This Module</span>
+                    <span>Sign Up for Full Access</span>
                     <ArrowRight className="h-4 w-4" />
                   </button>
                 </div>

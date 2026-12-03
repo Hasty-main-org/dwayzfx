@@ -1,4 +1,56 @@
-export type PageId = 'home' | 'courses' | 'about' | 'resources' | 'blog' | 'contact';
+export type PublicPageId =
+  | 'home'
+  | 'courses'
+  | 'about'
+  | 'resources'
+  | 'blog'
+  | 'contact'
+  | 'login'
+  | 'signup';
+
+export type ProtectedPageId = 'pending-approval' | 'dashboard' | 'admin';
+
+export type PageId = PublicPageId | ProtectedPageId;
+
+export type AccountRole = 'learner' | 'admin';
+
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
+
+export type AccessState =
+  | 'anonymous'
+  | 'pending_learner'
+  | 'approved_learner'
+  | 'admin'
+  | 'rejected';
+
+export interface MemberProfile {
+  id: string;
+  fullName: string;
+  email: string;
+  role: AccountRole;
+  approvalStatus: ApprovalStatus;
+  enrolledTrack?: string | null;
+  createdAt?: string;
+}
+
+export type LearnerSectionId =
+  | 'overview'
+  | 'my-courses'
+  | 'lessons'
+  | 'learning-progress'
+  | 'private-chat'
+  | 'learning-resources'
+  | 'my-profile';
+
+export type AdminSectionId =
+  | 'overview'
+  | 'learner-management'
+  | 'registration-approvals'
+  | 'course-management'
+  | 'lesson-management'
+  | 'chat-moderation'
+  | 'learning-resources'
+  | 'platform-settings';
 
 export type CourseDiagramType =
   | 'foundations'

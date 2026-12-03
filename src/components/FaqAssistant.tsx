@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { BRAND, FAQ_STARTER_PROMPTS } from '../data/academyData';
 import { CourseItem, FaqMessage, PageId } from '../types';
+import { buildVerifiedDwayzReply } from '../utils/dwayzFaqResponder';
 import { matchCurriculumWithTf, MatchedTopic } from '../utils/tfTopicMatcher';
 
 interface FaqAssistantProps {
@@ -140,28 +141,37 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({
         error?: string;
       } | null;
 
-      if (!response.ok || !payload?.reply) {
-        const msg =
-          payload?.error ||
-          'The AI FAQ assistant is temporarily unavailable. Please try again or reach us on WhatsApp.';
-        setErrorMessage(msg);
+      if (response.status === 400) {
+        setErrorMessage(
+          payload?.error || 'Please enter a valid question for the DWAYZ assistant.'
+        );
         setLastFailedQuestion(trimmed);
         return;
       }
+
+      const replyText =
+        response.ok && payload?.reply
+          ? payload.reply
+          : buildVerifiedDwayzReply(historyForApi);
 
       setMessages((prev) => [
         ...prev,
         {
           id: `a-${Date.now()}`,
           role: 'assistant',
-          content: payload.reply as string,
+          content: replyText,
         },
       ]);
     } catch {
-      setErrorMessage(
-        'Network error while reaching the DWAYZ FAQ assistant. Please check your connection or join our WhatsApp Community.'
-      );
-      setLastFailedQuestion(trimmed);
+      const localReply = buildVerifiedDwayzReply(historyForApi);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          content: localReply,
+        },
+      ]);
     } finally {
       setIsLoading(false);
     }

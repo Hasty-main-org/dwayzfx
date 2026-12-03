@@ -87,6 +87,24 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                   Contact
                 </button>
               </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('login')}
+                  className="py-1.5 hover:text-[#F4BE2C] transition-colors cursor-pointer"
+                >
+                  Member Login
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('signup')}
+                  className="py-1.5 text-[#F4BE2C] hover:text-white transition-colors cursor-pointer"
+                >
+                  Sign Up (Learner)
+                </button>
+              </li>
             </ul>
           </div>
 

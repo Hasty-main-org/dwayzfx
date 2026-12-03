@@ -74,14 +74,15 @@ export const ResourcesPage: React.FC = () => {
       <section className="border-b border-[#F4BE2C]/30 bg-[#030B1C] text-white">
         <div className="mx-auto max-w-[1320px] px-4 py-14 sm:px-6 sm:py-18 lg:px-8">
           <p className="text-xs font-semibold tracking-[0.2em] text-[#F4BE2C] uppercase">
-            Study Resources
+            Public Resource Previews
           </p>
           <h1 className="mt-3 font-display text-3xl font-bold tracking-tight text-white sm:text-5xl text-balance">
-            Structured Reference & Study Aids
+            Structured Reference & Study Previews
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#B8C2D2] sm:text-lg">
-            Organised educational reference areas covering notes, chart schematics, disciplined
-            checklists, risk frameworks, core terminology, and self-study exercises.
+            Explore public study previews including sample checklists, risk drawdown math, and
+            terminology. Private member workbooks and full academy resources unlock inside the
+            approved Learner Dashboard.
           </p>
 
           {/* Quick Category Jump Bar */}

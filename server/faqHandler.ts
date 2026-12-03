@@ -1,11 +1,15 @@
+import {
+  buildVerifiedDwayzReply,
+  DWAYZ_WHATSAPP_URL,
+} from '../src/utils/dwayzFaqResponder';
+
 const HF_ROUTER_URL = 'https://router.huggingface.co/v1/chat/completions';
 const DEFAULT_HF_MODEL = 'meta-llama/Llama-3.1-8B-Instruct:fastest';
 const MAX_MESSAGES = 10;
 const MAX_CONTENT_LENGTH = 600;
-const UPSTREAM_TIMEOUT_MS = 20_000;
+const UPSTREAM_TIMEOUT_MS = 12_000;
 
-export const WHATSAPP_COMMUNITY_URL =
-  'https://chat.whatsapp.com/HBRIxhgrr2sAED2z97b8LP?s=cl&p=i&iam=2';
+export const WHATSAPP_COMMUNITY_URL = DWAYZ_WHATSAPP_URL;
 
 export interface IncomingChatMessage {
   role: 'user' | 'assistant';
@@ -15,6 +19,7 @@ export interface IncomingChatMessage {
 export interface FaqResponsePayload {
   reply: string;
   model: string;
+  source: 'huggingface' | 'dwayz-faq';
 }
 
 export class FaqRequestError extends Error {
@@ -106,12 +111,18 @@ export function validateFaqBody(body: unknown): IncomingChatMessage[] {
 export async function handleFaqPost(body: unknown): Promise<FaqResponsePayload> {
   const messages = validateFaqBody(body);
 
+  const buildFallbackPayload = (reason: string): FaqResponsePayload => {
+    console.warn(`[DWAYZ FAQ] Falling back to verified DWAYZ FAQ responder (${reason}).`);
+    return {
+      reply: buildVerifiedDwayzReply(messages),
+      model: 'dwayz-verified-faq',
+      source: 'dwayz-faq',
+    };
+  };
+
   const hfToken = process.env.HF_TOKEN?.trim();
   if (!hfToken) {
-    throw new FaqRequestError(
-      503,
-      'The AI FAQ service is not configured yet (missing HF_TOKEN on the server). Please join our WhatsApp Community or use the Contact page in the meantime.'
-    );
+    return buildFallbackPayload('missing HF_TOKEN');
   }
 
   const model = process.env.HF_MODEL?.trim() || DEFAULT_HF_MODEL;
@@ -135,32 +146,7 @@ export async function handleFaqPost(body: unknown): Promise<FaqResponsePayload> 
     });
 
     if (!response.ok) {
-      let detail = `AI provider returned status ${response.status}.`;
-      try {
-        const errJson = (await response.json()) as {
-          error?: { message?: string } | string;
-        };
-        if (typeof errJson?.error === 'string' && errJson.error.trim()) {
-          detail = errJson.error.trim();
-        } else if (
-          typeof errJson?.error === 'object' &&
-          typeof errJson.error?.message === 'string'
-        ) {
-          detail = errJson.error.message.trim();
-        }
-      } catch {
-        // Ignore upstream body parse errors and return generic upstream status message.
-      }
-
-      const mappedStatus = response.status === 429 ? 429 : 502;
-      throw new FaqRequestError(
-        mappedStatus,
-        response.status === 401 || response.status === 403
-          ? 'The Hugging Face API token was rejected by the provider. Please verify HF_TOKEN in your server environment.'
-          : response.status === 429
-            ? 'Too many FAQ requests right now. Please wait a moment and try again, or ask inside our WhatsApp Community.'
-            : `Unable to reach the AI FAQ assistant right now (${detail}).`
-      );
+      return buildFallbackPayload(`upstream status ${response.status}`);
     }
 
     const data = (await response.json()) as {
@@ -170,30 +156,22 @@ export async function handleFaqPost(body: unknown): Promise<FaqResponsePayload> 
 
     const rawReply = data?.choices?.[0]?.message?.content;
     if (typeof rawReply !== 'string' || !rawReply.trim()) {
-      throw new FaqRequestError(
-        502,
-        'The AI assistant returned an empty response. Please try asking again.'
-      );
+      return buildFallbackPayload('empty upstream response');
     }
 
     return {
       reply: sanitizeControlChars(rawReply),
       model: typeof data.model === 'string' && data.model ? data.model : model,
+      source: 'huggingface',
     };
   } catch (err) {
     if (err instanceof FaqRequestError) {
       throw err;
     }
     if (err instanceof Error && err.name === 'AbortError') {
-      throw new FaqRequestError(
-        504,
-        'The AI FAQ assistant timed out waiting for a reply. Please try again.'
-      );
+      return buildFallbackPayload('upstream timeout');
     }
-    throw new FaqRequestError(
-      502,
-      'Could not connect to the AI FAQ provider. Please try again or reach us via WhatsApp.'
-    );
+    return buildFallbackPayload('network failure');
   } finally {
     clearTimeout(timeout);
   }
