@@ -18,13 +18,19 @@
 --      -> Private bucket for approved_members, enrolled_only, and admin_only
 --         resources. Never exposed to anonymous, pending, rejected, or
 --         suspended users; public_preview rows are blocked from referencing
---         this bucket by chk_resources_bucket_matches_access_level.
+--         this bucket by chk_resources_delivery_by_access_level.
 --
--- Security Model:
+-- Security Model & Signed URL Lifecycle:
 --   - Only approved administrators can upload, overwrite, or delete files.
 --   - SVG uploads are excluded from all buckets to avoid stored-XSS risk.
 --   - Private bucket reads require signed URLs or authenticated Storage
 --     requests authorized by enrollment / approval status.
+--   - IMPORTANT (Signed URL Limitation): Supabase signed URLs authorize via a
+--     self-contained time-limited token and remain usable until expiry even if
+--     a learner is subsequently suspended, rejected, or loses course enrollment.
+--     Always mint signed URLs with short TTLs on demand (60-120s for private
+--     downloads in member-resources; 60-300s for chart/PDF lesson assets;
+--     300-900s max for video streaming) so revocation takes effect quickly.
 -- ============================================================================
 
 BEGIN;

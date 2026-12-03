@@ -131,7 +131,7 @@ CREATE TABLE public.courses (
     thumbnail_bucket IS NULL OR thumbnail_bucket = 'academy-public-media'
   ),
   CONSTRAINT chk_courses_thumbnail_path_safe CHECK (
-    thumbnail_path IS NULL OR (thumbnail_path !~ '^/' AND thumbnail_path NOT LIKE '%..%')
+    thumbnail_path IS NULL OR (btrim(thumbnail_path) <> '' AND thumbnail_path !~ '^/' AND thumbnail_path NOT LIKE '%..%')
   ),
   CONSTRAINT chk_courses_archived_not_published CHECK (
     NOT (is_archived AND is_published)
@@ -196,7 +196,7 @@ CREATE TABLE public.lessons (
     storage_bucket IS NULL OR storage_bucket = 'lesson-materials'
   ),
   CONSTRAINT chk_lessons_storage_path_safe CHECK (
-    storage_path IS NULL OR (storage_path !~ '^/' AND storage_path NOT LIKE '%..%')
+    storage_path IS NULL OR (btrim(storage_path) <> '' AND storage_path !~ '^/' AND storage_path NOT LIKE '%..%')
   )
 );
 
@@ -209,9 +209,9 @@ CREATE INDEX idx_lessons_course_published
 CREATE INDEX idx_lessons_module_order
   ON public.lessons (module_id, lesson_order);
 
-CREATE INDEX idx_lessons_storage_ref
+CREATE UNIQUE INDEX uq_lessons_storage_ref
   ON public.lessons (storage_bucket, storage_path)
-  WHERE storage_path IS NOT NULL;
+  WHERE storage_bucket IS NOT NULL AND storage_path IS NOT NULL;
 
 -- 2.5 Enrollments (links Learner Profile to Course; ON DELETE RESTRICT on course)
 CREATE TABLE public.enrollments (
@@ -353,21 +353,36 @@ CREATE TABLE public.resources (
     (storage_bucket IS NULL AND storage_path IS NULL)
     OR (storage_bucket IS NOT NULL AND storage_path IS NOT NULL)
   ),
-  CONSTRAINT chk_resources_location CHECK (
-    storage_path IS NOT NULL OR external_url IS NOT NULL
-  ),
-  CONSTRAINT chk_resources_bucket_matches_access_level CHECK (
+  CONSTRAINT chk_resources_delivery_by_access_level CHECK (
     (
       access_level = 'public_preview'
-      AND (storage_bucket IS NULL OR storage_bucket = 'academy-public-media')
+      AND (
+        (
+          resource_type <> 'external_link'
+          AND storage_bucket = 'academy-public-media'
+          AND storage_path IS NOT NULL
+          AND external_url IS NULL
+        )
+        OR (
+          storage_bucket IS NULL
+          AND storage_path IS NULL
+          AND external_url IS NOT NULL
+        )
+      )
     )
     OR (
       access_level IN ('approved_members', 'enrolled_only', 'admin_only')
-      AND (storage_bucket IS NULL OR storage_bucket = 'member-resources')
+      AND resource_type <> 'external_link'
+      AND storage_bucket = 'member-resources'
+      AND storage_path IS NOT NULL
+      AND external_url IS NULL
     )
   ),
   CONSTRAINT chk_resources_storage_path_safe CHECK (
-    storage_path IS NULL OR (storage_path !~ '^/' AND storage_path NOT LIKE '%..%')
+    storage_path IS NULL OR (btrim(storage_path) <> '' AND storage_path !~ '^/' AND storage_path NOT LIKE '%..%')
+  ),
+  CONSTRAINT chk_resources_module_requires_course CHECK (
+    module_id IS NULL OR course_id IS NOT NULL
   ),
   CONSTRAINT chk_resources_enrolled_requires_course CHECK (
     access_level <> 'enrolled_only' OR course_id IS NOT NULL
@@ -378,14 +393,14 @@ CREATE TABLE public.resources (
 );
 
 COMMENT ON TABLE public.resources IS
-  'Learning resources. Public preview files use academy-public-media or external_url; protected files use private member-resources.';
+  'Learning resources. External links and public previews require access_level = ''public_preview''; protected resources require private member-resources storage.';
 
 CREATE INDEX idx_resources_published_access
   ON public.resources (is_published, access_level, course_id, module_id);
 
-CREATE INDEX idx_resources_storage_ref
+CREATE UNIQUE INDEX uq_resources_storage_ref
   ON public.resources (storage_bucket, storage_path)
-  WHERE storage_path IS NOT NULL;
+  WHERE storage_bucket IS NOT NULL AND storage_path IS NOT NULL;
 
 -- ----------------------------------------------------------------------------
 -- 3. updated_at Triggers
@@ -647,7 +662,7 @@ BEGIN
   VALUES (
     NEW.id,
     left(v_full_name, 120),
-    COALESCE(NEW.email, ''),
+    COALESCE(NULLIF(btrim(NEW.email), ''), NEW.id::text || '@no-email.local'),
     'learner',
     'pending'
   )
@@ -669,11 +684,16 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
+DECLARE
+  v_synced_email text;
 BEGIN
   IF NEW.email IS DISTINCT FROM OLD.email THEN
+    v_synced_email := COALESCE(NULLIF(btrim(NEW.email), ''), NEW.id::text || '@no-email.local');
+    PERFORM set_config('app.dwayz_sync_auth_email', NEW.id::text, true);
     UPDATE public.profiles
-    SET email = COALESCE(NEW.email, email)
+    SET email = v_synced_email
     WHERE id = NEW.id;
+    PERFORM set_config('app.dwayz_sync_auth_email', '', true);
   END IF;
   RETURN NEW;
 END;
@@ -691,6 +711,8 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
+DECLARE
+  v_email_sync_authorized boolean := false;
 BEGIN
   IF public.is_privileged_db_context() THEN
     RETURN NEW;
@@ -710,8 +732,21 @@ BEGIN
 
   IF TG_OP = 'UPDATE' THEN
     IF NOT public.current_user_is_admin() THEN
+      IF NEW.email IS DISTINCT FROM OLD.email THEN
+        v_email_sync_authorized := (
+          pg_trigger_depth() >= 2
+          AND current_setting('app.dwayz_sync_auth_email', true) = NEW.id::text
+          AND EXISTS (
+            SELECT 1
+            FROM auth.users u
+            WHERE u.id = NEW.id
+              AND COALESCE(NULLIF(btrim(u.email), ''), u.id::text || '@no-email.local') = NEW.email
+          )
+        );
+      END IF;
+
       IF NEW.id IS DISTINCT FROM OLD.id
-        OR NEW.email IS DISTINCT FROM OLD.email
+        OR (NEW.email IS DISTINCT FROM OLD.email AND NOT v_email_sync_authorized)
         OR NEW.role IS DISTINCT FROM OLD.role
         OR NEW.approval_status IS DISTINCT FROM OLD.approval_status
         OR NEW.enrolled_track IS DISTINCT FROM OLD.enrolled_track
@@ -722,6 +757,15 @@ BEGIN
         RAISE EXCEPTION 'Unauthorized modification of protected profile fields.';
       END IF;
     ELSE
+      IF NEW.id = auth.uid()
+        AND (
+          NEW.role IS DISTINCT FROM OLD.role
+          OR NEW.approval_status IS DISTINCT FROM OLD.approval_status
+        )
+      THEN
+        RAISE EXCEPTION 'Administrators cannot modify their own role or approval status.';
+      END IF;
+
       IF NEW.approval_status IS DISTINCT FROM OLD.approval_status THEN
         NEW.reviewed_by := auth.uid();
         NEW.reviewed_at := now();
@@ -846,8 +890,17 @@ CREATE TRIGGER trg_protect_chat_message_moderation_columns
   BEFORE INSERT OR UPDATE ON public.chat_messages
   FOR EACH ROW EXECUTE FUNCTION public.protect_chat_message_moderation_columns();
 
+-- Restrict trigger functions from direct RPC execution by anon/authenticated
+REVOKE ALL ON FUNCTION public.set_updated_at() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.handle_auth_user_email_update() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.protect_profile_privilege_columns() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sync_course_archival_state() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sync_lesson_progress_state() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.protect_chat_message_moderation_columns() FROM PUBLIC;
+
 -- ----------------------------------------------------------------------------
--- 6. Row Level Security (RLS) Enablement & Policies
+-- 6. Row Level Security (RLS), Least-Privilege Table Grants & Policies
 -- ----------------------------------------------------------------------------
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.courses ENABLE ROW LEVEL SECURITY;
@@ -859,8 +912,41 @@ ALTER TABLE public.chat_rooms ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.chat_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.resources ENABLE ROW LEVEL SECURITY;
 
--- Prevent ordinary API sessions from hard-deleting courses (must archive instead)
-REVOKE DELETE ON public.courses FROM anon, authenticated;
+-- Enforce least-privilege table grants alongside RLS
+REVOKE ALL ON public.profiles FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.courses FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.modules FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.lessons FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.enrollments FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.lesson_progress FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.chat_rooms FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.chat_messages FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.resources FROM PUBLIC, anon, authenticated;
+
+GRANT ALL ON public.profiles TO service_role;
+GRANT ALL ON public.courses TO service_role;
+GRANT ALL ON public.modules TO service_role;
+GRANT ALL ON public.lessons TO service_role;
+GRANT ALL ON public.enrollments TO service_role;
+GRANT ALL ON public.lesson_progress TO service_role;
+GRANT ALL ON public.chat_rooms TO service_role;
+GRANT ALL ON public.chat_messages TO service_role;
+GRANT ALL ON public.resources TO service_role;
+
+-- Anonymous role: strictly read-only catalog & public_preview resources
+GRANT SELECT ON public.courses TO anon;
+GRANT SELECT ON public.resources TO anon;
+
+-- Authenticated role: minimal operations matching RLS policies (no DELETE on profiles/courses)
+GRANT SELECT, UPDATE ON public.profiles TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.courses TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.modules TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.lessons TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.enrollments TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.lesson_progress TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.chat_rooms TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.chat_messages TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.resources TO authenticated;
 
 -- 6.1 profiles
 CREATE POLICY "profiles_select_own_or_admin"
@@ -890,12 +976,6 @@ CREATE POLICY "profiles_update_own_or_admin"
       AND approval_status IN ('pending', 'approved')
     )
   );
-
-CREATE POLICY "profiles_delete_admin_only"
-  ON public.profiles
-  FOR DELETE
-  TO authenticated
-  USING (public.current_user_is_admin());
 
 -- 6.2 courses (public catalog excludes archived; enrolled learners see historical title)
 CREATE POLICY "courses_select_public_published"
