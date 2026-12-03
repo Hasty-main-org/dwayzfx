@@ -106,9 +106,13 @@ const ADMIN_SECTION_SLUGS: Record<AdminSectionId, string> = {
   'platform-settings': 'settings',
 };
 
-const SLUG_TO_ADMIN_SECTION: Record<string, AdminSectionId> = Object.fromEntries(
-  Object.entries(ADMIN_SECTION_SLUGS).map(([section, slug]) => [slug, section as AdminSectionId])
-);
+const SLUG_TO_ADMIN_SECTION: Record<string, AdminSectionId> = {
+  ...Object.fromEntries(
+    Object.entries(ADMIN_SECTION_SLUGS).map(([section, slug]) => [slug, section as AdminSectionId])
+  ),
+  'chat-moderation': 'chat-moderation',
+  'community-moderation': 'chat-moderation',
+};
 
 const ADMIN_SECTION_TITLES: Record<AdminSectionId, string> = {
   overview: 'Admin Overview — DWAYZ Forex Academy',

@@ -865,6 +865,27 @@ export async function resolveResourceDownloadUrl(resource: AdminResourceRow): Pr
   return data.signedUrl;
 }
 
+export async function fetchChatMessages(roomId?: string): Promise<AdminChatMessageRow[]> {
+  const client = requireClient();
+  let query = client
+    .from('chat_messages')
+    .select(
+      'id, room_id, sender_id, body, moderation_status, moderated_by, moderated_at, moderation_reason, created_at, updated_at'
+    )
+    .order('created_at', { ascending: false })
+    .limit(200);
+
+  if (roomId && roomId !== 'all') {
+    query = query.eq('room_id', roomId);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    throw mapDbError(error, 'Failed to query public.chat_messages.');
+  }
+  return (data ?? []) as AdminChatMessageRow[];
+}
+
 export async function createChatRoom(input: {
   slug: string;
   name: string;
@@ -876,6 +897,7 @@ export async function createChatRoom(input: {
   created_by: string | null;
 }): Promise<AdminChatRoomRow> {
   const client = requireClient();
+  const createdBy = input.created_by?.trim() ? input.created_by.trim() : null;
   const { data, error } = await client
     .from('chat_rooms')
     .insert({
@@ -886,7 +908,7 @@ export async function createChatRoom(input: {
       course_id: input.room_scope === 'course' ? input.course_id : null,
       is_active: input.is_active,
       is_locked: input.is_locked,
-      created_by: input.created_by,
+      created_by: createdBy,
     })
     .select(
       'id, slug, name, description, room_scope, course_id, is_active, is_locked, created_by, created_at, updated_at'
