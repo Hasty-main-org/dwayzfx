@@ -137,11 +137,19 @@ interface ParsedUrlAuthSignals {
   notice: AuthNotice | null;
   isRecovery: boolean;
   shouldCleanParams: boolean;
+  tokenHash: string | null;
+  otpType: 'recovery' | 'signup' | 'email' | 'email_change' | null;
 }
 
 function parseInitialUrlAuthSignals(): ParsedUrlAuthSignals {
   if (typeof window === 'undefined') {
-    return { notice: null, isRecovery: false, shouldCleanParams: false };
+    return {
+      notice: null,
+      isRecovery: false,
+      shouldCleanParams: false,
+      tokenHash: null,
+      otpType: null,
+    };
   }
 
   const hashRaw = window.location.hash.replace(/^#/, '');
@@ -166,15 +174,28 @@ function parseInitialUrlAuthSignals(): ParsedUrlAuthSignals {
       },
       isRecovery: window.location.pathname.startsWith('/reset-password'),
       shouldCleanParams: true,
+      tokenHash: null,
+      otpType: null,
     };
   }
 
   const authType = hashParams.get('type') || searchParams.get('type');
+  const tokenHash = searchParams.get('token_hash');
+  const validOtpType =
+    authType === 'recovery' ||
+    authType === 'signup' ||
+    authType === 'email' ||
+    authType === 'email_change'
+      ? authType
+      : null;
+
   if (authType === 'recovery') {
     return {
       notice: null,
       isRecovery: true,
-      shouldCleanParams: false,
+      shouldCleanParams: Boolean(tokenHash),
+      tokenHash,
+      otpType: validOtpType,
     };
   }
 
@@ -186,11 +207,19 @@ function parseInitialUrlAuthSignals(): ParsedUrlAuthSignals {
           'Your email address has been verified. Your account remains subject to administrator approval before full LMS access opens.',
       },
       isRecovery: false,
-      shouldCleanParams: false,
+      shouldCleanParams: Boolean(tokenHash),
+      tokenHash,
+      otpType: validOtpType,
     };
   }
 
-  return { notice: null, isRecovery: false, shouldCleanParams: false };
+  return {
+    notice: null,
+    isRecovery: false,
+    shouldCleanParams: false,
+    tokenHash: null,
+    otpType: null,
+  };
 }
 
 function isInvalidSessionError(err: { status?: number; message?: string } | null): boolean {
@@ -356,7 +385,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     mountedRef.current = true;
 
-    if (initialSignalsRef.current?.shouldCleanParams && typeof window !== 'undefined') {
+    const initialSignals = initialSignalsRef.current;
+    if (initialSignals?.shouldCleanParams && typeof window !== 'undefined') {
       const cleanPath = window.location.pathname || '/';
       window.history.replaceState(null, '', cleanPath);
     }
@@ -371,10 +401,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     let initialResolved = false;
 
-    void client.auth
-      .getSession()
-      .then(async ({ data, error }) => {
+    const initializeAuth = async () => {
+      try {
+        if (initialSignals?.tokenHash && initialSignals?.otpType) {
+          const { error: otpError } = await client.auth.verifyOtp({
+            token_hash: initialSignals.tokenHash,
+            type: initialSignals.otpType,
+          });
+
+          if (!mountedRef.current) return;
+
+          if (otpError) {
+            setIsPasswordRecovery(false);
+            setAuthNotice({
+              type: 'error',
+              message: mapSupabaseAuthError(
+                otpError.message,
+                'This verification or reset link has expired or is invalid. Please request a fresh link.'
+              ),
+            });
+          } else if (initialSignals.otpType === 'recovery') {
+            setIsPasswordRecovery(true);
+          }
+        }
+
+        const { data, error } = await client.auth.getSession();
         if (!mountedRef.current) return;
+
         if (error && isInvalidSessionError(error)) {
           await client.auth.signOut();
           if (mountedRef.current) {
@@ -398,13 +451,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setProfileStatus('idle');
           setProfileError(null);
         }
-      })
-      .finally(() => {
+      } finally {
         initialResolved = true;
         if (mountedRef.current) {
           setIsLoading(false);
         }
-      });
+      }
+    };
+
+    void initializeAuth();
 
     const { data: listener } = client.auth.onAuthStateChange((event, nextSession) => {
       if (!mountedRef.current) return;
@@ -414,6 +469,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       if (event === 'SIGNED_OUT' || !nextSession?.user) {
+        if (event === 'INITIAL_SESSION' && !initialResolved) {
+          return;
+        }
         fetchSeqRef.current += 1;
         clearSessionState();
         setIsPasswordRecovery(false);
