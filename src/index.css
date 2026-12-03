@@ -8,9 +8,9 @@
   --color-gold-500: #E5AC1A;
   --color-gold-600: #D99B13;
   --color-slate-muted: #B8C2D2;
-  --font-display: "Playfair Display", Georgia, serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: Calibri, "Times New Roman", "Comic Sans MS", sans-serif;
+  --font-sans: Calibri, "Times New Roman", "Comic Sans MS", sans-serif;
+  --font-mono: Calibri, "Times New Roman", "Comic Sans MS", sans-serif;
 }
 
 @layer base {
@@ -23,6 +23,7 @@
   }
 
   body {
+    font-family: var(--font-sans);
     overflow-x: clip;
     min-width: 320px;
   }

@@ -179,7 +179,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         )}
 
         {/* Section Content Viewport */}
-        <div className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+        <div className="min-w-0 flex-1 p-4 shadow-[0_18px_45px_-16px_rgba(3,11,28,0.22)] sm:p-6 lg:p-8">
           {activeSection === 'overview' && (
             <div className="space-y-6">
               <div>
@@ -200,7 +200,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 ].map((metric) => (
                   <div
                     key={metric.label}
-                    className="rounded-xl border border-[#07152B]/12 bg-white p-5"
+                    className="rounded-xl border border-[#07152B]/12 bg-white p-5 shadow-[0_14px_32px_-10px_rgba(3,11,28,0.24),0_4px_12px_-4px_rgba(244,190,44,0.22)]"
                   >
                     <p className="text-xs font-medium text-[#64748B]">{metric.label}</p>
                     <p className="mt-2 font-mono-tabular text-lg font-bold text-[#030B1C]">
