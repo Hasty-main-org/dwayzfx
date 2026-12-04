@@ -1,5 +1,6 @@
 -- ============================================================================
--- DWAYZ Forex Academy - Independent Multi-Course Memberships & RLS Enforcement
+-- DWAYZ Forex Academy - Single-Active-Package Isolation, Atomic Switching,
+-- Dedicated 3-Room Chat RLS, Participant Name Helper & Realtime Publication
 -- File: supabase/migrations/0005_independent_course_memberships.sql
 --
 -- Depends on:
@@ -8,25 +9,29 @@
 --   supabase/migrations/0003_membership_packages_and_payments.sql
 --   (Optional / Recommended) supabase/migrations/0004_lms_expansion_and_exclusive_chat.sql
 --
--- Core Business Rules Enforced at Database Layer:
---   1. Independent Products (Zero Inheritance / Zero Bundling):
---        - free_pool            (Free Course, UGX 0)
---        - full_course          (Full Course, UGX 200,000)
+-- Core Business & Security Rules Enforced at Database Layer:
+--   1. Independent Package Catalog (Zero Inheritance / Zero Bundling):
+--        - free_pool            (Free Course, UGX 0, auto-assigned on approval)
 --        - psychological_course (Psychological Course, UGX 100,000)
---      Each course/package is purchased, verified, activated, suspended,
---      revoked, and restored independently.
---   2. Multiple Simultaneous Active Memberships:
---        Replaces single-active-per-user uniqueness with per-(user_id, package_id)
---        active uniqueness so a learner may hold any combination of active packages.
---   3. Strict Payment Verification Gate:
---        Paid packages (price_ugx > 0) cannot be activated or restored without
---        a matching verified payment_records row (verification_status = 'verified').
---        Unverified ('pending', 'rejected', 'reversed') payments never grant access.
---   4. Independent Access Control Across LMS & Chat:
---        Revoking or suspending one membership removes access ONLY to that
---        package's courses, lessons, resources, videos, live sessions,
---        assignments, assessments, and chat room while leaving all other
---        active memberships intact.
+--        - full_course          (Full Course, UGX 200,000)
+--   2. Strictly ONE Active Package Per Approved Learner:
+--        Enforced by partial unique index uq_member_memberships_one_active_per_user
+--        on public.member_memberships (user_id) WHERE status = 'active'.
+--        Switching packages atomically marks the previous active row 'superseded'
+--        (with ended_at = now()) and immediately revokes old package & room access.
+--   3. Payment Verification Gate for Paid Tiers:
+--        Paid packages (psychological_course, full_course) cannot be activated or
+--        restored without a matching verified payment_records row.
+--        Free Course (free_pool) may be assigned directly by an administrator.
+--   4. Three Isolated System Chat Rooms:
+--        - General Community Chat    (general-community-chat)    -> free_pool
+--        - Psychological Course Chat (psychological-course-chat) -> psychological_course
+--        - Full Course Chat          (full-course-chat)          -> full_course
+--        Administrators can read, post, and moderate in all three rooms even when locked.
+--   5. Privacy-Safe Participant Display Names & Realtime:
+--        get_room_participants(p_room_id) exposes ONLY display_name + is_admin for
+--        authorized room readers (never email/phone/PII) and enables Realtime for
+--        chat_messages, chat_rooms, and member_memberships.
 -- ============================================================================
 
 BEGIN;
@@ -38,26 +43,50 @@ UPDATE public.membership_packages
 SET
   name = CASE code
     WHEN 'free_pool' THEN 'Free Course'
-    WHEN 'full_course' THEN 'Full Course'
     WHEN 'psychological_course' THEN 'Psychological Course'
+    WHEN 'full_course' THEN 'Full Course'
     ELSE name
   END,
   price_ugx = CASE code
     WHEN 'free_pool' THEN 0
-    WHEN 'full_course' THEN 200000
     WHEN 'psychological_course' THEN 100000
+    WHEN 'full_course' THEN 200000
     ELSE price_ugx
   END,
   is_active = true
-WHERE code IN ('free_pool', 'full_course', 'psychological_course');
+WHERE code IN ('free_pool', 'psychological_course', 'full_course');
 
 -- ----------------------------------------------------------------------------
--- 2. Evolve member_memberships & membership_history for Independent Packages
+-- 2. Enforce Strictly ONE Active Package Per Learner & Preserve Audit History
 -- ----------------------------------------------------------------------------
-DROP INDEX IF EXISTS public.uq_member_memberships_one_active_per_user;
+-- Clean up any legacy duplicate active rows if an earlier draft was ever applied
+WITH ranked_active AS (
+  SELECT
+    mm.id,
+    ROW_NUMBER() OVER (
+      PARTITION BY mm.user_id
+      ORDER BY mm.started_at DESC, mm.created_at DESC, mm.id DESC
+    ) AS rn
+  FROM public.member_memberships mm
+  WHERE mm.status = 'active'
+)
+UPDATE public.member_memberships mm
+SET
+  status = 'superseded',
+  ended_at = COALESCE(mm.ended_at, now()),
+  notes = CASE
+    WHEN btrim(COALESCE(mm.notes, '')) = ''
+      THEN 'Superseded during single-active-package schema reconciliation.'
+    ELSE mm.notes
+  END
+FROM ranked_active ra
+WHERE mm.id = ra.id
+  AND ra.rn > 1;
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_member_memberships_one_active_per_user_package
-  ON public.member_memberships (user_id, package_id)
+DROP INDEX IF EXISTS public.uq_member_memberships_one_active_per_user_package;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_member_memberships_one_active_per_user
+  ON public.member_memberships (user_id)
   WHERE status = 'active';
 
 ALTER TABLE public.member_memberships
@@ -99,12 +128,34 @@ ALTER TABLE public.membership_history
     );
 
 -- ----------------------------------------------------------------------------
--- 3. Allow Independent Open Access/Upgrade Requests per (user_id, package_id)
+-- 3. Reconcile Single-Active-Package Upgrade Request Workflow
 -- ----------------------------------------------------------------------------
-DROP INDEX IF EXISTS public.uq_upgrade_requests_one_open_per_user;
+WITH ranked_open_requests AS (
+  SELECT
+    ur.id,
+    ROW_NUMBER() OVER (
+      PARTITION BY ur.user_id
+      ORDER BY ur.created_at DESC, ur.id DESC
+    ) AS rn
+  FROM public.upgrade_requests ur
+  WHERE ur.status IN ('pending', 'payment_submitted')
+)
+UPDATE public.upgrade_requests ur
+SET
+  status = 'cancelled',
+  admin_notes = CASE
+    WHEN btrim(COALESCE(ur.admin_notes, '')) = ''
+      THEN 'Superseded duplicate open request during single-package reconciliation.'
+    ELSE ur.admin_notes
+  END
+FROM ranked_open_requests ror
+WHERE ur.id = ror.id
+  AND ror.rn > 1;
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_upgrade_requests_one_open_per_user_package
-  ON public.upgrade_requests (user_id, requested_package_id)
+DROP INDEX IF EXISTS public.uq_upgrade_requests_one_open_per_user_package;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_upgrade_requests_one_open_per_user
+  ON public.upgrade_requests (user_id)
   WHERE status IN ('pending', 'payment_submitted');
 
 CREATE OR REPLACE FUNCTION public.guard_upgrade_request_workflow()
@@ -116,7 +167,7 @@ AS $$
 DECLARE
   v_profile_role text;
   v_profile_status text;
-  v_already_active boolean := false;
+  v_active_pkg_id uuid;
   v_req_pkg_price integer;
   v_req_pkg_active boolean;
 BEGIN
@@ -127,7 +178,7 @@ BEGIN
   IF TG_OP = 'INSERT' THEN
     IF NOT public.current_user_is_admin() THEN
       IF NEW.user_id <> auth.uid() THEN
-        RAISE EXCEPTION 'Learners may only submit course access requests for their own account.';
+        RAISE EXCEPTION 'Learners may only create upgrade requests for their own account.';
       END IF;
     END IF;
 
@@ -137,7 +188,7 @@ BEGIN
     WHERE p.id = NEW.user_id;
 
     IF v_profile_role IS NULL OR v_profile_role <> 'learner' OR v_profile_status <> 'approved' THEN
-      RAISE EXCEPTION 'Only approved learners can submit course access requests.';
+      RAISE EXCEPTION 'Only approved learners can submit membership upgrade requests.';
     END IF;
 
     SELECT mp.price_ugx, mp.is_active
@@ -149,26 +200,23 @@ BEGIN
       RAISE EXCEPTION 'Requested membership package is not currently active.';
     END IF;
 
-    IF v_req_pkg_price IS NULL OR v_req_pkg_price < 0 THEN
-      RAISE EXCEPTION 'Invalid membership package price.';
+    IF v_req_pkg_price IS NULL OR v_req_pkg_price <= 0 THEN
+      RAISE EXCEPTION 'Upgrade requests are only valid for paid membership packages.';
     END IF;
 
-    SELECT EXISTS (
-      SELECT 1
-      FROM public.member_memberships mm
-      WHERE mm.user_id = NEW.user_id
-        AND mm.package_id = NEW.requested_package_id
-        AND mm.status = 'active'
-        AND (mm.expires_at IS NULL OR mm.expires_at > now())
-    )
-    INTO v_already_active;
+    SELECT mm.package_id
+    INTO v_active_pkg_id
+    FROM public.member_memberships mm
+    WHERE mm.user_id = NEW.user_id
+      AND mm.status = 'active'
+      AND (mm.expires_at IS NULL OR mm.expires_at > now())
+    LIMIT 1;
 
-    IF v_already_active THEN
-      RAISE EXCEPTION 'Member already holds an active membership for the requested course.';
+    IF v_active_pkg_id = NEW.requested_package_id THEN
+      RAISE EXCEPTION 'Member already holds the requested active package.';
     END IF;
 
-    -- Independent product model: do not bind to an unrelated active package
-    NEW.current_package_id := NULL;
+    NEW.current_package_id := v_active_pkg_id;
     NEW.quoted_price_ugx := v_req_pkg_price;
 
     IF NOT public.current_user_is_admin() THEN
@@ -188,11 +236,11 @@ BEGIN
   IF TG_OP = 'UPDATE' THEN
     IF NOT public.current_user_is_admin() THEN
       IF OLD.user_id <> auth.uid() THEN
-        RAISE EXCEPTION 'Unauthorized access request update.';
+        RAISE EXCEPTION 'Unauthorized upgrade request update.';
       END IF;
 
       IF OLD.status NOT IN ('pending', 'payment_submitted') THEN
-        RAISE EXCEPTION 'Closed requests cannot be modified.';
+        RAISE EXCEPTION 'Closed upgrade requests cannot be modified.';
       END IF;
 
       IF NEW.id IS DISTINCT FROM OLD.id
@@ -204,11 +252,11 @@ BEGIN
         OR NEW.reviewed_by IS DISTINCT FROM OLD.reviewed_by
         OR NEW.reviewed_at IS DISTINCT FROM OLD.reviewed_at
       THEN
-        RAISE EXCEPTION 'Learners cannot alter protected request review fields.';
+        RAISE EXCEPTION 'Learners cannot alter protected upgrade request review fields.';
       END IF;
 
       IF NEW.status NOT IN ('pending', 'payment_submitted', 'cancelled') THEN
-        RAISE EXCEPTION 'Only an administrator can approve or reject a course access request.';
+        RAISE EXCEPTION 'Only an administrator can approve or reject an upgrade request.';
       END IF;
     ELSE
       IF NEW.status IN ('approved', 'rejected') AND NEW.status IS DISTINCT FROM OLD.status THEN
@@ -225,7 +273,7 @@ END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- 4. Keep profiles.enrolled_track Synchronized With All Active Packages
+-- 4. Keep profiles.enrolled_track Synchronized With Single Active Package
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.sync_profile_enrolled_track_from_membership()
 RETURNS trigger
@@ -234,82 +282,31 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
-  v_active_pkg_names text;
+  v_active_pkg_name text;
 BEGIN
-  SELECT string_agg(mp.name, ', ' ORDER BY mp.sort_order ASC, mp.name ASC)
-  INTO v_active_pkg_names
+  SELECT mp.name
+  INTO v_active_pkg_name
   FROM public.member_memberships mm
   JOIN public.membership_packages mp ON mp.id = mm.package_id
   WHERE mm.user_id = NEW.user_id
     AND mm.status = 'active'
     AND (mm.expires_at IS NULL OR mm.expires_at > now())
-    AND mp.is_active = true;
+    AND mp.is_active = true
+  ORDER BY mm.started_at DESC
+  LIMIT 1;
 
   UPDATE public.profiles p
-  SET enrolled_track = v_active_pkg_names
+  SET enrolled_track = v_active_pkg_name
   WHERE p.id = NEW.user_id
-    AND p.enrolled_track IS DISTINCT FROM v_active_pkg_names;
+    AND p.enrolled_track IS DISTINCT FROM v_active_pkg_name;
 
   RETURN NEW;
 END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- 5. Set-Based Multi-Package Authorization Helpers
+-- 5. Strict Single-Active-Package Authorization Helpers
 -- ----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.current_user_has_active_package(p_package_id uuid)
-RETURNS boolean
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-SET search_path = public, pg_temp
-AS $$
-  SELECT (
-    public.current_user_is_admin()
-    OR (
-      p_package_id IS NOT NULL
-      AND public.current_user_is_approved()
-      AND EXISTS (
-        SELECT 1
-        FROM public.member_memberships mm
-        JOIN public.membership_packages mp ON mp.id = mm.package_id
-        WHERE mm.user_id = auth.uid()
-          AND mm.package_id = p_package_id
-          AND mm.status = 'active'
-          AND (mm.expires_at IS NULL OR mm.expires_at > now())
-          AND mp.is_active = true
-      )
-    )
-  );
-$$;
-
-CREATE OR REPLACE FUNCTION public.current_user_has_package_code(p_package_code text)
-RETURNS boolean
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-SET search_path = public, pg_temp
-AS $$
-  SELECT (
-    public.current_user_is_admin()
-    OR (
-      p_package_code IS NOT NULL
-      AND public.current_user_is_approved()
-      AND EXISTS (
-        SELECT 1
-        FROM public.member_memberships mm
-        JOIN public.membership_packages mp ON mp.id = mm.package_id
-        WHERE mm.user_id = auth.uid()
-          AND mp.code = p_package_code
-          AND mm.status = 'active'
-          AND (mm.expires_at IS NULL OR mm.expires_at > now())
-          AND mp.is_active = true
-      )
-    )
-  );
-$$;
-
--- Preserve 0003 single-value helpers deterministically without failing on multi-membership
 CREATE OR REPLACE FUNCTION public.current_user_active_package_id()
 RETURNS uuid
 LANGUAGE sql
@@ -325,7 +322,7 @@ AS $$
     AND (mm.expires_at IS NULL OR mm.expires_at > now())
     AND mp.is_active = true
     AND public.current_user_is_approved()
-  ORDER BY mp.sort_order DESC, mm.started_at DESC
+  ORDER BY mm.started_at DESC
   LIMIT 1;
 $$;
 
@@ -344,12 +341,46 @@ AS $$
     AND (mm.expires_at IS NULL OR mm.expires_at > now())
     AND mp.is_active = true
     AND public.current_user_is_approved()
-  ORDER BY mp.sort_order DESC, mm.started_at DESC
+  ORDER BY mm.started_at DESC
   LIMIT 1;
 $$;
 
+CREATE OR REPLACE FUNCTION public.current_user_has_active_package(p_package_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT (
+    public.current_user_is_admin()
+    OR (
+      p_package_id IS NOT NULL
+      AND public.current_user_is_approved()
+      AND p_package_id = public.current_user_active_package_id()
+    )
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.current_user_has_package_code(p_package_code text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT (
+    public.current_user_is_admin()
+    OR (
+      p_package_code IS NOT NULL
+      AND public.current_user_is_approved()
+      AND p_package_code = public.current_user_active_package_code()
+    )
+  );
+$$;
+
 -- ----------------------------------------------------------------------------
--- 6. Independent Chat Room Binding & Multi-Membership Room RLS
+-- 6. Three Dedicated Package-Isolated Chat Rooms & RLS Enforcement
 -- ----------------------------------------------------------------------------
 ALTER TABLE public.chat_rooms
   ADD COLUMN IF NOT EXISTS package_id uuid REFERENCES public.membership_packages(id) ON DELETE RESTRICT,
@@ -375,15 +406,81 @@ CREATE INDEX IF NOT EXISTS idx_chat_rooms_package_active
   ON public.chat_rooms (package_id, is_active)
   WHERE package_id IS NOT NULL;
 
+CREATE OR REPLACE FUNCTION public.protect_system_chat_rooms()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF public.is_privileged_db_context() THEN
+    RETURN COALESCE(NEW, OLD);
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    IF OLD.is_system_room = true THEN
+      RAISE EXCEPTION 'Official package community chat rooms cannot be deleted.';
+    END IF;
+    RETURN OLD;
+  END IF;
+
+  IF TG_OP = 'UPDATE' AND OLD.is_system_room = true THEN
+    IF NEW.slug IS DISTINCT FROM OLD.slug
+      OR NEW.room_scope IS DISTINCT FROM OLD.room_scope
+      OR NEW.course_id IS DISTINCT FROM OLD.course_id
+      OR NEW.package_id IS DISTINCT FROM OLD.package_id
+      OR NEW.is_system_room IS DISTINCT FROM OLD.is_system_room
+    THEN
+      RAISE EXCEPTION 'System chat room slug, scope, and bound target cannot be altered.';
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_protect_system_chat_rooms ON public.chat_rooms;
+CREATE TRIGGER trg_protect_system_chat_rooms
+  BEFORE UPDATE OR DELETE ON public.chat_rooms
+  FOR EACH ROW EXECUTE FUNCTION public.protect_system_chat_rooms();
+
 DO $$
 DECLARE
   v_free_id uuid;
-  v_full_id uuid;
   v_psych_id uuid;
+  v_full_id uuid;
+  v_existing_general_chat_id uuid;
+  v_legacy_general_id uuid;
 BEGIN
   SELECT id INTO v_free_id FROM public.membership_packages WHERE code = 'free_pool';
-  SELECT id INTO v_full_id FROM public.membership_packages WHERE code = 'full_course';
   SELECT id INTO v_psych_id FROM public.membership_packages WHERE code = 'psychological_course';
+  SELECT id INTO v_full_id FROM public.membership_packages WHERE code = 'full_course';
+
+  SELECT cr.id
+  INTO v_existing_general_chat_id
+  FROM public.chat_rooms cr
+  WHERE cr.slug = 'general-community-chat'
+  LIMIT 1;
+
+  IF v_existing_general_chat_id IS NULL THEN
+    SELECT cr.id
+    INTO v_legacy_general_id
+    FROM public.chat_rooms cr
+    WHERE cr.room_scope = 'general'
+      AND cr.slug IN ('general', 'general-community')
+    ORDER BY cr.created_at ASC
+    LIMIT 1;
+
+    IF v_legacy_general_id IS NOT NULL AND v_free_id IS NOT NULL THEN
+      UPDATE public.chat_rooms
+      SET slug = 'general-community-chat',
+          name = 'General Community Chat',
+          room_scope = 'package',
+          course_id = NULL,
+          package_id = v_free_id,
+          is_system_room = true
+      WHERE id = v_legacy_general_id;
+    END IF;
+  END IF;
 
   IF v_free_id IS NOT NULL THEN
     INSERT INTO public.chat_rooms (
@@ -392,7 +489,7 @@ BEGIN
     VALUES (
       'general-community-chat',
       'General Community Chat',
-      'Community discussion space for approved Free Course (free_pool) members.',
+      'Community discussion space exclusive to approved Free Course (free_pool) learners and administrators.',
       'package',
       NULL,
       v_free_id,
@@ -401,28 +498,7 @@ BEGIN
       true
     )
     ON CONFLICT (slug) DO UPDATE SET
-      room_scope = 'package',
-      course_id = NULL,
-      package_id = EXCLUDED.package_id,
-      is_system_room = true;
-  END IF;
-
-  IF v_full_id IS NOT NULL THEN
-    INSERT INTO public.chat_rooms (
-      slug, name, description, room_scope, course_id, package_id, is_active, is_locked, is_system_room
-    )
-    VALUES (
-      'full-course-chat',
-      'Full Course Chat',
-      'Discussion channel for verified Full Course (full_course) members.',
-      'package',
-      NULL,
-      v_full_id,
-      true,
-      false,
-      true
-    )
-    ON CONFLICT (slug) DO UPDATE SET
+      name = EXCLUDED.name,
       room_scope = 'package',
       course_id = NULL,
       package_id = EXCLUDED.package_id,
@@ -436,7 +512,7 @@ BEGIN
     VALUES (
       'psychological-course-chat',
       'Psychological Course Chat',
-      'Discussion channel for verified Psychological Course (psychological_course) members.',
+      'Exclusive community discussion channel for Psychological Course members and administrators.',
       'package',
       NULL,
       v_psych_id,
@@ -445,6 +521,30 @@ BEGIN
       true
     )
     ON CONFLICT (slug) DO UPDATE SET
+      name = EXCLUDED.name,
+      room_scope = 'package',
+      course_id = NULL,
+      package_id = EXCLUDED.package_id,
+      is_system_room = true;
+  END IF;
+
+  IF v_full_id IS NOT NULL THEN
+    INSERT INTO public.chat_rooms (
+      slug, name, description, room_scope, course_id, package_id, is_active, is_locked, is_system_room
+    )
+    VALUES (
+      'full-course-chat',
+      'Full Course Chat',
+      'Exclusive community discussion channel for Full Course members and administrators.',
+      'package',
+      NULL,
+      v_full_id,
+      true,
+      false,
+      true
+    )
+    ON CONFLICT (slug) DO UPDATE SET
+      name = EXCLUDED.name,
       room_scope = 'package',
       course_id = NULL,
       package_id = EXCLUDED.package_id,
@@ -473,7 +573,7 @@ AS $$
             (
               r.room_scope = 'package'
               AND r.package_id IS NOT NULL
-              AND public.current_user_has_active_package(r.package_id)
+              AND r.package_id = public.current_user_active_package_id()
             )
             OR (
               r.room_scope = 'course'
@@ -483,7 +583,7 @@ AS $$
             OR (
               r.room_scope = 'general'
               AND r.course_id IS NULL
-              AND public.current_user_has_package_code('free_pool')
+              AND public.current_user_active_package_code() = 'free_pool'
             )
           )
       )
@@ -512,7 +612,7 @@ AS $$
             (
               r.room_scope = 'package'
               AND r.package_id IS NOT NULL
-              AND public.current_user_has_active_package(r.package_id)
+              AND r.package_id = public.current_user_active_package_id()
             )
             OR (
               r.room_scope = 'course'
@@ -522,7 +622,7 @@ AS $$
             OR (
               r.room_scope = 'general'
               AND r.course_id IS NULL
-              AND public.current_user_has_package_code('free_pool')
+              AND public.current_user_active_package_code() = 'free_pool'
             )
           )
       )
@@ -531,8 +631,48 @@ AS $$
 $$;
 
 -- ----------------------------------------------------------------------------
--- 7. Conditionally Upgrade 0004 Package-Scoped LMS Helpers & Policies (If Present)
---    Replaces single-package checks with set-based current_user_has_active_package()
+-- 7. Privacy-Safe Room Participant Display Names & Admin Badge Lookup
+--    NEVER exposes emails, phone numbers, or unrelated profile records.
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.get_room_participants(p_room_id uuid)
+RETURNS TABLE (
+  user_id uuid,
+  display_name text,
+  is_admin boolean
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.current_user_can_read_room(p_room_id) THEN
+    RAISE EXCEPTION 'Unauthorized room participant lookup.';
+  END IF;
+
+  RETURN QUERY
+  SELECT DISTINCT
+    p.id AS user_id,
+    COALESCE(NULLIF(btrim(p.full_name), ''), 'DWAYZ Member') AS display_name,
+    (p.role = 'admin' AND p.approval_status = 'approved') AS is_admin
+  FROM public.profiles p
+  WHERE p.id = auth.uid()
+    OR (p.role = 'admin' AND p.approval_status = 'approved')
+    OR EXISTS (
+      SELECT 1
+      FROM public.chat_messages cm
+      WHERE cm.room_id = p_room_id
+        AND cm.sender_id = p.id
+        AND (
+          public.current_user_is_admin()
+          OR cm.moderation_status = 'visible'
+        )
+    );
+END;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- 8. Conditionally Re-Align 0004 Package-Scoped Policies to Single Active Package
 -- ----------------------------------------------------------------------------
 DO $$
 BEGIN
@@ -586,18 +726,18 @@ BEGIN
                 AND (
                   (
                     access_level = 'approved_members'
-                    AND (package_id IS NULL OR public.current_user_has_active_package(package_id))
+                    AND (package_id IS NULL OR package_id = public.current_user_active_package_id())
                   )
                   OR (
                     access_level = 'package_only'
                     AND package_id IS NOT NULL
-                    AND public.current_user_has_active_package(package_id)
+                    AND package_id = public.current_user_active_package_id()
                   )
                   OR (
                     access_level = 'enrolled_only'
                     AND course_id IS NOT NULL
                     AND public.current_user_has_course_access(course_id)
-                    AND (package_id IS NULL OR public.current_user_has_active_package(package_id))
+                    AND (package_id IS NULL OR package_id = public.current_user_active_package_id())
                   )
                 )
               )
@@ -625,7 +765,7 @@ BEGIN
               FROM public.video_library v
               WHERE v.id = p_video_id
                 AND v.is_published = true
-                AND (v.package_id IS NULL OR public.current_user_has_active_package(v.package_id))
+                AND (v.package_id IS NULL OR v.package_id = public.current_user_active_package_id())
                 AND (
                   v.course_id IS NULL
                   OR (
@@ -674,7 +814,7 @@ BEGIN
             public.current_user_is_approved()
             AND is_published = true
             AND status <> 'cancelled'
-            AND (package_id IS NULL OR public.current_user_has_active_package(package_id))
+            AND (package_id IS NULL OR package_id = public.current_user_active_package_id())
             AND (course_id IS NULL OR public.current_user_has_course_access(course_id))
           )
         );
@@ -703,7 +843,7 @@ BEGIN
                 AND c.is_published = true
                 AND c.is_archived = false
                 AND public.current_user_has_course_access(a.course_id)
-                AND (a.package_id IS NULL OR public.current_user_has_active_package(a.package_id))
+                AND (a.package_id IS NULL OR a.package_id = public.current_user_active_package_id())
                 AND (
                   a.module_id IS NULL
                   OR EXISTS (
@@ -767,18 +907,18 @@ BEGIN
                     AND (
                       (
                         r.access_level = 'approved_members'
-                        AND (r.package_id IS NULL OR public.current_user_has_active_package(r.package_id))
+                        AND (r.package_id IS NULL OR r.package_id = public.current_user_active_package_id())
                       )
                       OR (
                         r.access_level = 'package_only'
                         AND r.package_id IS NOT NULL
-                        AND public.current_user_has_active_package(r.package_id)
+                        AND r.package_id = public.current_user_active_package_id()
                       )
                       OR (
                         r.access_level = 'enrolled_only'
                         AND r.course_id IS NOT NULL
                         AND public.current_user_has_course_access(r.course_id)
-                        AND (r.package_id IS NULL OR public.current_user_has_active_package(r.package_id))
+                        AND (r.package_id IS NULL OR r.package_id = public.current_user_active_package_id())
                       )
                     )
                 )
@@ -819,7 +959,7 @@ BEGIN
                 AND c.is_published = true
                 AND c.is_archived = false
                 AND public.current_user_has_course_access(a.course_id)
-                AND (a.package_id IS NULL OR public.current_user_has_active_package(a.package_id))
+                AND (a.package_id IS NULL OR a.package_id = public.current_user_active_package_id())
                 AND (
                   a.module_id IS NULL
                   OR EXISTS (
@@ -853,7 +993,7 @@ BEGIN
             AND (expires_at IS NULL OR expires_at > now())
             AND (
               target_scope = 'all_approved'
-              OR (target_scope = 'package' AND public.current_user_has_active_package(package_id))
+              OR (target_scope = 'package' AND package_id = public.current_user_active_package_id())
             )
           )
         );
@@ -863,11 +1003,13 @@ END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- 8. Independent Membership Admin RPCs (Non-Superseding & Payment-Gated)
+-- 9. Atomic Single-Package Administrator Switching & Payment Verification RPCs
 -- ----------------------------------------------------------------------------
 
--- 8.1 Activate an individual independent membership (paid packages require verified payment)
-CREATE OR REPLACE FUNCTION public.admin_activate_independent_membership(
+-- 9.1 Switch / Assign Single Active Membership
+--     - Free Course (price_ugx = 0) can be assigned directly (superseding previous active row).
+--     - Paid Courses (price_ugx > 0) STRICTLY require a matching verified payment_record_id.
+CREATE OR REPLACE FUNCTION public.admin_assign_membership(
   p_user_id uuid,
   p_package_id uuid,
   p_reason text DEFAULT '',
@@ -884,15 +1026,16 @@ DECLARE
   v_actor_id uuid := auth.uid();
   v_target_role text;
   v_target_status text;
-  v_pkg public.membership_packages%ROWTYPE;
-  v_existing_same_pkg public.member_memberships%ROWTYPE;
-  v_result_membership public.member_memberships%ROWTYPE;
-  v_reason_clean text := btrim(COALESCE(p_reason, ''));
-  v_source text;
+  v_new_pkg public.membership_packages%ROWTYPE;
+  v_prev_membership public.member_memberships%ROWTYPE;
+  v_prev_pkg_price integer := 0;
+  v_new_membership public.member_memberships%ROWTYPE;
   v_action text;
+  v_source text;
+  v_reason_clean text := btrim(COALESCE(p_reason, ''));
 BEGIN
   IF NOT (public.current_user_is_admin() OR public.is_privileged_db_context()) THEN
-    RAISE EXCEPTION 'Only approved administrators may activate course memberships.';
+    RAISE EXCEPTION 'Only approved administrators may switch or assign learner memberships.';
   END IF;
 
   IF p_user_id = v_actor_id THEN
@@ -916,23 +1059,24 @@ BEGIN
     RAISE EXCEPTION 'Package memberships can only be assigned to learner accounts.';
   END IF;
   IF v_target_status <> 'approved' THEN
-    RAISE EXCEPTION 'Member account must be approved before activating a course membership.';
+    RAISE EXCEPTION 'Member account must be approved before activating a package membership.';
   END IF;
 
   SELECT *
-  INTO v_pkg
+  INTO v_new_pkg
   FROM public.membership_packages mp
   WHERE mp.id = p_package_id
     AND mp.is_active = true
   FOR SHARE;
 
-  IF v_pkg.id IS NULL THEN
+  IF v_new_pkg.id IS NULL THEN
     RAISE EXCEPTION 'Target membership package does not exist or is inactive.';
   END IF;
 
-  IF v_pkg.price_ugx > 0 THEN
+  -- Enforce strict payment verification for paid packages
+  IF v_new_pkg.price_ugx > 0 THEN
     IF p_payment_record_id IS NULL THEN
-      RAISE EXCEPTION 'Paid course packages (% UGX) require a verified payment record before activation.', v_pkg.price_ugx;
+      RAISE EXCEPTION 'Paid packages (% UGX) require a verified payment record before activation.', v_new_pkg.price_ugx;
     END IF;
 
     PERFORM 1
@@ -941,10 +1085,10 @@ BEGIN
       AND pr.user_id = p_user_id
       AND pr.package_id = p_package_id
       AND pr.verification_status = 'verified'
-      AND (pr.payment_method = 'waiver' OR pr.amount_ugx >= v_pkg.price_ugx);
+      AND (pr.payment_method = 'waiver' OR pr.amount_ugx >= v_new_pkg.price_ugx);
 
     IF NOT FOUND THEN
-      RAISE EXCEPTION 'Payment record is missing, unverified, or insufficient for this course package.';
+      RAISE EXCEPTION 'Payment record is missing, unverified, or insufficient for this paid package.';
     END IF;
   ELSIF p_payment_record_id IS NOT NULL THEN
     PERFORM 1
@@ -955,7 +1099,7 @@ BEGIN
       AND pr.verification_status = 'verified';
 
     IF NOT FOUND THEN
-      RAISE EXCEPTION 'Referenced payment record does not belong to this learner and package.';
+      RAISE EXCEPTION 'Provided payment record does not match this learner and package.';
     END IF;
   END IF;
 
@@ -969,66 +1113,86 @@ BEGIN
     FOR UPDATE;
 
     IF NOT FOUND THEN
-      RAISE EXCEPTION 'Referenced access request is missing, closed, or does not match member/package.';
+      RAISE EXCEPTION 'Referenced upgrade request is missing, closed, or does not match member/package.';
     END IF;
   END IF;
 
-  -- Check ONLY for an active membership on THIS SAME package_id; never disturb other packages
+  -- Lock and supersede any current active membership (strictly one active package per user)
   SELECT *
-  INTO v_existing_same_pkg
+  INTO v_prev_membership
   FROM public.member_memberships mm
   WHERE mm.user_id = p_user_id
-    AND mm.package_id = p_package_id
     AND mm.status = 'active'
   FOR UPDATE;
 
-  IF v_existing_same_pkg.id IS NOT NULL THEN
+  IF v_prev_membership.id IS NOT NULL THEN
+    IF v_prev_membership.package_id = p_package_id THEN
+      UPDATE public.member_memberships
+      SET
+        payment_record_id = COALESCE(p_payment_record_id, payment_record_id),
+        upgrade_request_id = COALESCE(p_upgrade_request_id, upgrade_request_id),
+        expires_at = COALESCE(p_expires_at, expires_at),
+        notes = CASE WHEN v_reason_clean <> '' THEN v_reason_clean ELSE notes END,
+        assigned_by = v_actor_id
+      WHERE id = v_prev_membership.id
+      RETURNING * INTO v_new_membership;
+
+      RETURN v_new_membership;
+    END IF;
+
+    SELECT mp.price_ugx
+    INTO v_prev_pkg_price
+    FROM public.membership_packages mp
+    WHERE mp.id = v_prev_membership.package_id;
+
     UPDATE public.member_memberships
-    SET
-      payment_record_id = COALESCE(p_payment_record_id, payment_record_id),
-      upgrade_request_id = COALESCE(p_upgrade_request_id, upgrade_request_id),
-      expires_at = COALESCE(p_expires_at, expires_at),
-      notes = CASE WHEN v_reason_clean <> '' THEN v_reason_clean ELSE notes END,
-      assigned_by = v_actor_id
-    WHERE id = v_existing_same_pkg.id
-    RETURNING * INTO v_result_membership;
-
-    v_action := 'reassigned';
-  ELSE
-    v_source := CASE
-      WHEN p_upgrade_request_id IS NOT NULL THEN 'upgrade_approved'
-      WHEN v_pkg.is_default_on_approval THEN 'approval_default'
-      ELSE 'admin_assigned'
-    END;
-
-    INSERT INTO public.member_memberships (
-      user_id,
-      package_id,
-      status,
-      source,
-      assigned_by,
-      payment_record_id,
-      upgrade_request_id,
-      notes,
-      started_at,
-      expires_at
-    )
-    VALUES (
-      p_user_id,
-      p_package_id,
-      'active',
-      v_source,
-      v_actor_id,
-      p_payment_record_id,
-      p_upgrade_request_id,
-      v_reason_clean,
-      now(),
-      p_expires_at
-    )
-    RETURNING * INTO v_result_membership;
-
-    v_action := CASE WHEN v_pkg.is_default_on_approval THEN 'assigned_default' ELSE 'activated' END;
+    SET status = 'superseded',
+        ended_at = now()
+    WHERE id = v_prev_membership.id;
   END IF;
+
+  IF v_prev_membership.id IS NULL THEN
+    v_action := CASE WHEN v_new_pkg.is_default_on_approval THEN 'assigned_default' ELSE 'activated' END;
+  ELSIF v_new_pkg.price_ugx > COALESCE(v_prev_pkg_price, 0) THEN
+    v_action := 'upgraded';
+  ELSIF v_new_pkg.price_ugx < COALESCE(v_prev_pkg_price, 0) THEN
+    v_action := 'downgraded';
+  ELSE
+    v_action := 'reassigned';
+  END IF;
+
+  v_source := CASE
+    WHEN p_upgrade_request_id IS NOT NULL THEN 'upgrade_approved'
+    WHEN v_action = 'downgraded' THEN 'downgrade'
+    WHEN v_new_pkg.is_default_on_approval AND v_prev_membership.id IS NULL THEN 'approval_default'
+    ELSE 'admin_assigned'
+  END;
+
+  INSERT INTO public.member_memberships (
+    user_id,
+    package_id,
+    status,
+    source,
+    assigned_by,
+    payment_record_id,
+    upgrade_request_id,
+    notes,
+    started_at,
+    expires_at
+  )
+  VALUES (
+    p_user_id,
+    p_package_id,
+    'active',
+    v_source,
+    v_actor_id,
+    p_payment_record_id,
+    p_upgrade_request_id,
+    COALESCE(NULLIF(v_reason_clean, ''), 'Membership assigned by administrator.'),
+    now(),
+    p_expires_at
+  )
+  RETURNING * INTO v_new_membership;
 
   IF p_upgrade_request_id IS NOT NULL THEN
     UPDATE public.upgrade_requests
@@ -1052,22 +1216,21 @@ BEGIN
   )
   VALUES (
     p_user_id,
-    NULL,
+    v_prev_membership.package_id,
     p_package_id,
-    v_result_membership.id,
+    v_new_membership.id,
     p_payment_record_id,
     p_upgrade_request_id,
     v_action,
     v_actor_id,
-    COALESCE(NULLIF(v_reason_clean, ''), 'Independent course membership activated by administrator.')
+    COALESCE(NULLIF(v_reason_clean, ''), 'Package updated by administrator.')
   );
 
-  RETURN v_result_membership;
+  RETURN v_new_membership;
 END;
 $$;
 
--- 8.2 Verify manual payment & activate ONLY that package membership (non-superseding)
---     Keeps 0003 signature intact for full backward compatibility.
+-- 9.2 Atomically Verify Manual Payment & Switch Active Package
 CREATE OR REPLACE FUNCTION public.admin_verify_payment_and_assign_membership(
   p_user_id uuid,
   p_package_id uuid,
@@ -1090,10 +1253,9 @@ DECLARE
   v_actor_id uuid := auth.uid();
   v_pkg public.membership_packages%ROWTYPE;
   v_payment_id uuid;
-  v_new_membership public.member_memberships%ROWTYPE;
 BEGIN
   IF NOT (public.current_user_is_admin() OR public.is_privileged_db_context()) THEN
-    RAISE EXCEPTION 'Only approved administrators may verify payments and activate memberships.';
+    RAISE EXCEPTION 'Only approved administrators may verify payments and switch memberships.';
   END IF;
 
   IF p_user_id = v_actor_id THEN
@@ -1120,7 +1282,7 @@ BEGIN
   END IF;
 
   IF p_payment_method <> 'waiver' AND p_amount_ugx < v_pkg.price_ugx THEN
-    RAISE EXCEPTION 'Verified payment amount (% UGX) is less than course price (% UGX).',
+    RAISE EXCEPTION 'Verified payment amount (% UGX) is less than package price (% UGX).',
       p_amount_ugx, v_pkg.price_ugx;
   END IF;
 
@@ -1160,20 +1322,18 @@ BEGIN
   )
   RETURNING id INTO v_payment_id;
 
-  v_new_membership := public.admin_activate_independent_membership(
+  RETURN public.admin_assign_membership(
     p_user_id,
     p_package_id,
-    COALESCE(NULLIF(btrim(p_verification_notes), ''), 'Manual payment verified and course membership activated.'),
+    COALESCE(NULLIF(btrim(p_verification_notes), ''), 'Manual payment verified and package activated.'),
     v_payment_id,
     p_upgrade_request_id,
     p_expires_at
   );
-
-  RETURN v_new_membership;
 END;
 $$;
 
--- 8.3 Verify an existing pending payment_records row and activate that package
+-- 9.3 Verify an Existing Pending Payment Record & Switch Active Package
 CREATE OR REPLACE FUNCTION public.admin_verify_existing_payment_and_activate(
   p_payment_record_id uuid,
   p_verification_notes text DEFAULT '',
@@ -1224,7 +1384,7 @@ BEGIN
   END IF;
 
   IF v_payment.payment_method <> 'waiver' AND v_payment.amount_ugx < v_pkg.price_ugx THEN
-    RAISE EXCEPTION 'Payment amount (% UGX) is less than required course price (% UGX).',
+    RAISE EXCEPTION 'Payment amount (% UGX) is less than required package price (% UGX).',
       v_payment.amount_ugx, v_pkg.price_ugx;
   END IF;
 
@@ -1238,10 +1398,10 @@ BEGIN
     WHERE id = v_payment.id;
   END IF;
 
-  RETURN public.admin_activate_independent_membership(
+  RETURN public.admin_assign_membership(
     v_payment.user_id,
     v_payment.package_id,
-    COALESCE(NULLIF(v_notes_clean, ''), 'Existing payment verified and course membership activated.'),
+    COALESCE(NULLIF(v_notes_clean, ''), 'Existing payment verified and package activated.'),
     v_payment.id,
     v_payment.upgrade_request_id,
     p_expires_at
@@ -1249,33 +1409,7 @@ BEGIN
 END;
 $$;
 
--- 8.4 Update 0003 admin_assign_membership to be non-superseding & require verified payment for paid tiers
-CREATE OR REPLACE FUNCTION public.admin_assign_membership(
-  p_user_id uuid,
-  p_package_id uuid,
-  p_reason text DEFAULT '',
-  p_payment_record_id uuid DEFAULT NULL,
-  p_upgrade_request_id uuid DEFAULT NULL,
-  p_expires_at timestamptz DEFAULT NULL
-)
-RETURNS public.member_memberships
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public, pg_temp
-AS $$
-BEGIN
-  RETURN public.admin_activate_independent_membership(
-    p_user_id,
-    p_package_id,
-    p_reason,
-    p_payment_record_id,
-    p_upgrade_request_id,
-    p_expires_at
-  );
-END;
-$$;
-
--- 8.5 Suspend, revoke, or restore an INDIVIDUAL course membership without affecting others
+-- 9.4 Suspend, Revoke, or Restore a Learner Membership Respecting Single Active Constraint
 CREATE OR REPLACE FUNCTION public.admin_set_individual_membership_status(
   p_user_id uuid,
   p_package_id uuid,
@@ -1292,12 +1426,13 @@ DECLARE
   v_reason_clean text := btrim(COALESCE(p_reason, ''));
   v_pkg public.membership_packages%ROWTYPE;
   v_target_membership public.member_memberships%ROWTYPE;
+  v_other_active public.member_memberships%ROWTYPE;
   v_verified_payment_id uuid;
   v_updated public.member_memberships%ROWTYPE;
   v_action text;
 BEGIN
   IF NOT (public.current_user_is_admin() OR public.is_privileged_db_context()) THEN
-    RAISE EXCEPTION 'Only approved administrators may change individual membership status.';
+    RAISE EXCEPTION 'Only approved administrators may change membership status.';
   END IF;
 
   IF p_user_id = v_actor_id THEN
@@ -1309,7 +1444,7 @@ BEGIN
   END IF;
 
   IF p_next_status IN ('suspended', 'revoked') AND v_reason_clean = '' THEN
-    RAISE EXCEPTION 'A reason is required when suspending or revoking a course membership.';
+    RAISE EXCEPTION 'A reason is required when suspending or revoking a membership.';
   END IF;
 
   SELECT *
@@ -1334,7 +1469,7 @@ BEGIN
   FOR UPDATE;
 
   IF v_target_membership.id IS NULL THEN
-    RAISE EXCEPTION 'No membership record exists for this learner and course package.';
+    RAISE EXCEPTION 'No membership record exists for this learner and package.';
   END IF;
 
   IF p_next_status = 'active' THEN
@@ -1342,7 +1477,6 @@ BEGIN
       RETURN v_target_membership;
     END IF;
 
-    -- Restoring a paid package requires an existing verified payment
     IF v_pkg.price_ugx > 0 THEN
       SELECT pr.id
       INTO v_verified_payment_id
@@ -1368,10 +1502,26 @@ BEGIN
       END IF;
 
       IF v_verified_payment_id IS NULL THEN
-        RAISE EXCEPTION 'Restoring a paid course requires a verified payment record.';
+        RAISE EXCEPTION 'Restoring a paid package requires a verified payment record.';
       END IF;
     ELSE
       v_verified_payment_id := v_target_membership.payment_record_id;
+    END IF;
+
+    -- Supersede any other active membership so strict one-active-package holds
+    SELECT *
+    INTO v_other_active
+    FROM public.member_memberships mm
+    WHERE mm.user_id = p_user_id
+      AND mm.status = 'active'
+      AND mm.id <> v_target_membership.id
+    FOR UPDATE;
+
+    IF v_other_active.id IS NOT NULL THEN
+      UPDATE public.member_memberships
+      SET status = 'superseded',
+          ended_at = now()
+      WHERE id = v_other_active.id;
     END IF;
 
     UPDATE public.member_memberships
@@ -1415,14 +1565,14 @@ BEGIN
   )
   VALUES (
     p_user_id,
-    CASE WHEN p_next_status IN ('suspended', 'revoked') THEN p_package_id ELSE NULL END,
+    CASE WHEN p_next_status IN ('suspended', 'revoked') THEN p_package_id ELSE v_other_active.package_id END,
     CASE WHEN p_next_status = 'active' THEN p_package_id ELSE NULL END,
     v_updated.id,
     v_updated.payment_record_id,
     v_updated.upgrade_request_id,
     v_action,
     v_actor_id,
-    COALESCE(NULLIF(v_reason_clean, ''), 'Course membership status updated by administrator.')
+    COALESCE(NULLIF(v_reason_clean, ''), 'Membership status updated by administrator.')
   );
 
   RETURN v_updated;
@@ -1430,7 +1580,33 @@ END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- 9. Function Execute Grants (Least-Privilege)
+-- 10. Realtime Publication Enrollment & Replica Identity
+-- ----------------------------------------------------------------------------
+ALTER TABLE public.chat_messages REPLICA IDENTITY FULL;
+ALTER TABLE public.member_memberships REPLICA IDENTITY FULL;
+ALTER TABLE public.chat_rooms REPLICA IDENTITY FULL;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+    BEGIN
+      ALTER PUBLICATION supabase_realtime ADD TABLE public.chat_messages;
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END;
+    BEGIN
+      ALTER PUBLICATION supabase_realtime ADD TABLE public.chat_rooms;
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END;
+    BEGIN
+      ALTER PUBLICATION supabase_realtime ADD TABLE public.member_memberships;
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END;
+  END IF;
+END;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- 11. Least-Privilege Function Execute Grants
 -- ----------------------------------------------------------------------------
 REVOKE ALL ON FUNCTION public.current_user_has_active_package(uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.current_user_has_package_code(text) FROM PUBLIC, anon, authenticated;
@@ -1438,7 +1614,7 @@ REVOKE ALL ON FUNCTION public.current_user_active_package_id() FROM PUBLIC, anon
 REVOKE ALL ON FUNCTION public.current_user_active_package_code() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.current_user_can_read_room(uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.current_user_can_post_in_room(uuid) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.admin_activate_independent_membership(uuid, uuid, text, uuid, uuid, timestamptz) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.get_room_participants(uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.admin_verify_payment_and_assign_membership(
   uuid, uuid, integer, text, text, text, text, timestamptz, uuid, text, timestamptz
 ) FROM PUBLIC, anon, authenticated;
@@ -1452,7 +1628,7 @@ GRANT EXECUTE ON FUNCTION public.current_user_active_package_id() TO authenticat
 GRANT EXECUTE ON FUNCTION public.current_user_active_package_code() TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.current_user_can_read_room(uuid) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.current_user_can_post_in_room(uuid) TO authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.admin_activate_independent_membership(uuid, uuid, text, uuid, uuid, timestamptz) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.get_room_participants(uuid) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.admin_verify_payment_and_assign_membership(
   uuid, uuid, integer, text, text, text, text, timestamptz, uuid, text, timestamptz
 ) TO authenticated, service_role;

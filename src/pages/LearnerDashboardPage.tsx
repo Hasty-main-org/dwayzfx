@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -16,18 +16,22 @@ import {
   Menu,
   MessagesSquare,
   RefreshCw,
-  Send,
-  ShieldCheck,
   User,
   X,
 } from 'lucide-react';
+import { LearnerLiveTradingChatWorkspace } from '../components/LearnerLiveTradingChatWorkspace';
 import { useAuth } from '../contexts/AuthContext';
-import { isSupabaseConfigured, SUPABASE_INTEGRATION_CONTRACTS } from '../lib/supabaseConfig';
+import {
+  getSupabaseClient,
+  isSupabaseConfigured,
+  SUPABASE_INTEGRATION_CONTRACTS,
+} from '../lib/supabaseConfig';
 import { AdminChatMessageRow, AdminCourseRow } from '../services/adminService';
 import {
   cancelLearnerUpgradeRequest,
   fetchAuthorizedRoomMessages,
   fetchLearnerPortalSnapshot,
+  fetchRoomParticipants,
   formatPackagePriceUgx,
   formatPaymentMethodLabel,
   isMembershipCurrentlyActive,
@@ -36,6 +40,7 @@ import {
   PAYMENT_METHOD_OPTIONS,
   postLearnerChatMessage,
   resolveProtectedMediaUrl,
+  RoomParticipantInfo,
   submitIndependentCourseRequest,
   upsertLearnerLessonProgress,
 } from '../services/membershipService';
@@ -70,18 +75,6 @@ function formatShortDate(iso: string | null | undefined): string {
   });
 }
 
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
   onNavigate,
 }) => {
@@ -113,13 +106,19 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
   const [reqNote, setReqNote] = useState('');
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
 
-  // Private Chat state
+  // Private Chat & Realtime state
   const [selectedRoomId, setSelectedRoomId] = useState<string>('');
   const [roomMessages, setRoomMessages] = useState<AdminChatMessageRow[]>([]);
+  const [participantsMap, setParticipantsMap] = useState<Map<string, RoomParticipantInfo>>(
+    () => new Map()
+  );
+  const participantsMapRef = useRef<Map<string, RoomParticipantInfo>>(new Map());
+  participantsMapRef.current = participantsMap;
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [chatDraft, setChatDraft] = useState('');
   const [isSendingChat, setIsSendingChat] = useState(false);
+  const [failedDraft, setFailedDraft] = useState<string | null>(null);
 
   const supabaseReady = isSupabaseConfigured;
 
@@ -169,9 +168,16 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
     [snapshot?.memberships]
   );
 
+  const activeMembership = activeMemberships[0] ?? null;
+
   const packageById = useMemo(
     () => new Map((snapshot?.packages ?? []).map((p) => [p.id, p])),
     [snapshot?.packages]
+  );
+
+  const activePackage = useMemo(
+    () => (activeMembership ? packageById.get(activeMembership.package_id) ?? null : null),
+    [activeMembership, packageById]
   );
 
   const courseById = useMemo(
@@ -327,13 +333,18 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
   const loadSelectedRoomMessages = useCallback(async (roomId: string) => {
     if (!roomId) {
       setRoomMessages([]);
+      setParticipantsMap(new Map());
       return;
     }
     setIsLoadingMessages(true);
     setChatError(null);
     try {
-      const msgs = await fetchAuthorizedRoomMessages(roomId);
+      const [msgs, participants] = await Promise.all([
+        fetchAuthorizedRoomMessages(roomId),
+        fetchRoomParticipants(roomId),
+      ]);
       setRoomMessages(msgs);
+      setParticipantsMap(participants);
     } catch (err) {
       setChatError(
         err instanceof Error ? err.message : 'Unable to load channel messages.'
@@ -344,11 +355,124 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
     }
   }, []);
 
+  const isLiveWorkspaceVisible =
+    activeSection === 'overview' || activeSection === 'private-chat';
+
   useEffect(() => {
-    if (activeSection === 'private-chat' && selectedRoomId) {
+    if (isLiveWorkspaceVisible && selectedRoomId) {
       void loadSelectedRoomMessages(selectedRoomId);
     }
-  }, [activeSection, selectedRoomId, loadSelectedRoomMessages]);
+  }, [isLiveWorkspaceVisible, selectedRoomId, loadSelectedRoomMessages]);
+
+  // Realtime subscription for messages in the currently authorized room
+  useEffect(() => {
+    if (!supabaseReady || !isLiveWorkspaceVisible || !selectedRoomId) return;
+    const client = getSupabaseClient();
+    if (!client) return;
+
+    const channel = client
+      .channel(`learner-room-messages-${selectedRoomId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'chat_messages',
+          filter: `room_id=eq.${selectedRoomId}`,
+        },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const inserted = payload.new as AdminChatMessageRow;
+            if (inserted.moderation_status !== 'visible') return;
+            setRoomMessages((prev) => {
+              if (prev.some((m) => m.id === inserted.id)) return prev;
+              const filtered = prev.filter(
+                (m) =>
+                  !(
+                    m.id.startsWith('optimistic-') &&
+                    m.sender_id === inserted.sender_id &&
+                    m.body === inserted.body
+                  )
+              );
+              return [...filtered, inserted];
+            });
+            if (!participantsMapRef.current.has(inserted.sender_id)) {
+              void fetchRoomParticipants(selectedRoomId).then((updatedMap) => {
+                if (updatedMap.size > 0) {
+                  setParticipantsMap(updatedMap);
+                }
+              });
+            }
+          } else if (payload.eventType === 'UPDATE') {
+            const updated = payload.new as AdminChatMessageRow;
+            if (updated.moderation_status !== 'visible') {
+              setRoomMessages((prev) => prev.filter((m) => m.id !== updated.id));
+            } else {
+              setRoomMessages((prev) =>
+                prev.map((m) => (m.id === updated.id ? updated : m))
+              );
+            }
+          } else if (payload.eventType === 'DELETE') {
+            const oldRow = payload.old as { id?: string };
+            if (oldRow?.id) {
+              setRoomMessages((prev) => prev.filter((m) => m.id !== oldRow.id));
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void client.removeChannel(channel);
+    };
+  }, [supabaseReady, isLiveWorkspaceVisible, selectedRoomId]);
+
+  // Realtime subscription for automatic package switching & room lock updates
+  useEffect(() => {
+    if (!supabaseReady || !profile?.id) return;
+    const client = getSupabaseClient();
+    if (!client) return;
+
+    const channel = client
+      .channel(`learner-membership-sync-${profile.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'member_memberships',
+          filter: `user_id=eq.${profile.id}`,
+        },
+        () => {
+          setRoomMessages([]);
+          setParticipantsMap(new Map());
+          setSelectedRoomId('');
+          setChatError(null);
+          setBanner({
+            type: 'success',
+            message:
+              'Your package membership was updated. Authorized courses and live chat room have been refreshed.',
+          });
+          void loadWorkspace();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'chat_rooms',
+        },
+        () => {
+          void loadWorkspace();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void client.removeChannel(channel);
+    };
+  }, [supabaseReady, profile?.id, loadWorkspace]);
 
   const availableToRequestPackages = useMemo(() => {
     if (!snapshot) return [];
@@ -516,22 +640,52 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
     }
   };
 
-  const handleSendChat = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!profile?.id || !selectedRoom || !chatDraft.trim() || isSendingChat) {
+  const handleSendChat = async (e?: React.FormEvent, overrideBody?: string) => {
+    if (e) e.preventDefault();
+    const rawBody = overrideBody ?? chatDraft;
+    const trimmed = rawBody.trim();
+    if (!profile?.id || !selectedRoom || !trimmed || isSendingChat) {
       return;
     }
-    setIsSendingChat(true);
+
+    const optimisticId = `optimistic-${Date.now()}`;
+    const optimisticMessage: AdminChatMessageRow = {
+      id: optimisticId,
+      room_id: selectedRoom.id,
+      sender_id: profile.id,
+      body: trimmed,
+      moderation_status: 'visible',
+      moderated_by: null,
+      moderated_at: null,
+      moderation_reason: '',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+
+    if (!overrideBody) {
+      setChatDraft('');
+    }
+    setFailedDraft(null);
     setChatError(null);
+    setIsSendingChat(true);
+    setRoomMessages((prev) => [...prev, optimisticMessage]);
+
     try {
-      await postLearnerChatMessage({
+      const saved = await postLearnerChatMessage({
         roomId: selectedRoom.id,
         senderId: profile.id,
-        body: chatDraft,
+        body: trimmed,
       });
-      setChatDraft('');
-      await loadSelectedRoomMessages(selectedRoom.id);
+      setRoomMessages((prev) => {
+        const withoutOptimistic = prev.filter((m) => m.id !== optimisticId);
+        if (withoutOptimistic.some((m) => m.id === saved.id)) {
+          return withoutOptimistic;
+        }
+        return [...withoutOptimistic, saved];
+      });
     } catch (err) {
+      setRoomMessages((prev) => prev.filter((m) => m.id !== optimisticId));
+      setFailedDraft(trimmed);
       setChatError(
         err instanceof Error ? err.message : 'Unable to send message.'
       );
@@ -752,14 +906,14 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                   Learner Dashboard Overview
                 </h1>
                 <p className="mt-1 text-sm text-[#475569]">
-                  Access your independently assigned DWAYZ Forex Academy courses, private
-                  curriculum lessons, learning resources, and course community channels.
+                  Analyze live TradingView markets alongside your package-isolated cohort chat,
+                  access your active curriculum, and track lesson progress.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <div className="rounded-xl border border-[#07152B]/12 bg-white p-5">
-                  <p className="text-xs font-medium text-[#64748B]">Membership State</p>
+                  <p className="text-xs font-medium text-[#64748B]">Account Approval</p>
                   <p className="mt-2 font-mono-tabular text-lg font-bold text-[#030B1C] capitalize">
                     {profile?.approvalStatus ?? 'Approved'}
                   </p>
@@ -767,20 +921,19 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                 </div>
 
                 <div className="rounded-xl border border-[#07152B]/12 bg-white p-5">
-                  <p className="text-xs font-medium text-[#64748B]">Active Memberships</p>
-                  <p className="mt-2 font-mono-tabular text-lg font-bold text-[#030B1C]">
-                    {activeMemberships.length > 0
-                      ? activeMemberships.length
-                      : authorizedCourses.length}
+                  <p className="text-xs font-medium text-[#64748B]">Current Active Package</p>
+                  <p className="mt-2 truncate font-display text-lg font-bold text-[#030B1C]">
+                    {activePackage?.name ??
+                      (authorizedCourses.length > 0
+                        ? authorizedCourses[0].course.title
+                        : 'No Active Package')}
                   </p>
-                  <p className="mt-1 truncate text-xs text-[#475569]">
-                    {activeMemberships.length > 0
-                      ? activeMemberships
-                          .map((m) => packageById.get(m.package_id)?.name ?? 'Course')
-                          .join(', ')
-                      : authorizedCourses.length > 0
-                        ? authorizedCourses.map((c) => c.course.title).join(', ')
-                        : 'No active courses yet'}
+                  <p className="mt-1 truncate font-mono-tabular text-xs text-[#D99B13]">
+                    {activePackage
+                      ? `${formatPackagePriceUgx(activePackage.price_ugx)} · ${
+                          activeMembership?.status ?? 'active'
+                        }`
+                      : 'Contact administrator for assignment'}
                   </p>
                 </div>
 
@@ -795,15 +948,45 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                 </div>
 
                 <div className="rounded-xl border border-[#07152B]/12 bg-white p-5">
-                  <p className="text-xs font-medium text-[#64748B]">Authorized Chat Rooms</p>
-                  <p className="mt-2 font-mono-tabular text-lg font-bold text-[#030B1C]">
-                    {chatRooms.length}
+                  <p className="text-xs font-medium text-[#64748B]">Assigned Chat Room</p>
+                  <p className="mt-2 truncate font-display text-lg font-bold text-[#030B1C]">
+                    {selectedRoom?.name ?? 'Locked'}
                   </p>
                   <p className="mt-1 text-xs text-[#475569]">
-                    Independent channel access
+                    {selectedRoom
+                      ? selectedRoom.is_locked
+                        ? 'Read-only (locked)'
+                        : 'Live realtime channel'
+                      : 'No room assigned'}
                   </p>
                 </div>
               </div>
+
+              {/* Embedded Live TradingView + Single-Package Chat Workspace */}
+              <LearnerLiveTradingChatWorkspace
+                currentUserId={profile?.id ?? ''}
+                currentUserName={profile?.fullName ?? 'You'}
+                activeMembership={activeMembership}
+                activePackage={activePackage}
+                chatRooms={chatRooms}
+                selectedRoomId={selectedRoomId}
+                onSelectRoom={setSelectedRoomId}
+                selectedRoom={selectedRoom}
+                roomMessages={roomMessages}
+                participantsMap={participantsMap}
+                isLoadingMessages={isLoadingMessages}
+                chatError={chatError}
+                chatDraft={chatDraft}
+                onChangeDraft={setChatDraft}
+                isSendingChat={isSendingChat}
+                failedDraft={failedDraft}
+                onSendChat={handleSendChat}
+                onRefreshRoom={async () => {
+                  if (selectedRoomId) {
+                    await loadSelectedRoomMessages(selectedRoomId);
+                  }
+                }}
+              />
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <button
@@ -812,48 +995,48 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                   className="rounded-xl border border-[#07152B]/12 bg-white p-5 text-left transition-colors hover:border-[#D99B13] cursor-pointer"
                 >
                   <p className="text-xs font-semibold tracking-wider text-[#D99B13] uppercase">
-                    Independent Courses
+                    Active Tier &amp; Upgrades
                   </p>
                   <p className="mt-1 font-display text-lg font-bold text-[#030B1C]">
                     View My Courses
                   </p>
                   <p className="mt-1 text-xs text-[#475569]">
-                    Open your active courses or request independent access to Full Course or
-                    Psychological Course.
+                    Inspect your current active package curriculum or submit a manual payment
+                    request to switch to Psychological Course or Full Course.
                   </p>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setActiveSection('private-chat')}
+                  onClick={() => setActiveSection('lessons')}
                   className="rounded-xl border border-[#07152B]/12 bg-white p-5 text-left transition-colors hover:border-[#D99B13] cursor-pointer"
                 >
                   <p className="text-xs font-semibold tracking-wider text-[#D99B13] uppercase">
-                    Member Community
+                    Curriculum Workspace
                   </p>
                   <p className="mt-1 font-display text-lg font-bold text-[#030B1C]">
-                    Open Private Chat ({chatRooms.length})
+                    Open Lessons ({totalAccessibleLessons})
                   </p>
                   <p className="mt-1 text-xs text-[#475569]">
-                    Join discussions exclusively for the course memberships assigned to your
-                    account.
+                    Study authorized modules, preview lessons, and protected course resources.
                   </p>
                 </button>
               </div>
             </div>
           )}
 
-          {/* MY COURSES (INDEPENDENT COURSE CARDS) */}
+          {/* MY COURSES (SINGLE ACTIVE PACKAGE PER LEARNER) */}
           {activeSection === 'my-courses' && (
             <div className="space-y-6">
               <div className="rounded-2xl border border-[#07152B]/12 bg-white p-6 sm:p-8 space-y-5">
                 <div>
                   <h1 className="font-display text-2xl font-bold text-[#030B1C]">
-                    My Courses
+                    My Courses &amp; Active Package
                   </h1>
                   <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#475569]">
-                    Each course membership is independent. You can hold and study Free Course, Full
-                    Course, and Psychological Course individually or simultaneously.
+                    Your account holds strictly one active package at a time (Free Course,
+                    Psychological Course, or Full Course). Switching packages transitions your
+                    curriculum, resources, and live chat room to the new tier.
                   </p>
                 </div>
 
@@ -982,16 +1165,17 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                 )}
               </div>
 
-              {/* Additional Independent Courses Available to Request */}
+              {/* Available Package Switch Options */}
               {availableToRequestPackages.length > 0 && (
                 <div className="rounded-2xl border border-[#07152B]/12 bg-white p-6 sm:p-8 space-y-4">
                   <div>
                     <h2 className="font-display text-xl font-bold text-[#030B1C]">
-                      Additional Independent Courses
+                      Available Package Tiers
                     </h2>
                     <p className="mt-1 text-xs text-[#475569]">
-                      Every course can be requested independently. Paid courses remain locked until
-                      manual payment verification is completed by an administrator.
+                      Request a paid package below and submit your payment reference. Switching to
+                      a new package replaces your current active tier once verified by an
+                      administrator.
                     </p>
                   </div>
 
@@ -1348,174 +1532,43 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
             </div>
           )}
 
-          {/* PRIVATE CHAT (INDEPENDENT ROOMS BY ACTIVE MEMBERSHIP) */}
+          {/* PRIVATE CHAT & LIVE TRADINGVIEW WORKSPACE */}
           {activeSection === 'private-chat' && (
             <div className="space-y-5">
-              <div className="overflow-hidden rounded-2xl border border-[#F4BE2C]/35 bg-[#030B1C] text-white">
-                {/* Chat Header */}
-                <div className="flex flex-col gap-3 border-b border-white/10 bg-[#07152B] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-3">
-                    <Lock className="h-5 w-5 shrink-0 text-[#F4BE2C]" aria-hidden="true" />
-                    <div>
-                      <h1 className="font-display text-lg font-bold text-white sm:text-xl">
-                        Private Course Community Chat
-                      </h1>
-                      <p className="text-xs text-[#B8C2D2]">
-                        Access is isolated per active membership (`General Community Chat`, `Full
-                        Course Chat`, `Psychological Course Chat`).
-                      </p>
-                    </div>
-                  </div>
-                  <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#F4BE2C]">
-                    <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>RLS Verified Channels ({chatRooms.length})</span>
-                  </div>
-                </div>
-
-                {/* Authorized Room Tabs */}
-                {chatRooms.length > 0 && (
-                  <div className="flex flex-wrap gap-2 border-b border-white/10 bg-[#061124] px-5 py-3">
-                    {chatRooms.map((room) => {
-                      const isSel = room.id === selectedRoomId;
-                      return (
-                        <button
-                          key={room.id}
-                          type="button"
-                          onClick={() => setSelectedRoomId(room.id)}
-                          className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                            isSel
-                              ? 'bg-[#F4BE2C] text-[#030B1C]'
-                              : 'border border-white/15 bg-[#07152B] text-[#CBD5E1] hover:border-[#F4BE2C]'
-                          }`}
-                        >
-                          <span>{room.name}</span>
-                          {room.is_locked && (
-                            <Lock className="h-3 w-3 opacity-80" aria-hidden="true" />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* Channel Feed */}
-                {chatRooms.length === 0 ? (
-                  <div className="px-5 py-10 text-center sm:px-8">
-                    <MessagesSquare
-                      className="mx-auto h-9 w-9 text-[#F4BE2C]/80"
-                      aria-hidden="true"
-                    />
-                    <h2 className="mt-3 font-display text-xl font-bold text-white">
-                      No Authorized Chat Rooms Available
-                    </h2>
-                    <p className="mx-auto mt-2 max-w-xl text-xs leading-relaxed text-[#B8C2D2] sm:text-sm">
-                      Chat rooms unlock automatically based on your active course memberships
-                      (Free Course → General Community Chat, Full Course → Full Course Chat,
-                      Psychological Course → Psychological Course Chat).
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    <div className="flex items-center justify-between border-b border-white/10 px-5 py-2.5 text-xs text-[#94A3B8]">
-                      <span>{selectedRoom?.description || selectedRoom?.name}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          selectedRoomId && void loadSelectedRoomMessages(selectedRoomId)
-                        }
-                        className="inline-flex items-center gap-1 text-[#F4BE2C] hover:underline cursor-pointer"
-                      >
-                        <RefreshCw
-                          className={`h-3 w-3 ${isLoadingMessages ? 'animate-spin' : ''}`}
-                        />
-                        <span>Refresh</span>
-                      </button>
-                    </div>
-
-                    {chatError && (
-                      <div className="border-b border-red-400/30 bg-red-950/40 px-5 py-2.5 text-xs text-red-200">
-                        {chatError}
-                      </div>
-                    )}
-
-                    <div className="max-h-[360px] min-h-[220px] space-y-3 overflow-y-auto px-5 py-4">
-                      {isLoadingMessages ? (
-                        <p className="text-xs text-[#94A3B8]">Loading room messages...</p>
-                      ) : roomMessages.length === 0 ? (
-                        <div className="py-8 text-center text-xs text-[#94A3B8]">
-                          No messages posted in {selectedRoom?.name} yet.
-                        </div>
-                      ) : (
-                        roomMessages.map((msg) => {
-                          const isOwn = msg.sender_id === profile?.id;
-                          return (
-                            <div
-                              key={msg.id}
-                              className={`rounded-xl border p-3 text-xs ${
-                                isOwn
-                                  ? 'border-[#F4BE2C]/40 bg-[#0B1B36]'
-                                  : 'border-white/10 bg-[#07152B]'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
-                                <span
-                                  className={`font-semibold ${
-                                    isOwn ? 'text-[#F4BE2C]' : 'text-white'
-                                  }`}
-                                >
-                                  {isOwn
-                                    ? profile?.fullName ?? 'You'
-                                    : `Member #${msg.sender_id.slice(0, 6)}`}
-                                </span>
-                                <span className="font-mono-tabular">
-                                  {formatDateTime(msg.created_at)}
-                                </span>
-                              </div>
-                              <p className="mt-1.5 whitespace-pre-wrap leading-relaxed text-[#E2E8F0]">
-                                {msg.body}
-                              </p>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
-
-                    {/* Composer */}
-                    <form
-                      onSubmit={(e) => void handleSendChat(e)}
-                      className="border-t border-white/10 bg-[#07152B] p-4"
-                    >
-                      {selectedRoom?.is_locked ? (
-                        <p className="text-xs text-amber-200">
-                          This room is currently locked by an administrator (read-only).
-                        </p>
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            maxLength={2000}
-                            value={chatDraft}
-                            onChange={(e) => setChatDraft(e.target.value)}
-                            aria-label="Message input"
-                            placeholder={`Message ${selectedRoom?.name ?? 'channel'}...`}
-                            className="h-11 min-w-0 flex-1 rounded-lg border border-white/15 bg-[#030B1C] px-3.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#F4BE2C] focus:outline-none"
-                          />
-                          <button
-                            type="submit"
-                            disabled={!chatDraft.trim() || isSendingChat}
-                            className="inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-lg bg-[#F4BE2C] px-4 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] disabled:opacity-50 cursor-pointer"
-                          >
-                            <Send className="h-4 w-4" aria-hidden="true" />
-                            <span className="hidden sm:inline">
-                              {isSendingChat ? 'Sending...' : 'Send'}
-                            </span>
-                          </button>
-                        </div>
-                      )}
-                    </form>
-                  </>
-                )}
+              <div>
+                <h1 className="font-display text-2xl font-bold text-[#030B1C]">
+                  Live TradingView &amp; Package Chat
+                </h1>
+                <p className="mt-1 text-sm text-[#475569]">
+                  Real-time package discussion strictly isolated by database RLS to your active
+                  membership tier.
+                </p>
               </div>
+
+              <LearnerLiveTradingChatWorkspace
+                currentUserId={profile?.id ?? ''}
+                currentUserName={profile?.fullName ?? 'You'}
+                activeMembership={activeMembership}
+                activePackage={activePackage}
+                chatRooms={chatRooms}
+                selectedRoomId={selectedRoomId}
+                onSelectRoom={setSelectedRoomId}
+                selectedRoom={selectedRoom}
+                roomMessages={roomMessages}
+                participantsMap={participantsMap}
+                isLoadingMessages={isLoadingMessages}
+                chatError={chatError}
+                chatDraft={chatDraft}
+                onChangeDraft={setChatDraft}
+                isSendingChat={isSendingChat}
+                failedDraft={failedDraft}
+                onSendChat={handleSendChat}
+                onRefreshRoom={async () => {
+                  if (selectedRoomId) {
+                    await loadSelectedRoomMessages(selectedRoomId);
+                  }
+                }}
+              />
             </div>
           )}
 

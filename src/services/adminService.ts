@@ -4,7 +4,7 @@ import { AccountRole, ApprovalStatus } from '../types';
 export type CourseLevelDb = 'Foundation' | 'Technical Analysis' | 'Execution & Mindset';
 export type LessonContentType = 'video' | 'article' | 'pdf' | 'chart_study';
 export type EnrollmentStatus = 'active' | 'completed' | 'revoked';
-export type ChatRoomScope = 'general' | 'course';
+export type ChatRoomScope = 'general' | 'course' | 'package';
 export type ModerationStatus = 'visible' | 'hidden' | 'removed';
 export type ResourceTypeDb = 'document' | 'template' | 'video' | 'worksheet' | 'external_link';
 export type ResourceAccessLevel =
@@ -108,6 +108,8 @@ export interface AdminChatRoomRow {
   description: string;
   room_scope: ChatRoomScope;
   course_id: string | null;
+  package_id?: string | null;
+  is_system_room?: boolean;
   is_active: boolean;
   is_locked: boolean;
   created_by: string | null;
@@ -296,9 +298,9 @@ export async function fetchAdminSnapshot(): Promise<AdminPortalSnapshot> {
     client
       .from('chat_rooms')
       .select(
-        'id, slug, name, description, room_scope, course_id, is_active, is_locked, created_by, created_at, updated_at'
+        'id, slug, name, description, room_scope, course_id, package_id, is_system_room, is_active, is_locked, created_by, created_at, updated_at'
       )
-      .order('created_at', { ascending: false }),
+      .order('created_at', { ascending: true }),
     client
       .from('chat_messages')
       .select(
@@ -335,9 +337,32 @@ export async function fetchAdminSnapshot(): Promise<AdminPortalSnapshot> {
   if (progressRes.error) {
     throw mapDbError(progressRes.error, 'Failed to query public.lesson_progress.');
   }
+
+  let chatRoomsData: AdminChatRoomRow[] = [];
   if (roomsRes.error) {
-    throw mapDbError(roomsRes.error, 'Failed to query public.chat_rooms.');
+    const errMsg = (roomsRes.error.message ?? '').toLowerCase();
+    if (
+      roomsRes.error.code === '42703' ||
+      roomsRes.error.code === 'PGRST204' ||
+      (errMsg.includes('column') && errMsg.includes('does not exist'))
+    ) {
+      const fallbackRoomsRes = await client
+        .from('chat_rooms')
+        .select(
+          'id, slug, name, description, room_scope, course_id, is_active, is_locked, created_by, created_at, updated_at'
+        )
+        .order('created_at', { ascending: true });
+      if (fallbackRoomsRes.error) {
+        throw mapDbError(fallbackRoomsRes.error, 'Failed to query public.chat_rooms.');
+      }
+      chatRoomsData = (fallbackRoomsRes.data ?? []) as AdminChatRoomRow[];
+    } else {
+      throw mapDbError(roomsRes.error, 'Failed to query public.chat_rooms.');
+    }
+  } else {
+    chatRoomsData = (roomsRes.data ?? []) as AdminChatRoomRow[];
   }
+
   if (messagesRes.error) {
     throw mapDbError(messagesRes.error, 'Failed to query public.chat_messages.');
   }
@@ -355,7 +380,7 @@ export async function fetchAdminSnapshot(): Promise<AdminPortalSnapshot> {
     lessons: (lessonsRes.data ?? []) as AdminLessonRow[],
     enrollments: (enrollmentsRes.data ?? []) as AdminEnrollmentRow[],
     lessonProgress: (progressRes.data ?? []) as AdminLessonProgressRow[],
-    chatRooms: (roomsRes.data ?? []) as AdminChatRoomRow[],
+    chatRooms: chatRoomsData,
     chatMessages: (messagesRes.data ?? []) as AdminChatMessageRow[],
     resources: (resourcesRes.data ?? []) as AdminResourceRow[],
   };
@@ -963,6 +988,35 @@ export async function moderateChatMessage(input: {
 
   if (error) {
     throw mapDbError(error, 'Failed to moderate chat message.');
+  }
+  return data as AdminChatMessageRow;
+}
+
+export async function postAdminChatMessage(input: {
+  roomId: string;
+  senderId: string;
+  body: string;
+}): Promise<AdminChatMessageRow> {
+  const client = requireClient();
+  const trimmed = input.body.trim();
+  if (!trimmed) {
+    throw new Error('Message cannot be empty.');
+  }
+
+  const { data, error } = await client
+    .from('chat_messages')
+    .insert({
+      room_id: input.roomId,
+      sender_id: input.senderId,
+      body: trimmed,
+    })
+    .select(
+      'id, room_id, sender_id, body, moderation_status, moderated_by, moderated_at, moderation_reason, created_at, updated_at'
+    )
+    .single();
+
+  if (error) {
+    throw mapDbError(error, 'Failed to send administrator message.');
   }
   return data as AdminChatMessageRow;
 }

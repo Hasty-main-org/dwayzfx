@@ -177,6 +177,7 @@ export const AdminLearnerDirectorySection: React.FC<
   const [enrollStatus, setEnrollStatus] = useState<EnrollmentStatus>('active');
   const [isSavingEnrollment, setIsSavingEnrollment] = useState(false);
   const [busyPackageId, setBusyPackageId] = useState<string | null>(null);
+  const [switchNote, setSwitchNote] = useState('');
 
   // Payment Verification Modal State
   const [paymentModal, setPaymentModal] = useState<PaymentModalState | null>(null);
@@ -284,9 +285,27 @@ export const AdminLearnerDirectorySection: React.FC<
     [membershipSnapshot, selectedLearner]
   );
 
-  const selectedActiveMemberships = useMemo(
-    () => selectedMemberships.filter((m) => isMembershipCurrentlyActive(m)),
+  const selectedActiveMembership = useMemo(
+    () => selectedMemberships.find((m) => isMembershipCurrentlyActive(m)) ?? null,
     [selectedMemberships]
+  );
+
+  const selectedActivePackage = useMemo(
+    () =>
+      selectedActiveMembership
+        ? packageById.get(selectedActiveMembership.package_id) ?? null
+        : null,
+    [selectedActiveMembership, packageById]
+  );
+
+  const selectedLatestMembership = selectedActiveMembership ?? selectedMemberships[0] ?? null;
+  const selectedLatestPackage = selectedLatestMembership
+    ? packageById.get(selectedLatestMembership.package_id) ?? null
+    : null;
+
+  const selectedActiveMemberships = useMemo(
+    () => (selectedActiveMembership ? [selectedActiveMembership] : []),
+    [selectedActiveMembership]
   );
 
   const selectedPayments = useMemo(
@@ -330,11 +349,12 @@ export const AdminLearnerDirectorySection: React.FC<
     [selectedPayments]
   );
 
-  const activePackageCountForUser = (userId: string) => {
-    if (!membershipSnapshot) return 0;
-    return membershipSnapshot.memberships.filter(
+  const activePackageForUser = (userId: string): MembershipPackageRow | null => {
+    if (!membershipSnapshot) return null;
+    const activeRow = membershipSnapshot.memberships.find(
       (m) => m.user_id === userId && isMembershipCurrentlyActive(m)
-    ).length;
+    );
+    return activeRow ? packageById.get(activeRow.package_id) ?? null : null;
   };
 
   const getLatestMembershipForPackage = (packageId: string): MemberMembershipRow | null => {
@@ -452,7 +472,8 @@ export const AdminLearnerDirectorySection: React.FC<
   const openPaymentVerificationModal = (
     learner: AdminProfileRow,
     pkg: MembershipPackageRow,
-    upgradeRequest: UpgradeRequestRow | null = null
+    upgradeRequest: UpgradeRequestRow | null = null,
+    adminNoteOverride?: string
   ) => {
     setPaymentModal({ learner, pkg, upgradeRequest });
     setPaymentMode('verify_activate');
@@ -468,17 +489,19 @@ export const AdminLearnerDirectorySection: React.FC<
     setPayerPhone(upgradeRequest?.preferred_contact ?? '');
     setPaidAtInput(toLocalDateTimeInputValue());
     setExpiresAtInput('');
-    setVerificationNotes(
-      upgradeRequest
+    const noteText =
+      adminNoteOverride?.trim() ||
+      (upgradeRequest
         ? `Verified from learner request (${upgradeRequest.id.slice(0, 8)}).`
-        : ''
-    );
+        : '');
+    setVerificationNotes(noteText);
     setPaymentFormError(null);
   };
 
   const handleAssignFreeCourse = async (
     learner: AdminProfileRow,
-    pkg: MembershipPackageRow
+    pkg: MembershipPackageRow,
+    optionalNote?: string
   ) => {
     setBusyPackageId(pkg.id);
     try {
@@ -488,13 +511,17 @@ export const AdminLearnerDirectorySection: React.FC<
       await assignFreePackageMembership({
         userId: learner.id,
         packageId: pkg.id,
+        reason:
+          optionalNote?.trim() ||
+          `Switched to ${pkg.name} (${pkg.code}) by administrator.`,
         hasOtherActiveMemberships: hasOtherActive,
         supportsMultiMembership,
       });
       await onRefresh();
+      setSwitchNote('');
       onNotify(
         'success',
-        `Activated "${pkg.name}" independently for ${learner.full_name}.`
+        `Switched ${learner.full_name} to "${pkg.name}". Previous active membership superseded.`
       );
     } catch (err) {
       onNotify(
@@ -513,17 +540,17 @@ export const AdminLearnerDirectorySection: React.FC<
   ) => {
     const actionLabel =
       nextStatus === 'suspended'
-        ? 'Suspend Course Membership'
+        ? 'Suspend Package Membership'
         : nextStatus === 'revoked'
-          ? 'Revoke Course Membership'
-          : 'Restore Course Membership';
+          ? 'Revoke Package Membership'
+          : 'Restore Package Membership';
 
     onRequestConfirm({
       title: `${actionLabel}: ${pkg.name}`,
       description:
         nextStatus === 'active'
-          ? `Restoring "${pkg.name}" for ${learner.full_name} reactivates access only to "${pkg.name}" without affecting other courses.`
-          : `${nextStatus === 'suspended' ? 'Suspending' : 'Revoking'} "${pkg.name}" removes ${learner.full_name}'s access only to "${pkg.name}" (lessons, resources, and chat room) while keeping all other course memberships intact.`,
+          ? `Restoring "${pkg.name}" for ${learner.full_name} activates it as their sole active package and supersedes any other active tier.`
+          : `${nextStatus === 'suspended' ? 'Suspending' : 'Revoking'} "${pkg.name}" immediately removes ${learner.full_name}'s access to lessons, resources, and the "${pkg.name}" chat room.`,
       confirmLabel: actionLabel,
       tone: nextStatus === 'active' ? 'gold' : 'danger',
       showReasonField: true,
@@ -556,10 +583,10 @@ export const AdminLearnerDirectorySection: React.FC<
     pkgName: string
   ) => {
     onRequestConfirm({
-      title: `Verify Payment & Activate ${pkgName}`,
+      title: `Verify Payment & Switch to ${pkgName}`,
       description: `Verify payment reference "${payment.external_reference}" (${formatPackagePriceUgx(
         payment.amount_ugx
-      )}) and activate "${pkgName}" for ${learner.full_name}? Other active course memberships will remain untouched.`,
+      )}) and activate "${pkgName}" for ${learner.full_name}? Any previously active package will be superseded immediately.`,
       confirmLabel: 'Verify & Activate',
       tone: 'gold',
       showReasonField: true,
@@ -573,7 +600,7 @@ export const AdminLearnerDirectorySection: React.FC<
         await onRefresh();
         onNotify(
           'success',
-          `Verified payment ${payment.external_reference} and activated ${pkgName}.`
+          `Verified payment ${payment.external_reference} and switched ${learner.full_name} to ${pkgName}.`
         );
       },
     });
@@ -681,9 +708,10 @@ export const AdminLearnerDirectorySection: React.FC<
         });
         await onRefresh();
         setPaymentModal(null);
+        setSwitchNote('');
         onNotify(
           'success',
-          `Verified payment (${cleanRef}) and activated "${pkg.name}" for ${learner.full_name}.`
+          `Verified payment (${cleanRef}) and switched ${learner.full_name} to "${pkg.name}".`
         );
       } else {
         await recordPendingPayment({
@@ -723,7 +751,7 @@ export const AdminLearnerDirectorySection: React.FC<
       <AdminSectionHeader
         eyebrow="Member Governance"
         title="Learner & Membership Management"
-        description="Inspect learner profiles, manage independent course memberships (Free Course, Full Course, Psychological Course), verify manual payments, and review full audit history."
+        description="Inspect learner profiles, manage single-active-package memberships (Free Course, Psychological Course, Full Course), verify manual payments, and review full audit history."
         actions={
           <button
             type="button"
@@ -803,14 +831,14 @@ export const AdminLearnerDirectorySection: React.FC<
                 <tr>
                   <th className="px-4 py-3.5">Learner</th>
                   <th className="px-4 py-3.5">Status</th>
-                  <th className="px-4 py-3.5">Packages</th>
+                  <th className="px-4 py-3.5">Active Package</th>
                   <th className="px-4 py-3.5 text-right">Joined</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/10">
                 {filteredLearners.map((learner) => {
                   const isSelected = selectedLearner?.id === learner.id;
-                  const pkgCount = activePackageCountForUser(learner.id);
+                  const activePkg = activePackageForUser(learner.id);
                   const enrCount = activeEnrollmentCount(learner.id);
                   return (
                     <tr
@@ -827,17 +855,22 @@ export const AdminLearnerDirectorySection: React.FC<
                         <p className="mt-0.5 font-mono-tabular text-xs text-[#94A3B8]">
                           {learner.email}
                         </p>
-                        {learner.enrolled_track && (
-                          <p className="mt-1 truncate text-[11px] text-[#F4BE2C]">
-                            {learner.enrolled_track}
-                          </p>
-                        )}
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap">
                         <ApprovalStatusIndicator status={learner.approval_status} />
                       </td>
-                      <td className="px-4 py-3.5 font-mono-tabular text-xs text-[#CBD5E1]">
-                        {membershipSnapshot ? pkgCount : enrCount}
+                      <td className="px-4 py-3.5 text-xs">
+                        {membershipSnapshot ? (
+                          activePkg ? (
+                            <span className="inline-flex items-center rounded border border-[#F4BE2C]/35 bg-[#F4BE2C]/10 px-2 py-0.5 font-semibold text-[#F4BE2C] whitespace-nowrap">
+                              {activePkg.name}
+                            </span>
+                          ) : (
+                            <span className="text-[#64748B]">None</span>
+                          )
+                        ) : (
+                          <span className="font-mono-tabular text-[#CBD5E1]">{enrCount}</span>
+                        )}
                       </td>
                       <td className="px-4 py-3.5 text-right font-mono-tabular text-xs text-[#94A3B8] whitespace-nowrap">
                         {formatAdminDate(learner.created_at)}
@@ -873,9 +906,9 @@ export const AdminLearnerDirectorySection: React.FC<
                 {/* Summary Stats */}
                 <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
                   <div>
-                    <p className="text-[#94A3B8]">Active Courses</p>
-                    <p className="mt-1 font-mono-tabular text-lg font-bold text-[#F4BE2C]">
-                      {selectedActiveMemberships.length}
+                    <p className="text-[#94A3B8]">Active Package</p>
+                    <p className="mt-1 truncate text-sm font-bold text-[#F4BE2C]">
+                      {selectedActivePackage?.name ?? 'None'}
                     </p>
                   </div>
                   <div>
@@ -946,7 +979,7 @@ export const AdminLearnerDirectorySection: React.FC<
                 </div>
 
                 {/* ========================================================= */}
-                {/* MEMBERSHIP MANAGEMENT (INDEPENDENT COURSE PRODUCTS)       */}
+                {/* MEMBERSHIP MANAGEMENT (STRICTLY ONE ACTIVE PACKAGE)       */}
                 {/* ========================================================= */}
                 <section
                   aria-label="Membership Management"
@@ -956,49 +989,86 @@ export const AdminLearnerDirectorySection: React.FC<
                     <div>
                       <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#F4BE2C] uppercase">
                         <Layers className="h-4 w-4" aria-hidden="true" />
-                        <span>Membership Management</span>
+                        <span>Membership Management (Single Active Package)</span>
                       </div>
                       <p className="mt-1 text-xs text-[#94A3B8]">
-                        Every course is an independent membership with zero automatic bundling. Paid
-                        courses require verified manual payment before activation.
+                        Every approved learner holds strictly one active package at a time. Switching
+                        packages immediately supersedes the previous package and revokes prior room
+                        and curriculum access at database RLS level. Paid tiers require verified
+                        payment.
                       </p>
                     </div>
                   </div>
 
-                  {/* Active Package Badges */}
-                  <div className="rounded-xl border border-white/10 bg-[#030B1C] p-3.5">
-                    <p className="text-[11px] font-semibold tracking-wider text-[#94A3B8] uppercase">
-                      Currently Active Memberships
-                    </p>
-                    {selectedActiveMemberships.length === 0 ? (
-                      <p className="mt-1.5 text-xs text-[#CBD5E1]">
-                        No active course memberships assigned.
+                  {/* Current Active Package Card */}
+                  <div className="rounded-xl border border-white/10 bg-[#030B1C] p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[11px] font-semibold tracking-wider text-[#94A3B8] uppercase">
+                        Current Active Package
                       </p>
-                    ) : (
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {selectedActiveMemberships.map((m) => {
-                          const pkg = packageById.get(m.package_id);
-                          return (
-                            <span
-                              key={m.id}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/35 bg-emerald-950/50 px-2.5 py-1 text-xs font-semibold text-emerald-200"
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>{pkg?.name ?? 'Course Package'}</span>
-                              <span className="font-mono-tabular text-[11px] text-emerald-300/90">
-                                ({formatPackagePriceUgx(pkg?.price_ugx ?? 0)})
-                              </span>
+                      <span
+                        className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
+                          formatMembershipStatusLabel(selectedLatestMembership).toneClass
+                        }`}
+                      >
+                        {formatMembershipStatusLabel(selectedLatestMembership).label}
+                      </span>
+                    </div>
+
+                    {selectedLatestMembership && selectedLatestPackage ? (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-base font-bold text-white">
+                              {selectedLatestPackage.name}
                             </span>
-                          );
-                        })}
-                      </div>
+                            <span className="rounded border border-[#F4BE2C]/35 bg-[#F4BE2C]/10 px-2 py-0.5 font-mono-tabular text-[11px] font-semibold text-[#F4BE2C]">
+                              {formatPackagePriceUgx(selectedLatestPackage.price_ugx)}
+                            </span>
+                            <span className="font-mono-tabular text-[11px] text-[#64748B]">
+                              ({selectedLatestPackage.code})
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2 border-t border-white/10 pt-2.5 text-[11px] text-[#94A3B8] sm:grid-cols-3">
+                          <div>
+                            <span className="text-[#64748B]">Started: </span>
+                            <span className="font-mono-tabular text-[#CBD5E1]">
+                              {formatAdminDate(selectedLatestMembership.started_at)}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[#64748B]">Expires: </span>
+                            <span className="font-mono-tabular text-[#CBD5E1]">
+                              {selectedLatestMembership.expires_at
+                                ? formatAdminDate(selectedLatestMembership.expires_at)
+                                : 'Ongoing'}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[#64748B]">Payment Ref: </span>
+                            <span className="font-mono-tabular text-[#CBD5E1]">
+                              {selectedLatestMembership.payment_record_id
+                                ? paymentById.get(selectedLatestMembership.payment_record_id)
+                                    ?.external_reference ?? 'Verified'
+                                : '—'}
+                            </span>
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <p className="text-xs text-[#CBD5E1]">
+                        No membership package assigned yet. Approve the learner or switch them to a
+                        package below.
+                      </p>
                     )}
                   </div>
 
                   {selectedLearner.approval_status !== 'approved' && (
                     <div className="rounded-xl border border-amber-400/35 bg-amber-950/35 px-3.5 py-2.5 text-xs text-amber-100">
-                      Approve this learner account first before activating or modifying course
-                      memberships.
+                      Approve this learner account first before switching or activating membership
+                      packages.
                     </div>
                   )}
 
@@ -1009,7 +1079,99 @@ export const AdminLearnerDirectorySection: React.FC<
                     </div>
                   ) : (
                     <>
-                      {/* Independent Course Product Cards */}
+                      {/* Direct 3-Tier Package Switch Console */}
+                      <div className="rounded-xl border border-white/10 bg-[#030B1C] p-4 space-y-3">
+                        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                          <p className="text-[11px] font-bold tracking-wider text-[#F4BE2C] uppercase">
+                            Switch Learner Package
+                          </p>
+                          <p className="text-[11px] text-[#94A3B8]">
+                            Free Course applies directly; Paid tiers require payment verification.
+                          </p>
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="admin-switch-note"
+                            className="block text-[11px] font-semibold text-[#CBD5E1]"
+                          >
+                            Optional Administrative Note
+                          </label>
+                          <input
+                            id="admin-switch-note"
+                            type="text"
+                            value={switchNote}
+                            onChange={(e) => setSwitchNote(e.target.value)}
+                            placeholder="Optional note recorded in membership audit history..."
+                            className="mt-1 h-9 w-full rounded-lg border border-white/15 bg-[#07152B] px-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#F4BE2C] focus:outline-none"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                          {OFFICIAL_COURSE_CATALOG.map((meta) => {
+                            const dbPkg = packageByCode.get(meta.code) ?? null;
+                            const isCurrentlyActive = Boolean(
+                              dbPkg && selectedActivePackage?.id === dbPkg.id
+                            );
+                            const isApprovedLearner =
+                              selectedLearner.approval_status === 'approved';
+                            const isBusy = Boolean(dbPkg && busyPackageId === dbPkg.id);
+                            const openReq = dbPkg
+                              ? selectedOpenRequests.find(
+                                  (r) => r.requested_package_id === dbPkg.id
+                                ) ?? null
+                              : null;
+
+                            return (
+                              <button
+                                key={meta.code}
+                                type="button"
+                                disabled={!dbPkg || !isApprovedLearner || isCurrentlyActive || isBusy}
+                                onClick={() => {
+                                  if (!dbPkg) return;
+                                  if (meta.code === 'free_pool') {
+                                    void handleAssignFreeCourse(
+                                      selectedLearner,
+                                      dbPkg,
+                                      switchNote
+                                    );
+                                  } else {
+                                    openPaymentVerificationModal(
+                                      selectedLearner,
+                                      dbPkg,
+                                      openReq,
+                                      switchNote
+                                    );
+                                  }
+                                }}
+                                className={`flex flex-col items-start justify-between rounded-xl border p-3 text-left transition-colors ${
+                                  isCurrentlyActive
+                                    ? 'border-emerald-400/45 bg-emerald-950/40 text-emerald-100 cursor-default'
+                                    : !dbPkg || !isApprovedLearner || isBusy
+                                      ? 'border-white/10 bg-[#07152B]/60 text-[#64748B] opacity-60 cursor-not-allowed'
+                                      : 'border-white/15 bg-[#0A1D3D] text-white hover:border-[#F4BE2C] cursor-pointer'
+                                }`}
+                              >
+                                <div className="flex w-full items-center justify-between gap-2">
+                                  <span className="text-xs font-bold">
+                                    {isCurrentlyActive
+                                      ? `Active: ${meta.name}`
+                                      : isBusy
+                                        ? 'Switching...'
+                                        : `Switch to ${meta.name}`}
+                                  </span>
+                                </div>
+                                <span className="mt-1 font-mono-tabular text-[11px] text-[#F4BE2C]">
+                                  {formatPackagePriceUgx(dbPkg?.price_ugx ?? meta.priceUgx)}
+                                  {meta.code === 'free_pool' ? ' · Direct' : ' · Verify Payment'}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Package Status & Governance Controls */}
                       <div className="space-y-3">
                         {displayPackageCatalog.map(({ meta, dbPackage }) => {
                           const membership = dbPackage
@@ -1173,7 +1335,8 @@ export const AdminLearnerDirectorySection: React.FC<
                                                 )
                                               : void handleAssignFreeCourse(
                                                   selectedLearner,
-                                                  dbPackage
+                                                  dbPackage,
+                                                  switchNote
                                                 )
                                           }
                                           className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#F4BE2C] px-3 py-1.5 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] disabled:opacity-45 cursor-pointer"
@@ -1181,12 +1344,12 @@ export const AdminLearnerDirectorySection: React.FC<
                                           <Check className="h-3.5 w-3.5" aria-hidden="true" />
                                           <span>
                                             {isBusy
-                                              ? 'Working...'
+                                              ? 'Switching...'
                                               : membership &&
                                                   (membership.status === 'suspended' ||
                                                     membership.status === 'revoked')
                                                 ? 'Restore Free Course'
-                                                : 'Assign Free Course'}
+                                                : 'Switch to Free Course'}
                                           </span>
                                         </button>
                                       )}
@@ -1201,7 +1364,8 @@ export const AdminLearnerDirectorySection: React.FC<
                                             openPaymentVerificationModal(
                                               selectedLearner,
                                               dbPackage,
-                                              openReq
+                                              openReq,
+                                              switchNote
                                             )
                                           }
                                           className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#F4BE2C] px-3 py-1.5 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] disabled:opacity-45 cursor-pointer"
@@ -1210,7 +1374,7 @@ export const AdminLearnerDirectorySection: React.FC<
                                             className="h-3.5 w-3.5"
                                             aria-hidden="true"
                                           />
-                                          <span>Verify Payment & Activate</span>
+                                          <span>Verify Payment & Switch</span>
                                         </button>
                                       )}
 
@@ -1503,7 +1667,9 @@ export const AdminLearnerDirectorySection: React.FC<
                                     <span className="font-semibold text-white capitalize">
                                       {item.action.replace(/_/g, ' ')}:{' '}
                                       <span className="text-[#F4BE2C]">
-                                        {toPkg?.name ?? fromPkg?.name ?? 'Course Membership'}
+                                        {fromPkg && toPkg && fromPkg.id !== toPkg.id
+                                          ? `${fromPkg.name} → ${toPkg.name}`
+                                          : toPkg?.name ?? fromPkg?.name ?? 'Course Membership'}
                                       </span>
                                     </span>
                                     <span className="font-mono-tabular text-[11px] text-[#94A3B8]">
@@ -1665,9 +1831,11 @@ export const AdminLearnerDirectorySection: React.FC<
 
             <form onSubmit={(e) => void handleSubmitPaymentModal(e)} className="mt-4 space-y-4">
               <div className="rounded-xl border border-[#F4BE2C]/30 bg-[#030B1C] p-3 text-xs leading-relaxed text-[#CBD5E1]">
-                Paid courses cannot be activated without verified payment. Recording a payment as{' '}
+                Paid courses require verified manual payment before activation. Verifying and
+                activating <strong className="text-white">{paymentModal.pkg.name}</strong>{' '}
+                immediately supersedes any previous active package for this learner. Recording as{' '}
                 <strong className="text-white">Pending Verification</strong> logs the reference
-                without unlocking course access until an administrator verifies it.
+                without switching package access.
               </div>
 
               {/* Action Mode */}

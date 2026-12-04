@@ -78,17 +78,7 @@ export const OFFICIAL_COURSE_CATALOG: OfficialCourseProductMeta[] = [
     roomSlug: 'general-community-chat',
     roomName: 'General Community Chat',
     shortDescription:
-      'Foundational Forex orientation lessons, public academy resources, and the General Community Chat.',
-  },
-  {
-    code: 'full_course',
-    name: 'Full Course',
-    priceUgx: 200000,
-    badgeLabel: 'FULL COURSE',
-    roomSlug: 'full-course-chat',
-    roomName: 'Full Course Chat',
-    shortDescription:
-      'Complete technical & execution curriculum covering market structure, supply & demand, fair value gaps, and risk management.',
+      'Default entry lobby assigned on approval. Includes foundational Forex orientation lessons, public resources, and General Community Chat.',
   },
   {
     code: 'psychological_course',
@@ -98,7 +88,17 @@ export const OFFICIAL_COURSE_CATALOG: OfficialCourseProductMeta[] = [
     roomSlug: 'psychological-course-chat',
     roomName: 'Psychological Course Chat',
     shortDescription:
-      'Independent trading psychology & execution discipline curriculum covering emotional control, drawdown recovery, and rule adherence.',
+      'Specialized trading psychology & execution discipline curriculum covering emotional control, drawdown recovery, and Psychological Course Chat.',
+  },
+  {
+    code: 'full_course',
+    name: 'Full Course',
+    priceUgx: 200000,
+    badgeLabel: 'FULL COURSE',
+    roomSlug: 'full-course-chat',
+    roomName: 'Full Course Chat',
+    shortDescription:
+      'Complete technical & execution curriculum covering market structure, supply & demand, fair value gaps, risk management, and Full Course Chat.',
   },
 ];
 
@@ -230,6 +230,12 @@ export interface AdminMembershipSnapshot {
   history: MembershipHistoryRow[];
 }
 
+export interface RoomParticipantInfo {
+  user_id: string;
+  display_name: string;
+  is_admin: boolean;
+}
+
 export interface AdminMembershipLoadResult {
   snapshot: AdminMembershipSnapshot | null;
   supportsMultiMembership: boolean;
@@ -319,13 +325,13 @@ function mapMembershipDbError(
     );
   }
   if (error.code === '23505') {
-    if (msg.includes('uq_member_memberships_one_active_per_user') && !msg.includes('_package')) {
+    if (msg.includes('uq_member_memberships_one_active_per_user')) {
       return new Error(
-        'Database still enforces single-package uniqueness from migration 0003. Apply migration 0005_independent_course_memberships.sql to enable simultaneous independent courses.'
+        'A learner can only hold one active package at a time. Switch packages instead of creating a duplicate active membership.'
       );
     }
     if (msg.includes('uq_upgrade_requests_one_open_per_user')) {
-      return new Error('An open access request already exists for this course.');
+      return new Error('An open upgrade request already exists for this learner.');
     }
     return new Error(`Duplicate record conflict: ${msg}`);
   }
@@ -443,7 +449,7 @@ export async function fetchAdminMembershipSnapshot(): Promise<AdminMembershipLoa
     throw mapMembershipDbError(firstFatal, 'Failed to load membership and payment records.');
   }
 
-  const supportsMultiMembership = !isMissingColumnError(roomColumnProbeRes.error);
+  const hasPackageRoomSupport = !isMissingColumnError(roomColumnProbeRes.error);
 
   return {
     snapshot: {
@@ -454,10 +460,10 @@ export async function fetchAdminMembershipSnapshot(): Promise<AdminMembershipLoa
       upgradeRequests: (requestsRes.data ?? []) as UpgradeRequestRow[],
       history: (historyRes.data ?? []) as MembershipHistoryRow[],
     },
-    supportsMultiMembership,
-    schemaWarning: supportsMultiMembership
+    supportsMultiMembership: hasPackageRoomSupport,
+    schemaWarning: hasPackageRoomSupport
       ? null
-      : 'Migration 0005_independent_course_memberships.sql is not yet applied. Single-package rules from 0003 are still active on the database; apply 0005 to allow multiple simultaneous independent courses, individual suspend/restore, and package-bound chat rooms.',
+      : 'Migrations 0004/0005 for package-bound chat rooms and Realtime participant lookup are pending on the database.',
   };
 }
 
@@ -465,50 +471,29 @@ export async function assignFreePackageMembership(input: {
   userId: string;
   packageId: string;
   reason?: string;
-  hasOtherActiveMemberships: boolean;
-  supportsMultiMembership: boolean;
+  hasOtherActiveMemberships?: boolean;
+  supportsMultiMembership?: boolean;
 }): Promise<MemberMembershipRow> {
   const client = requireClient();
   const reason =
-    input.reason?.trim() || 'Free Course membership activated by administrator.';
+    input.reason?.trim() || 'Switched to Free Course (free_pool) by administrator.';
 
-  const rpcPayload = {
+  const { data, error } = await client.rpc('admin_assign_membership', {
     p_user_id: input.userId,
     p_package_id: input.packageId,
     p_reason: reason,
     p_payment_record_id: null,
     p_upgrade_request_id: null,
     p_expires_at: null,
-  };
+  });
 
-  const { data, error } = await client.rpc(
-    'admin_activate_independent_membership',
-    rpcPayload
-  );
-
-  if (!error && data) {
-    return data as MemberMembershipRow;
-  }
-
-  if (error && !isMissingRpcError(error)) {
-    throw mapMembershipDbError(error, 'Failed to activate Free Course membership.');
-  }
-
-  // Fallback ONLY if learner has no conflicting active packages (never silently overwrite 0003 memberships)
-  if (!input.supportsMultiMembership && input.hasOtherActiveMemberships) {
-    throw new Error(
-      'Cannot assign Free Course alongside another active course until migration 0005_independent_course_memberships.sql is applied.'
-    );
-  }
-
-  const fallback = await client.rpc('admin_assign_membership', rpcPayload);
-  if (fallback.error) {
+  if (error) {
     throw mapMembershipDbError(
-      fallback.error,
-      'Failed to assign Free Course membership.'
+      error,
+      'Failed to switch learner to Free Course membership.'
     );
   }
-  return fallback.data as MemberMembershipRow;
+  return data as MemberMembershipRow;
 }
 
 export async function recordPendingPayment(input: {
@@ -553,7 +538,7 @@ export async function recordPendingPayment(input: {
   if (error) {
     throw mapMembershipDbError(
       error,
-      'Failed to record pending payment (no course access granted).'
+      'Failed to record pending payment (no package access granted).'
     );
   }
   return data as PaymentRecordRow;
@@ -572,16 +557,10 @@ export async function verifyAndActivatePaidMembership(input: {
   upgradeRequestId?: string | null;
   verificationNotes?: string;
   expiresAt?: string | null;
-  hasOtherActiveMemberships: boolean;
-  supportsMultiMembership: boolean;
+  hasOtherActiveMemberships?: boolean;
+  supportsMultiMembership?: boolean;
 }): Promise<MemberMembershipRow> {
   const client = requireClient();
-
-  if (!input.supportsMultiMembership && input.hasOtherActiveMemberships) {
-    throw new Error(
-      'This learner already holds another active course. Apply migration 0005_independent_course_memberships.sql before activating multiple independent courses simultaneously.'
-    );
-  }
 
   const ref = input.externalReference.trim();
   if (ref.length < 2) {
@@ -591,7 +570,7 @@ export async function verifyAndActivatePaidMembership(input: {
   const cleanAmount = Math.max(0, Math.round(input.amountUgx));
   if (input.paymentMethod !== 'waiver' && cleanAmount < input.packagePriceUgx) {
     throw new Error(
-      `Verified payment amount (${formatPackagePriceUgx(cleanAmount)}) is below course price (${formatPackagePriceUgx(input.packagePriceUgx)}).`
+      `Verified payment amount (${formatPackagePriceUgx(cleanAmount)}) is below package price (${formatPackagePriceUgx(input.packagePriceUgx)}).`
     );
   }
 
@@ -610,7 +589,7 @@ export async function verifyAndActivatePaidMembership(input: {
   });
 
   if (error) {
-    throw mapMembershipDbError(error, 'Failed to verify payment and activate course.');
+    throw mapMembershipDbError(error, 'Failed to verify payment and activate package.');
   }
   return data as MemberMembershipRow;
 }
@@ -884,7 +863,7 @@ export async function fetchLearnerPortalSnapshot(
     }
     if (!supportsMultiMembership) {
       schemaWarning =
-        'Migration 0005_independent_course_memberships.sql is pending on the database.';
+        'Database migrations 0004/0005 for package-bound chat rooms and live participant names are pending.';
     }
   }
 
@@ -967,13 +946,39 @@ export async function fetchAuthorizedRoomMessages(
       'id, room_id, sender_id, body, moderation_status, moderated_by, moderated_at, moderation_reason, created_at, updated_at'
     )
     .eq('room_id', roomId)
-    .order('created_at', { ascending: true })
-    .limit(150);
+    .order('created_at', { ascending: false })
+    .limit(200);
 
   if (error) {
     throw mapMembershipDbError(error, 'Failed to load messages for this room.');
   }
-  return (data ?? []) as AdminChatMessageRow[];
+  return ((data ?? []) as AdminChatMessageRow[]).reverse();
+}
+
+export async function fetchRoomParticipants(
+  roomId: string
+): Promise<Map<string, RoomParticipantInfo>> {
+  const client = requireClient();
+  const map = new Map<string, RoomParticipantInfo>();
+  if (!roomId) return map;
+
+  const { data, error } = await client.rpc('get_room_participants', {
+    p_room_id: roomId,
+  });
+
+  if (error) {
+    if (isMissingRpcError(error)) {
+      return map;
+    }
+    return map;
+  }
+
+  for (const row of (data ?? []) as RoomParticipantInfo[]) {
+    if (row?.user_id) {
+      map.set(row.user_id, row);
+    }
+  }
+  return map;
 }
 
 export async function postLearnerChatMessage(input: {
