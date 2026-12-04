@@ -467,6 +467,68 @@ export async function fetchAdminMembershipSnapshot(): Promise<AdminMembershipLoa
   };
 }
 
+export async function switchLearnerPackageDirectly(input: {
+  userId: string;
+  packageId: string;
+  packageName?: string;
+  verificationNotes?: string;
+  paymentTimestamp?: string;
+  expiresAt?: string | null;
+  upgradeRequestId?: string | null;
+}): Promise<MemberMembershipRow> {
+  const client = requireClient();
+
+  if (input.expiresAt) {
+    const parsedExp = new Date(input.expiresAt);
+    if (Number.isNaN(parsedExp.getTime())) {
+      throw new Error('Please enter a valid expiry date or leave it blank.');
+    }
+    if (parsedExp.getTime() <= Date.now()) {
+      throw new Error('Optional expiry date must be in the future.');
+    }
+  }
+
+  let formattedPaidAt = '';
+  if (input.paymentTimestamp && input.paymentTimestamp.trim()) {
+    const parsedPaid = new Date(input.paymentTimestamp);
+    if (Number.isNaN(parsedPaid.getTime())) {
+      throw new Error('Please enter a valid payment timestamp or leave it blank.');
+    }
+    formattedPaidAt = parsedPaid.toISOString();
+  }
+
+  const baseNote =
+    input.verificationNotes?.trim() ||
+    `Switched to ${input.packageName || 'selected package'} by administrator.`;
+  const fullReason = formattedPaidAt
+    ? `${baseNote} (Payment timestamp: ${formattedPaidAt})`
+    : baseNote;
+
+  const { data, error } = await client.rpc('admin_assign_membership', {
+    p_user_id: input.userId,
+    p_package_id: input.packageId,
+    p_reason: fullReason,
+    p_payment_record_id: null,
+    p_upgrade_request_id: input.upgradeRequestId ?? null,
+    p_expires_at: input.expiresAt ? new Date(input.expiresAt).toISOString() : null,
+  });
+
+  if (error) {
+    if (
+      (error.message ?? '').toLowerCase().includes('require a verified payment record')
+    ) {
+      throw new Error(
+        'Database migration 0006_direct_admin_package_switch.sql is required on Supabase to switch paid packages directly without payment verification.'
+      );
+    }
+    throw mapMembershipDbError(
+      error,
+      `Failed to switch learner to ${input.packageName || 'selected package'}.`
+    );
+  }
+  return data as MemberMembershipRow;
+}
+
 export async function assignFreePackageMembership(input: {
   userId: string;
   packageId: string;
@@ -474,26 +536,13 @@ export async function assignFreePackageMembership(input: {
   hasOtherActiveMemberships?: boolean;
   supportsMultiMembership?: boolean;
 }): Promise<MemberMembershipRow> {
-  const client = requireClient();
-  const reason =
-    input.reason?.trim() || 'Switched to Free Course (free_pool) by administrator.';
-
-  const { data, error } = await client.rpc('admin_assign_membership', {
-    p_user_id: input.userId,
-    p_package_id: input.packageId,
-    p_reason: reason,
-    p_payment_record_id: null,
-    p_upgrade_request_id: null,
-    p_expires_at: null,
+  return switchLearnerPackageDirectly({
+    userId: input.userId,
+    packageId: input.packageId,
+    packageName: 'Free Course',
+    verificationNotes:
+      input.reason?.trim() || 'Switched to Free Course (free_pool) by administrator.',
   });
-
-  if (error) {
-    throw mapMembershipDbError(
-      error,
-      'Failed to switch learner to Free Course membership.'
-    );
-  }
-  return data as MemberMembershipRow;
 }
 
 export async function recordPendingPayment(input: {

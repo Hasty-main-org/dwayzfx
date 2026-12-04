@@ -30,7 +30,6 @@ import {
 } from '../../services/adminService';
 import {
   AdminMembershipSnapshot,
-  assignFreePackageMembership,
   formatPackagePriceUgx,
   formatPaymentMethodLabel,
   isMembershipCurrentlyActive,
@@ -44,6 +43,7 @@ import {
   rejectPaymentRecord,
   rejectUpgradeRequest,
   setIndividualMembershipStatus,
+  switchLearnerPackageDirectly,
   UpgradeRequestRow,
   verifyAndActivatePaidMembership,
   verifyExistingPaymentAndActivate,
@@ -81,13 +81,6 @@ interface PaymentModalState {
   learner: AdminProfileRow;
   pkg: MembershipPackageRow;
   upgradeRequest: UpgradeRequestRow | null;
-}
-
-function toLocalDateTimeInputValue(date = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
-    date.getHours()
-  )}:${pad(date.getMinutes())}`;
 }
 
 function formatMembershipStatusLabel(
@@ -178,8 +171,10 @@ export const AdminLearnerDirectorySection: React.FC<
   const [isSavingEnrollment, setIsSavingEnrollment] = useState(false);
   const [busyPackageId, setBusyPackageId] = useState<string | null>(null);
   const [switchNote, setSwitchNote] = useState('');
+  const [switchPaymentTimestamp, setSwitchPaymentTimestamp] = useState('');
+  const [switchExpiresAt, setSwitchExpiresAt] = useState('');
 
-  // Payment Verification Modal State
+  // Optional Manual Payment Recording Modal State
   const [paymentModal, setPaymentModal] = useState<PaymentModalState | null>(null);
   const [paymentMode, setPaymentMode] = useState<'verify_activate' | 'record_pending'>(
     'verify_activate'
@@ -189,7 +184,7 @@ export const AdminLearnerDirectorySection: React.FC<
   const [paymentReference, setPaymentReference] = useState('');
   const [payerName, setPayerName] = useState('');
   const [payerPhone, setPayerPhone] = useState('');
-  const [paidAtInput, setPaidAtInput] = useState(() => toLocalDateTimeInputValue());
+  const [paidAtInput, setPaidAtInput] = useState('');
   const [expiresAtInput, setExpiresAtInput] = useState('');
   const [verificationNotes, setVerificationNotes] = useState('');
   const [paymentFormError, setPaymentFormError] = useState<string | null>(null);
@@ -369,20 +364,6 @@ export const AdminLearnerDirectorySection: React.FC<
     return matches[0] ?? null;
   };
 
-  const getVerifiedPaymentForPackage = (
-    packageId: string,
-    minPriceUgx: number
-  ): PaymentRecordRow | null => {
-    return (
-      selectedPayments.find(
-        (p) =>
-          p.package_id === packageId &&
-          p.verification_status === 'verified' &&
-          (p.payment_method === 'waiver' || p.amount_ugx >= minPriceUgx)
-      ) ?? null
-    );
-  };
-
   const handleStatusChange = (
     learner: AdminProfileRow,
     nextStatus: ApprovalStatus
@@ -487,8 +468,8 @@ export const AdminLearnerDirectorySection: React.FC<
     setPaymentReference(upgradeRequest?.payment_reference ?? '');
     setPayerName(learner.full_name);
     setPayerPhone(upgradeRequest?.preferred_contact ?? '');
-    setPaidAtInput(toLocalDateTimeInputValue());
-    setExpiresAtInput('');
+    setPaidAtInput(switchPaymentTimestamp);
+    setExpiresAtInput(switchExpiresAt);
     const noteText =
       adminNoteOverride?.trim() ||
       (upgradeRequest
@@ -498,27 +479,31 @@ export const AdminLearnerDirectorySection: React.FC<
     setPaymentFormError(null);
   };
 
-  const handleAssignFreeCourse = async (
+  const handleDirectPackageSwitch = async (
     learner: AdminProfileRow,
     pkg: MembershipPackageRow,
-    optionalNote?: string
+    options?: {
+      verificationNotes?: string;
+      paymentTimestamp?: string;
+      expiresAt?: string;
+      upgradeRequestId?: string | null;
+    }
   ) => {
     setBusyPackageId(pkg.id);
     try {
-      const hasOtherActive = selectedActiveMemberships.some(
-        (m) => m.package_id !== pkg.id
-      );
-      await assignFreePackageMembership({
+      await switchLearnerPackageDirectly({
         userId: learner.id,
         packageId: pkg.id,
-        reason:
-          optionalNote?.trim() ||
-          `Switched to ${pkg.name} (${pkg.code}) by administrator.`,
-        hasOtherActiveMemberships: hasOtherActive,
-        supportsMultiMembership,
+        packageName: pkg.name,
+        verificationNotes: options?.verificationNotes ?? switchNote,
+        paymentTimestamp: options?.paymentTimestamp ?? switchPaymentTimestamp,
+        expiresAt: options?.expiresAt ?? (switchExpiresAt || null),
+        upgradeRequestId: options?.upgradeRequestId ?? null,
       });
       await onRefresh();
       setSwitchNote('');
+      setSwitchPaymentTimestamp('');
+      setSwitchExpiresAt('');
       onNotify(
         'success',
         `Switched ${learner.full_name} to "${pkg.name}". Previous active membership superseded.`
@@ -526,7 +511,7 @@ export const AdminLearnerDirectorySection: React.FC<
     } catch (err) {
       onNotify(
         'error',
-        err instanceof Error ? err.message : `Unable to assign ${pkg.name}.`
+        err instanceof Error ? err.message : `Unable to switch to ${pkg.name}.`
       );
     } finally {
       setBusyPackageId(null);
@@ -992,10 +977,9 @@ export const AdminLearnerDirectorySection: React.FC<
                         <span>Membership Management (Single Active Package)</span>
                       </div>
                       <p className="mt-1 text-xs text-[#94A3B8]">
-                        Every approved learner holds strictly one active package at a time. Switching
-                        packages immediately supersedes the previous package and revokes prior room
-                        and curriculum access at database RLS level. Paid tiers require verified
-                        payment.
+                        Every approved learner holds strictly one active package at a time. Tap any
+                        package below to switch the learner immediately—no payment verification
+                        required. Payment timestamp, expiry date, and verification notes are optional.
                       </p>
                     </div>
                   </div>
@@ -1079,15 +1063,49 @@ export const AdminLearnerDirectorySection: React.FC<
                     </div>
                   ) : (
                     <>
-                      {/* Direct 3-Tier Package Switch Console */}
-                      <div className="rounded-xl border border-white/10 bg-[#030B1C] p-4 space-y-3">
+                      {/* Direct One-Tap 3-Tier Package Switch Console */}
+                      <div className="rounded-xl border border-white/10 bg-[#030B1C] p-4 space-y-4">
                         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                           <p className="text-[11px] font-bold tracking-wider text-[#F4BE2C] uppercase">
                             Switch Learner Package
                           </p>
                           <p className="text-[11px] text-[#94A3B8]">
-                            Free Course applies directly; Paid tiers require payment verification.
+                            Tap any tier to switch immediately (optional fields below).
                           </p>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div>
+                            <label
+                              htmlFor="admin-switch-paid-at"
+                              className="block text-[11px] font-semibold text-[#CBD5E1]"
+                            >
+                              Payment Timestamp (Optional)
+                            </label>
+                            <input
+                              id="admin-switch-paid-at"
+                              type="datetime-local"
+                              value={switchPaymentTimestamp}
+                              onChange={(e) => setSwitchPaymentTimestamp(e.target.value)}
+                              className="mt-1 h-9 w-full rounded-lg border border-white/15 bg-[#07152B] px-3 font-mono-tabular text-xs text-white focus:border-[#F4BE2C] focus:outline-none"
+                            />
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor="admin-switch-expires-at"
+                              className="block text-[11px] font-semibold text-[#CBD5E1]"
+                            >
+                              Expiry Date (Optional)
+                            </label>
+                            <input
+                              id="admin-switch-expires-at"
+                              type="datetime-local"
+                              value={switchExpiresAt}
+                              onChange={(e) => setSwitchExpiresAt(e.target.value)}
+                              className="mt-1 h-9 w-full rounded-lg border border-white/15 bg-[#07152B] px-3 font-mono-tabular text-xs text-white focus:border-[#F4BE2C] focus:outline-none"
+                            />
+                          </div>
                         </div>
 
                         <div>
@@ -1095,14 +1113,14 @@ export const AdminLearnerDirectorySection: React.FC<
                             htmlFor="admin-switch-note"
                             className="block text-[11px] font-semibold text-[#CBD5E1]"
                           >
-                            Optional Administrative Note
+                            Verification Notes (Optional)
                           </label>
                           <input
                             id="admin-switch-note"
                             type="text"
                             value={switchNote}
                             onChange={(e) => setSwitchNote(e.target.value)}
-                            placeholder="Optional note recorded in membership audit history..."
+                            placeholder="Optional verification or audit note..."
                             className="mt-1 h-9 w-full rounded-lg border border-white/15 bg-[#07152B] px-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#F4BE2C] focus:outline-none"
                           />
                         </div>
@@ -1129,20 +1147,9 @@ export const AdminLearnerDirectorySection: React.FC<
                                 disabled={!dbPkg || !isApprovedLearner || isCurrentlyActive || isBusy}
                                 onClick={() => {
                                   if (!dbPkg) return;
-                                  if (meta.code === 'free_pool') {
-                                    void handleAssignFreeCourse(
-                                      selectedLearner,
-                                      dbPkg,
-                                      switchNote
-                                    );
-                                  } else {
-                                    openPaymentVerificationModal(
-                                      selectedLearner,
-                                      dbPkg,
-                                      openReq,
-                                      switchNote
-                                    );
-                                  }
+                                  void handleDirectPackageSwitch(selectedLearner, dbPkg, {
+                                    upgradeRequestId: openReq?.id ?? null,
+                                  });
                                 }}
                                 className={`flex flex-col items-start justify-between rounded-xl border p-3 text-left transition-colors ${
                                   isCurrentlyActive
@@ -1162,8 +1169,7 @@ export const AdminLearnerDirectorySection: React.FC<
                                   </span>
                                 </div>
                                 <span className="mt-1 font-mono-tabular text-[11px] text-[#F4BE2C]">
-                                  {formatPackagePriceUgx(dbPkg?.price_ugx ?? meta.priceUgx)}
-                                  {meta.code === 'free_pool' ? ' · Direct' : ' · Verify Payment'}
+                                  {formatPackagePriceUgx(dbPkg?.price_ugx ?? meta.priceUgx)} · One-Tap Switch
                                 </span>
                               </button>
                             );
@@ -1189,12 +1195,6 @@ export const AdminLearnerDirectorySection: React.FC<
                             paymentById.get(membership.payment_record_id)
                               ? paymentById.get(membership.payment_record_id)!
                               : latestPayment;
-                          const verifiedPayment = dbPackage
-                            ? getVerifiedPaymentForPackage(
-                                dbPackage.id,
-                                dbPackage.price_ugx
-                              )
-                            : null;
                           const openReq = dbPackage
                             ? selectedOpenRequests.find(
                                 (r) => r.requested_package_id === dbPackage.id
@@ -1318,112 +1318,68 @@ export const AdminLearnerDirectorySection: React.FC<
                               {/* Course Actions */}
                               {dbPackage && (
                                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                                  {!isPaid ? (
-                                    <>
-                                      {!isActive && (
-                                        <button
-                                          type="button"
-                                          disabled={!isApprovedLearner || isBusy}
-                                          onClick={() =>
-                                            membership &&
-                                            (membership.status === 'suspended' ||
-                                              membership.status === 'revoked')
-                                              ? handleIndividualMembershipTransition(
-                                                  selectedLearner,
-                                                  dbPackage,
-                                                  'active'
-                                                )
-                                              : void handleAssignFreeCourse(
-                                                  selectedLearner,
-                                                  dbPackage,
-                                                  switchNote
-                                                )
-                                          }
-                                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#F4BE2C] px-3 py-1.5 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] disabled:opacity-45 cursor-pointer"
-                                        >
-                                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                                          <span>
-                                            {isBusy
-                                              ? 'Switching...'
-                                              : membership &&
-                                                  (membership.status === 'suspended' ||
-                                                    membership.status === 'revoked')
-                                                ? 'Restore Free Course'
-                                                : 'Switch to Free Course'}
-                                          </span>
-                                        </button>
-                                      )}
-                                    </>
-                                  ) : (
-                                    <>
-                                      {!isActive && (
-                                        <button
-                                          type="button"
-                                          disabled={!isApprovedLearner || isBusy}
-                                          onClick={() =>
-                                            openPaymentVerificationModal(
-                                              selectedLearner,
-                                              dbPackage,
-                                              openReq,
-                                              switchNote
-                                            )
-                                          }
-                                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#F4BE2C] px-3 py-1.5 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] disabled:opacity-45 cursor-pointer"
-                                        >
-                                          <CreditCard
-                                            className="h-3.5 w-3.5"
-                                            aria-hidden="true"
-                                          />
-                                          <span>Verify Payment & Switch</span>
-                                        </button>
-                                      )}
-
-                                      {!isActive &&
+                                  {!isActive && (
+                                    <button
+                                      type="button"
+                                      disabled={!isApprovedLearner || isBusy}
+                                      onClick={() =>
                                         membership &&
                                         (membership.status === 'suspended' ||
-                                          membership.status === 'revoked') &&
-                                        verifiedPayment && (
-                                          <button
-                                            type="button"
-                                            disabled={!isApprovedLearner || isBusy}
-                                            onClick={() =>
-                                              handleIndividualMembershipTransition(
-                                                selectedLearner,
-                                                dbPackage,
-                                                'active'
-                                              )
-                                            }
-                                            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-950/40 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-600 hover:text-white disabled:opacity-45 cursor-pointer"
-                                          >
-                                            <RotateCcw
-                                              className="h-3.5 w-3.5"
-                                              aria-hidden="true"
-                                            />
-                                            <span>Restore Access</span>
-                                          </button>
-                                        )}
-
-                                      {isActive && (
-                                        <button
-                                          type="button"
-                                          disabled={!isApprovedLearner || isBusy}
-                                          onClick={() =>
-                                            openPaymentVerificationModal(
+                                          membership.status === 'revoked')
+                                          ? handleIndividualMembershipTransition(
                                               selectedLearner,
                                               dbPackage,
-                                              openReq
+                                              'active'
                                             )
-                                          }
-                                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#07152B] px-3 py-1.5 text-xs font-semibold text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white disabled:opacity-45 cursor-pointer"
-                                        >
-                                          <CreditCard
-                                            className="h-3.5 w-3.5"
-                                            aria-hidden="true"
-                                          />
-                                          <span>Record Renewal Payment</span>
-                                        </button>
+                                          : void handleDirectPackageSwitch(
+                                              selectedLearner,
+                                              dbPackage,
+                                              { upgradeRequestId: openReq?.id ?? null }
+                                            )
+                                      }
+                                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#F4BE2C] px-3 py-1.5 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] disabled:opacity-45 cursor-pointer"
+                                    >
+                                      {membership &&
+                                      (membership.status === 'suspended' ||
+                                        membership.status === 'revoked') ? (
+                                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                                      ) : (
+                                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
                                       )}
-                                    </>
+                                      <span>
+                                        {isBusy
+                                          ? 'Switching...'
+                                          : membership &&
+                                              (membership.status === 'suspended' ||
+                                                membership.status === 'revoked')
+                                            ? `Restore ${dbPackage.name}`
+                                            : `Switch to ${dbPackage.name}`}
+                                      </span>
+                                    </button>
+                                  )}
+
+                                  {isPaid && (
+                                    <button
+                                      type="button"
+                                      disabled={!isApprovedLearner || isBusy}
+                                      onClick={() =>
+                                        openPaymentVerificationModal(
+                                          selectedLearner,
+                                          dbPackage,
+                                          openReq,
+                                          switchNote
+                                        )
+                                      }
+                                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#07152B] px-3 py-1.5 text-xs font-semibold text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white disabled:opacity-45 cursor-pointer"
+                                    >
+                                      <CreditCard
+                                        className="h-3.5 w-3.5"
+                                        aria-hidden="true"
+                                      />
+                                      <span>
+                                        {isActive ? 'Record Renewal Payment' : 'Record Payment'}
+                                      </span>
+                                    </button>
                                   )}
 
                                   {isActive && (
@@ -1511,21 +1467,41 @@ export const AdminLearnerDirectorySection: React.FC<
 
                                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                                     {reqPkg && (
-                                      <button
-                                        type="button"
-                                        disabled={selectedLearner.approval_status !== 'approved'}
-                                        onClick={() =>
-                                          openPaymentVerificationModal(
-                                            selectedLearner,
-                                            reqPkg,
-                                            req
-                                          )
-                                        }
-                                        className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#F4BE2C] px-2.5 py-1 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] disabled:opacity-45 cursor-pointer"
-                                      >
-                                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                                        <span>Verify & Activate</span>
-                                      </button>
+                                      <>
+                                        <button
+                                          type="button"
+                                          disabled={
+                                            selectedLearner.approval_status !== 'approved' ||
+                                            busyPackageId === reqPkg.id
+                                          }
+                                          onClick={() =>
+                                            void handleDirectPackageSwitch(
+                                              selectedLearner,
+                                              reqPkg,
+                                              { upgradeRequestId: req.id }
+                                            )
+                                          }
+                                          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#F4BE2C] px-2.5 py-1 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] disabled:opacity-45 cursor-pointer"
+                                        >
+                                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                          <span>Approve & Switch</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={selectedLearner.approval_status !== 'approved'}
+                                          onClick={() =>
+                                            openPaymentVerificationModal(
+                                              selectedLearner,
+                                              reqPkg,
+                                              req
+                                            )
+                                          }
+                                          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-white/15 bg-[#07152B] px-2.5 py-1 text-xs font-semibold text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white disabled:opacity-45 cursor-pointer"
+                                        >
+                                          <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                                          <span>Log Payment</span>
+                                        </button>
+                                      </>
                                     )}
                                     <button
                                       type="button"
@@ -1965,7 +1941,7 @@ export const AdminLearnerDirectorySection: React.FC<
                     htmlFor="paid-at"
                     className="block text-xs font-semibold text-[#CBD5E1]"
                   >
-                    Payment Timestamp
+                    Payment Timestamp (Optional)
                   </label>
                   <input
                     id="paid-at"
@@ -2000,7 +1976,7 @@ export const AdminLearnerDirectorySection: React.FC<
                   htmlFor="verification-notes"
                   className="block text-xs font-semibold text-[#CBD5E1]"
                 >
-                  Verification Notes
+                  Verification Notes (Optional)
                 </label>
                 <textarea
                   id="verification-notes"

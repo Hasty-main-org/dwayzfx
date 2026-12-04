@@ -1007,8 +1007,9 @@ $$;
 -- ----------------------------------------------------------------------------
 
 -- 9.1 Switch / Assign Single Active Membership
---     - Free Course (price_ugx = 0) can be assigned directly (superseding previous active row).
---     - Paid Courses (price_ugx > 0) STRICTLY require a matching verified payment_record_id.
+--     - Approved administrators can switch learners directly between any package
+--       (Free Course, Psychological Course, Full Course) without requiring payment verification.
+--     - If p_payment_record_id is optionally supplied, it is validated as verified.
 CREATE OR REPLACE FUNCTION public.admin_assign_membership(
   p_user_id uuid,
   p_package_id uuid,
@@ -1073,33 +1074,23 @@ BEGIN
     RAISE EXCEPTION 'Target membership package does not exist or is inactive.';
   END IF;
 
-  -- Enforce strict payment verification for paid packages
-  IF v_new_pkg.price_ugx > 0 THEN
-    IF p_payment_record_id IS NULL THEN
-      RAISE EXCEPTION 'Paid packages (% UGX) require a verified payment record before activation.', v_new_pkg.price_ugx;
-    END IF;
-
+  -- Payment verification is optional when an administrator switches packages directly;
+  -- if a payment_record_id is supplied, validate it matches this learner and package.
+  IF p_payment_record_id IS NOT NULL THEN
     PERFORM 1
     FROM public.payment_records pr
     WHERE pr.id = p_payment_record_id
       AND pr.user_id = p_user_id
       AND pr.package_id = p_package_id
       AND pr.verification_status = 'verified'
-      AND (pr.payment_method = 'waiver' OR pr.amount_ugx >= v_new_pkg.price_ugx);
+      AND (
+        v_new_pkg.price_ugx = 0
+        OR pr.payment_method = 'waiver'
+        OR pr.amount_ugx >= v_new_pkg.price_ugx
+      );
 
     IF NOT FOUND THEN
-      RAISE EXCEPTION 'Payment record is missing, unverified, or insufficient for this paid package.';
-    END IF;
-  ELSIF p_payment_record_id IS NOT NULL THEN
-    PERFORM 1
-    FROM public.payment_records pr
-    WHERE pr.id = p_payment_record_id
-      AND pr.user_id = p_user_id
-      AND pr.package_id = p_package_id
-      AND pr.verification_status = 'verified';
-
-    IF NOT FOUND THEN
-      RAISE EXCEPTION 'Provided payment record does not match this learner and package.';
+      RAISE EXCEPTION 'Provided payment record is unverified, insufficient, or does not match this learner and package.';
     END IF;
   END IF;
 
@@ -1490,19 +1481,7 @@ BEGIN
       LIMIT 1;
 
       IF v_verified_payment_id IS NULL THEN
-        SELECT pr.id
-        INTO v_verified_payment_id
-        FROM public.payment_records pr
-        WHERE pr.user_id = p_user_id
-          AND pr.package_id = p_package_id
-          AND pr.verification_status = 'verified'
-          AND (pr.payment_method = 'waiver' OR pr.amount_ugx >= v_pkg.price_ugx)
-        ORDER BY pr.verified_at DESC NULLS LAST, pr.created_at DESC
-        LIMIT 1;
-      END IF;
-
-      IF v_verified_payment_id IS NULL THEN
-        RAISE EXCEPTION 'Restoring a paid package requires a verified payment record.';
+        v_verified_payment_id := v_target_membership.payment_record_id;
       END IF;
     ELSE
       v_verified_payment_id := v_target_membership.payment_record_id;
