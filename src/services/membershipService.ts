@@ -1,0 +1,1072 @@
+import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseConfig';
+import {
+  AdminChatMessageRow,
+  AdminChatRoomRow,
+  AdminCourseRow,
+  AdminEnrollmentRow,
+  AdminLessonProgressRow,
+  AdminLessonRow,
+  AdminModuleRow,
+  AdminResourceRow,
+} from './adminService';
+
+export type OfficialPackageCode = 'free_pool' | 'full_course' | 'psychological_course';
+
+export type MembershipStatus =
+  | 'active'
+  | 'suspended'
+  | 'superseded'
+  | 'revoked'
+  | 'expired';
+
+export type MembershipSource =
+  | 'approval_default'
+  | 'admin_assigned'
+  | 'upgrade_approved'
+  | 'downgrade'
+  | 'restored'
+  | 'backfill';
+
+export type PaymentMethodDb =
+  | 'mtn_momo'
+  | 'airtel_money'
+  | 'bank_transfer'
+  | 'cash'
+  | 'waiver'
+  | 'other';
+
+export type PaymentVerificationStatus =
+  | 'pending'
+  | 'verified'
+  | 'rejected'
+  | 'reversed';
+
+export type UpgradeRequestStatus =
+  | 'pending'
+  | 'payment_submitted'
+  | 'approved'
+  | 'rejected'
+  | 'cancelled';
+
+export type MembershipHistoryAction =
+  | 'assigned_default'
+  | 'activated'
+  | 'upgraded'
+  | 'downgraded'
+  | 'reassigned'
+  | 'suspended'
+  | 'revoked'
+  | 'restored'
+  | 'backfilled';
+
+export interface OfficialCourseProductMeta {
+  code: OfficialPackageCode;
+  name: string;
+  priceUgx: number;
+  badgeLabel: string;
+  roomSlug: string;
+  roomName: string;
+  shortDescription: string;
+}
+
+export const OFFICIAL_COURSE_CATALOG: OfficialCourseProductMeta[] = [
+  {
+    code: 'free_pool',
+    name: 'Free Course',
+    priceUgx: 0,
+    badgeLabel: 'FREE POOL',
+    roomSlug: 'general-community-chat',
+    roomName: 'General Community Chat',
+    shortDescription:
+      'Foundational Forex orientation lessons, public academy resources, and the General Community Chat.',
+  },
+  {
+    code: 'full_course',
+    name: 'Full Course',
+    priceUgx: 200000,
+    badgeLabel: 'FULL COURSE',
+    roomSlug: 'full-course-chat',
+    roomName: 'Full Course Chat',
+    shortDescription:
+      'Complete technical & execution curriculum covering market structure, supply & demand, fair value gaps, and risk management.',
+  },
+  {
+    code: 'psychological_course',
+    name: 'Psychological Course',
+    priceUgx: 100000,
+    badgeLabel: 'PSYCHOLOGICAL COURSE',
+    roomSlug: 'psychological-course-chat',
+    roomName: 'Psychological Course Chat',
+    shortDescription:
+      'Independent trading psychology & execution discipline curriculum covering emotional control, drawdown recovery, and rule adherence.',
+  },
+];
+
+export const PAYMENT_METHOD_OPTIONS: { value: PaymentMethodDb; label: string }[] = [
+  { value: 'mtn_momo', label: 'MTN Mobile Money' },
+  { value: 'airtel_money', label: 'Airtel Money' },
+  { value: 'bank_transfer', label: 'Bank Transfer' },
+  { value: 'cash', label: 'Cash Receipt' },
+  { value: 'waiver', label: 'Authorized Waiver' },
+  { value: 'other', label: 'Other Verified Channel' },
+];
+
+export interface MembershipPackageRow {
+  id: string;
+  code: string;
+  slug: string;
+  name: string;
+  tagline: string;
+  description: string;
+  price_ugx: number;
+  currency: string;
+  badge_label: string;
+  features: string[];
+  payment_instructions: string;
+  is_default_on_approval: boolean;
+  is_system_package: boolean;
+  is_active: boolean;
+  is_featured: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PackageCourseRow {
+  id: string;
+  package_id: string;
+  course_id: string;
+  sort_order: number;
+  created_at: string;
+}
+
+export interface MemberMembershipRow {
+  id: string;
+  user_id: string;
+  package_id: string;
+  status: MembershipStatus;
+  source: MembershipSource;
+  assigned_by: string | null;
+  payment_record_id: string | null;
+  upgrade_request_id: string | null;
+  notes: string;
+  started_at: string;
+  ended_at: string | null;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaymentRecordRow {
+  id: string;
+  user_id: string;
+  package_id: string;
+  upgrade_request_id: string | null;
+  amount_ugx: number;
+  currency: string;
+  payment_method: PaymentMethodDb;
+  external_reference: string;
+  payer_name: string;
+  payer_phone: string;
+  paid_at: string;
+  verification_status: PaymentVerificationStatus;
+  verified_by: string | null;
+  verified_at: string | null;
+  verification_notes: string;
+  recorded_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UpgradeRequestRow {
+  id: string;
+  user_id: string;
+  current_package_id: string | null;
+  requested_package_id: string;
+  quoted_price_ugx: number;
+  status: UpgradeRequestStatus;
+  preferred_contact: string;
+  payment_channel: string;
+  payment_reference: string;
+  learner_note: string;
+  admin_notes: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MembershipHistoryRow {
+  id: string;
+  user_id: string;
+  from_package_id: string | null;
+  to_package_id: string | null;
+  membership_id: string | null;
+  payment_record_id: string | null;
+  upgrade_request_id: string | null;
+  action: MembershipHistoryAction;
+  actor_id: string | null;
+  reason: string;
+  created_at: string;
+}
+
+export interface ExtendedChatRoomRow extends Omit<AdminChatRoomRow, 'room_scope'> {
+  room_scope: 'general' | 'course' | 'package';
+  package_id?: string | null;
+  is_system_room?: boolean;
+}
+
+export interface ExtendedResourceRow extends Omit<AdminResourceRow, 'access_level'> {
+  access_level: AdminResourceRow['access_level'] | 'package_only';
+  package_id?: string | null;
+}
+
+export interface AdminMembershipSnapshot {
+  packages: MembershipPackageRow[];
+  packageCourses: PackageCourseRow[];
+  memberships: MemberMembershipRow[];
+  paymentRecords: PaymentRecordRow[];
+  upgradeRequests: UpgradeRequestRow[];
+  history: MembershipHistoryRow[];
+}
+
+export interface AdminMembershipLoadResult {
+  snapshot: AdminMembershipSnapshot | null;
+  supportsMultiMembership: boolean;
+  schemaWarning: string | null;
+}
+
+export interface LearnerPortalSnapshot {
+  packages: MembershipPackageRow[];
+  packageCourses: PackageCourseRow[];
+  memberships: MemberMembershipRow[];
+  paymentRecords: PaymentRecordRow[];
+  upgradeRequests: UpgradeRequestRow[];
+  courses: AdminCourseRow[];
+  modules: AdminModuleRow[];
+  lessons: AdminLessonRow[];
+  enrollments: AdminEnrollmentRow[];
+  lessonProgress: AdminLessonProgressRow[];
+  chatRooms: ExtendedChatRoomRow[];
+  resources: ExtendedResourceRow[];
+  supportsMultiMembership: boolean;
+  schemaWarning: string | null;
+}
+
+export const EMPTY_ADMIN_MEMBERSHIP_SNAPSHOT: AdminMembershipSnapshot = {
+  packages: [],
+  packageCourses: [],
+  memberships: [],
+  paymentRecords: [],
+  upgradeRequests: [],
+  history: [],
+};
+
+function requireClient() {
+  const client = getSupabaseClient();
+  if (!client) {
+    throw new Error(
+      'Supabase client is not configured. Check VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.'
+    );
+  }
+  return client;
+}
+
+function isMissingRelationError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  const code = err.code ?? '';
+  const msg = (err.message ?? '').toLowerCase();
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    msg.includes('does not exist') ||
+    msg.includes('could not find the table')
+  );
+}
+
+function isMissingColumnError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  const code = err.code ?? '';
+  const msg = (err.message ?? '').toLowerCase();
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    (msg.includes('column') && msg.includes('does not exist'))
+  );
+}
+
+function isMissingRpcError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  const code = err.code ?? '';
+  const msg = (err.message ?? '').toLowerCase();
+  return (
+    code === '42883' ||
+    code === 'PGRST202' ||
+    msg.includes('could not find the function') ||
+    msg.includes('does not exist')
+  );
+}
+
+function mapMembershipDbError(
+  error: { code?: string; message?: string } | null,
+  fallback: string
+): Error {
+  if (!error) return new Error(fallback);
+  const msg = error.message ?? fallback;
+  if (error.code === '42501' || msg.toLowerCase().includes('row-level security')) {
+    return new Error(
+      'Permission denied by Supabase Row Level Security. Ensure your account is signed in and approved.'
+    );
+  }
+  if (error.code === '23505') {
+    if (msg.includes('uq_member_memberships_one_active_per_user') && !msg.includes('_package')) {
+      return new Error(
+        'Database still enforces single-package uniqueness from migration 0003. Apply migration 0005_independent_course_memberships.sql to enable simultaneous independent courses.'
+      );
+    }
+    if (msg.includes('uq_upgrade_requests_one_open_per_user')) {
+      return new Error('An open access request already exists for this course.');
+    }
+    return new Error(`Duplicate record conflict: ${msg}`);
+  }
+  if (error.code === '23514') {
+    return new Error(`Database validation failed: ${msg}`);
+  }
+  return new Error(msg || fallback);
+}
+
+export function formatPackagePriceUgx(amount: number): string {
+  if (!Number.isFinite(amount) || amount <= 0) return 'UGX 0';
+  return `UGX ${amount.toLocaleString('en-US')}`;
+}
+
+export function formatPaymentMethodLabel(method: string): string {
+  return (
+    PAYMENT_METHOD_OPTIONS.find((opt) => opt.value === method)?.label ??
+    method.replace(/_/g, ' ')
+  );
+}
+
+export function isMembershipCurrentlyActive(m: MemberMembershipRow): boolean {
+  if (m.status !== 'active') return false;
+  if (!m.expires_at) return true;
+  const exp = new Date(m.expires_at).getTime();
+  return Number.isNaN(exp) || exp > Date.now();
+}
+
+export async function fetchAdminMembershipSnapshot(): Promise<AdminMembershipLoadResult> {
+  if (!isSupabaseConfigured) {
+    return {
+      snapshot: null,
+      supportsMultiMembership: false,
+      schemaWarning: 'Supabase client environment variables are not configured.',
+    };
+  }
+
+  const client = requireClient();
+
+  const [
+    packagesRes,
+    packageCoursesRes,
+    membershipsRes,
+    paymentsRes,
+    requestsRes,
+    historyRes,
+    roomColumnProbeRes,
+  ] = await Promise.all([
+    client
+      .from('membership_packages')
+      .select(
+        'id, code, slug, name, tagline, description, price_ugx, currency, badge_label, features, payment_instructions, is_default_on_approval, is_system_package, is_active, is_featured, sort_order, created_at, updated_at'
+      )
+      .order('sort_order', { ascending: true }),
+    client
+      .from('package_courses')
+      .select('id, package_id, course_id, sort_order, created_at')
+      .order('sort_order', { ascending: true }),
+    client
+      .from('member_memberships')
+      .select(
+        'id, user_id, package_id, status, source, assigned_by, payment_record_id, upgrade_request_id, notes, started_at, ended_at, expires_at, created_at, updated_at'
+      )
+      .order('started_at', { ascending: false }),
+    client
+      .from('payment_records')
+      .select(
+        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+      )
+      .order('created_at', { ascending: false }),
+    client
+      .from('upgrade_requests')
+      .select(
+        'id, user_id, current_package_id, requested_package_id, quoted_price_ugx, status, preferred_contact, payment_channel, payment_reference, learner_note, admin_notes, reviewed_by, reviewed_at, created_at, updated_at'
+      )
+      .order('created_at', { ascending: false }),
+    client
+      .from('membership_history')
+      .select(
+        'id, user_id, from_package_id, to_package_id, membership_id, payment_record_id, upgrade_request_id, action, actor_id, reason, created_at'
+      )
+      .order('created_at', { ascending: false })
+      .limit(500),
+    client.from('chat_rooms').select('id, package_id').limit(1),
+  ]);
+
+  const firstMissing = [
+    packagesRes.error,
+    packageCoursesRes.error,
+    membershipsRes.error,
+    paymentsRes.error,
+    requestsRes.error,
+    historyRes.error,
+  ].find((e) => isMissingRelationError(e));
+
+  if (firstMissing) {
+    return {
+      snapshot: null,
+      supportsMultiMembership: false,
+      schemaWarning:
+        'Membership & payment tables are not yet provisioned in Supabase. Apply migrations 0003_membership_packages_and_payments.sql and 0005_independent_course_memberships.sql to activate membership and payment management.',
+    };
+  }
+
+  const firstFatal = [
+    packagesRes.error,
+    packageCoursesRes.error,
+    membershipsRes.error,
+    paymentsRes.error,
+    requestsRes.error,
+    historyRes.error,
+  ].find(Boolean);
+
+  if (firstFatal) {
+    throw mapMembershipDbError(firstFatal, 'Failed to load membership and payment records.');
+  }
+
+  const supportsMultiMembership = !isMissingColumnError(roomColumnProbeRes.error);
+
+  return {
+    snapshot: {
+      packages: (packagesRes.data ?? []) as MembershipPackageRow[],
+      packageCourses: (packageCoursesRes.data ?? []) as PackageCourseRow[],
+      memberships: (membershipsRes.data ?? []) as MemberMembershipRow[],
+      paymentRecords: (paymentsRes.data ?? []) as PaymentRecordRow[],
+      upgradeRequests: (requestsRes.data ?? []) as UpgradeRequestRow[],
+      history: (historyRes.data ?? []) as MembershipHistoryRow[],
+    },
+    supportsMultiMembership,
+    schemaWarning: supportsMultiMembership
+      ? null
+      : 'Migration 0005_independent_course_memberships.sql is not yet applied. Single-package rules from 0003 are still active on the database; apply 0005 to allow multiple simultaneous independent courses, individual suspend/restore, and package-bound chat rooms.',
+  };
+}
+
+export async function assignFreePackageMembership(input: {
+  userId: string;
+  packageId: string;
+  reason?: string;
+  hasOtherActiveMemberships: boolean;
+  supportsMultiMembership: boolean;
+}): Promise<MemberMembershipRow> {
+  const client = requireClient();
+  const reason =
+    input.reason?.trim() || 'Free Course membership activated by administrator.';
+
+  const rpcPayload = {
+    p_user_id: input.userId,
+    p_package_id: input.packageId,
+    p_reason: reason,
+    p_payment_record_id: null,
+    p_upgrade_request_id: null,
+    p_expires_at: null,
+  };
+
+  const { data, error } = await client.rpc(
+    'admin_activate_independent_membership',
+    rpcPayload
+  );
+
+  if (!error && data) {
+    return data as MemberMembershipRow;
+  }
+
+  if (error && !isMissingRpcError(error)) {
+    throw mapMembershipDbError(error, 'Failed to activate Free Course membership.');
+  }
+
+  // Fallback ONLY if learner has no conflicting active packages (never silently overwrite 0003 memberships)
+  if (!input.supportsMultiMembership && input.hasOtherActiveMemberships) {
+    throw new Error(
+      'Cannot assign Free Course alongside another active course until migration 0005_independent_course_memberships.sql is applied.'
+    );
+  }
+
+  const fallback = await client.rpc('admin_assign_membership', rpcPayload);
+  if (fallback.error) {
+    throw mapMembershipDbError(
+      fallback.error,
+      'Failed to assign Free Course membership.'
+    );
+  }
+  return fallback.data as MemberMembershipRow;
+}
+
+export async function recordPendingPayment(input: {
+  userId: string;
+  packageId: string;
+  amountUgx: number;
+  paymentMethod: PaymentMethodDb;
+  externalReference: string;
+  payerName?: string;
+  payerPhone?: string;
+  paidAt?: string;
+  upgradeRequestId?: string | null;
+  verificationNotes?: string;
+}): Promise<PaymentRecordRow> {
+  const client = requireClient();
+  const ref = input.externalReference.trim();
+  if (ref.length < 2) {
+    throw new Error('A valid payment reference (at least 2 characters) is required.');
+  }
+
+  const { data, error } = await client
+    .from('payment_records')
+    .insert({
+      user_id: input.userId,
+      package_id: input.packageId,
+      upgrade_request_id: input.upgradeRequestId || null,
+      amount_ugx: Math.max(0, Math.round(input.amountUgx)),
+      currency: 'UGX',
+      payment_method: input.paymentMethod,
+      external_reference: ref,
+      payer_name: input.payerName?.trim() ?? '',
+      payer_phone: input.payerPhone?.trim() ?? '',
+      paid_at: input.paidAt ? new Date(input.paidAt).toISOString() : new Date().toISOString(),
+      verification_status: 'pending',
+      verification_notes: input.verificationNotes?.trim() ?? '',
+    })
+    .select(
+      'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+    )
+    .single();
+
+  if (error) {
+    throw mapMembershipDbError(
+      error,
+      'Failed to record pending payment (no course access granted).'
+    );
+  }
+  return data as PaymentRecordRow;
+}
+
+export async function verifyAndActivatePaidMembership(input: {
+  userId: string;
+  packageId: string;
+  packagePriceUgx: number;
+  amountUgx: number;
+  paymentMethod: PaymentMethodDb;
+  externalReference: string;
+  payerName?: string;
+  payerPhone?: string;
+  paidAt?: string;
+  upgradeRequestId?: string | null;
+  verificationNotes?: string;
+  expiresAt?: string | null;
+  hasOtherActiveMemberships: boolean;
+  supportsMultiMembership: boolean;
+}): Promise<MemberMembershipRow> {
+  const client = requireClient();
+
+  if (!input.supportsMultiMembership && input.hasOtherActiveMemberships) {
+    throw new Error(
+      'This learner already holds another active course. Apply migration 0005_independent_course_memberships.sql before activating multiple independent courses simultaneously.'
+    );
+  }
+
+  const ref = input.externalReference.trim();
+  if (ref.length < 2) {
+    throw new Error('A valid payment reference is required for payment verification.');
+  }
+
+  const cleanAmount = Math.max(0, Math.round(input.amountUgx));
+  if (input.paymentMethod !== 'waiver' && cleanAmount < input.packagePriceUgx) {
+    throw new Error(
+      `Verified payment amount (${formatPackagePriceUgx(cleanAmount)}) is below course price (${formatPackagePriceUgx(input.packagePriceUgx)}).`
+    );
+  }
+
+  const { data, error } = await client.rpc('admin_verify_payment_and_assign_membership', {
+    p_user_id: input.userId,
+    p_package_id: input.packageId,
+    p_amount_ugx: cleanAmount,
+    p_payment_method: input.paymentMethod,
+    p_external_reference: ref,
+    p_payer_name: input.payerName?.trim() ?? '',
+    p_payer_phone: input.payerPhone?.trim() ?? '',
+    p_paid_at: input.paidAt ? new Date(input.paidAt).toISOString() : new Date().toISOString(),
+    p_upgrade_request_id: input.upgradeRequestId || null,
+    p_verification_notes: input.verificationNotes?.trim() ?? '',
+    p_expires_at: input.expiresAt ? new Date(input.expiresAt).toISOString() : null,
+  });
+
+  if (error) {
+    throw mapMembershipDbError(error, 'Failed to verify payment and activate course.');
+  }
+  return data as MemberMembershipRow;
+}
+
+export async function verifyExistingPaymentAndActivate(input: {
+  paymentRecordId: string;
+  verificationNotes?: string;
+  expiresAt?: string | null;
+}): Promise<MemberMembershipRow> {
+  const client = requireClient();
+  const { data, error } = await client.rpc('admin_verify_existing_payment_and_activate', {
+    p_payment_record_id: input.paymentRecordId,
+    p_verification_notes: input.verificationNotes?.trim() ?? '',
+    p_expires_at: input.expiresAt ? new Date(input.expiresAt).toISOString() : null,
+  });
+
+  if (error) {
+    if (isMissingRpcError(error)) {
+      throw new Error(
+        'Apply migration 0005_independent_course_memberships.sql to verify pending payment rows directly.'
+      );
+    }
+    throw mapMembershipDbError(error, 'Failed to verify pending payment.');
+  }
+  return data as MemberMembershipRow;
+}
+
+export async function rejectPaymentRecord(input: {
+  paymentRecordId: string;
+  reason: string;
+}): Promise<PaymentRecordRow> {
+  const client = requireClient();
+  const cleanReason = input.reason.trim();
+  if (!cleanReason) {
+    throw new Error('A rejection note is required when rejecting a payment record.');
+  }
+
+  const { data, error } = await client
+    .from('payment_records')
+    .update({
+      verification_status: 'rejected',
+      verification_notes: cleanReason,
+    })
+    .eq('id', input.paymentRecordId)
+    .select(
+      'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+    )
+    .single();
+
+  if (error) {
+    throw mapMembershipDbError(error, 'Failed to reject payment record.');
+  }
+  return data as PaymentRecordRow;
+}
+
+export async function setIndividualMembershipStatus(input: {
+  userId: string;
+  packageId: string;
+  nextStatus: 'active' | 'suspended' | 'revoked';
+  reason: string;
+}): Promise<MemberMembershipRow> {
+  const client = requireClient();
+  const cleanReason = input.reason.trim();
+  if ((input.nextStatus === 'suspended' || input.nextStatus === 'revoked') && !cleanReason) {
+    throw new Error('A reason is required when suspending or revoking a course membership.');
+  }
+
+  const { data, error } = await client.rpc('admin_set_individual_membership_status', {
+    p_user_id: input.userId,
+    p_package_id: input.packageId,
+    p_next_status: input.nextStatus,
+    p_reason: cleanReason,
+  });
+
+  if (error) {
+    if (isMissingRpcError(error)) {
+      throw new Error(
+        'Apply migration 0005_independent_course_memberships.sql to suspend, revoke, or restore individual course memberships.'
+      );
+    }
+    throw mapMembershipDbError(error, 'Failed to update individual course membership status.');
+  }
+  return data as MemberMembershipRow;
+}
+
+export async function rejectUpgradeRequest(input: {
+  requestId: string;
+  reason: string;
+}): Promise<UpgradeRequestRow> {
+  const client = requireClient();
+  const cleanReason = input.reason.trim();
+  if (!cleanReason) {
+    throw new Error('A rejection reason is required.');
+  }
+
+  const { data, error } = await client.rpc('admin_reject_upgrade_request', {
+    p_request_id: input.requestId,
+    p_reason: cleanReason,
+  });
+
+  if (error) {
+    throw mapMembershipDbError(error, 'Failed to reject access request.');
+  }
+  return data as UpgradeRequestRow;
+}
+
+export async function fetchLearnerPortalSnapshot(
+  userId: string
+): Promise<LearnerPortalSnapshot> {
+  if (!isSupabaseConfigured) {
+    throw new Error('Supabase environment variables are not configured.');
+  }
+  const client = requireClient();
+
+  const [
+    coursesRes,
+    modulesRes,
+    lessonsRes,
+    enrollmentsRes,
+    progressRes,
+    roomsResWithPkg,
+    resourcesResWithPkg,
+    packagesRes,
+    packageCoursesRes,
+    membershipsRes,
+    paymentsRes,
+    requestsRes,
+  ] = await Promise.all([
+    client
+      .from('courses')
+      .select(
+        'id, slug, title, subtitle, description, level, price_ugx, sort_order, thumbnail_bucket, thumbnail_path, is_published, is_archived, archived_at, archived_by, created_by, created_at, updated_at'
+      )
+      .order('sort_order', { ascending: true }),
+    client
+      .from('modules')
+      .select('id, course_id, module_order, title, description, is_published, created_at, updated_at')
+      .order('module_order', { ascending: true }),
+    client
+      .from('lessons')
+      .select(
+        'id, course_id, module_id, lesson_order, title, summary, content_markdown, content_type, storage_bucket, storage_path, duration_minutes, is_preview, is_published, created_at, updated_at'
+      )
+      .order('lesson_order', { ascending: true }),
+    client
+      .from('enrollments')
+      .select('id, user_id, course_id, status, granted_by, enrolled_at, expires_at, created_at, updated_at')
+      .eq('user_id', userId),
+    client
+      .from('lesson_progress')
+      .select(
+        'id, user_id, course_id, lesson_id, completed, progress_percent, last_accessed_at, completed_at, created_at, updated_at'
+      )
+      .eq('user_id', userId),
+    client
+      .from('chat_rooms')
+      .select(
+        'id, slug, name, description, room_scope, course_id, package_id, is_system_room, is_active, is_locked, created_by, created_at, updated_at'
+      )
+      .order('created_at', { ascending: true }),
+    client
+      .from('resources')
+      .select(
+        'id, course_id, module_id, title, category, description, resource_type, storage_bucket, storage_path, external_url, file_name, mime_type, file_size_bytes, access_level, package_id, is_published, uploaded_by, created_at, updated_at'
+      )
+      .order('created_at', { ascending: false }),
+    client
+      .from('membership_packages')
+      .select(
+        'id, code, slug, name, tagline, description, price_ugx, currency, badge_label, features, payment_instructions, is_default_on_approval, is_system_package, is_active, is_featured, sort_order, created_at, updated_at'
+      )
+      .order('sort_order', { ascending: true }),
+    client
+      .from('package_courses')
+      .select('id, package_id, course_id, sort_order, created_at')
+      .order('sort_order', { ascending: true }),
+    client
+      .from('member_memberships')
+      .select(
+        'id, user_id, package_id, status, source, assigned_by, payment_record_id, upgrade_request_id, notes, started_at, ended_at, expires_at, created_at, updated_at'
+      )
+      .eq('user_id', userId)
+      .order('started_at', { ascending: false }),
+    client
+      .from('payment_records')
+      .select(
+        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+      )
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false }),
+    client
+      .from('upgrade_requests')
+      .select(
+        'id, user_id, current_package_id, requested_package_id, quoted_price_ugx, status, preferred_contact, payment_channel, payment_reference, learner_note, admin_notes, reviewed_by, reviewed_at, created_at, updated_at'
+      )
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false }),
+  ]);
+
+  if (coursesRes.error) throw mapMembershipDbError(coursesRes.error, 'Failed to load courses.');
+  if (modulesRes.error) throw mapMembershipDbError(modulesRes.error, 'Failed to load modules.');
+  if (lessonsRes.error) throw mapMembershipDbError(lessonsRes.error, 'Failed to load lessons.');
+  if (enrollmentsRes.error) {
+    throw mapMembershipDbError(enrollmentsRes.error, 'Failed to load enrollments.');
+  }
+  if (progressRes.error) {
+    throw mapMembershipDbError(progressRes.error, 'Failed to load lesson progress.');
+  }
+
+  let chatRoomsData: ExtendedChatRoomRow[] = [];
+  let supportsMultiMembership = true;
+
+  if (roomsResWithPkg.error && isMissingColumnError(roomsResWithPkg.error)) {
+    supportsMultiMembership = false;
+    const roomsFallback = await client
+      .from('chat_rooms')
+      .select(
+        'id, slug, name, description, room_scope, course_id, is_active, is_locked, created_by, created_at, updated_at'
+      )
+      .order('created_at', { ascending: true });
+    if (roomsFallback.error) {
+      throw mapMembershipDbError(roomsFallback.error, 'Failed to load chat rooms.');
+    }
+    chatRoomsData = (roomsFallback.data ?? []) as ExtendedChatRoomRow[];
+  } else if (roomsResWithPkg.error) {
+    throw mapMembershipDbError(roomsResWithPkg.error, 'Failed to load chat rooms.');
+  } else {
+    chatRoomsData = (roomsResWithPkg.data ?? []) as ExtendedChatRoomRow[];
+  }
+
+  let resourcesData: ExtendedResourceRow[] = [];
+  if (resourcesResWithPkg.error && isMissingColumnError(resourcesResWithPkg.error)) {
+    const resFallback = await client
+      .from('resources')
+      .select(
+        'id, course_id, module_id, title, category, description, resource_type, storage_bucket, storage_path, external_url, file_name, mime_type, file_size_bytes, access_level, is_published, uploaded_by, created_at, updated_at'
+      )
+      .order('created_at', { ascending: false });
+    if (resFallback.error) {
+      throw mapMembershipDbError(resFallback.error, 'Failed to load resources.');
+    }
+    resourcesData = (resFallback.data ?? []) as ExtendedResourceRow[];
+  } else if (resourcesResWithPkg.error) {
+    throw mapMembershipDbError(resourcesResWithPkg.error, 'Failed to load resources.');
+  } else {
+    resourcesData = (resourcesResWithPkg.data ?? []) as ExtendedResourceRow[];
+  }
+
+  const membershipMissing = [
+    packagesRes.error,
+    packageCoursesRes.error,
+    membershipsRes.error,
+    paymentsRes.error,
+    requestsRes.error,
+  ].some((e) => isMissingRelationError(e));
+
+  let schemaWarning: string | null = null;
+  if (membershipMissing) {
+    schemaWarning =
+      'Membership package tables are not yet provisioned on Supabase (migrations 0003 & 0005). Showing course enrollments authorized by RLS.';
+  } else {
+    const membershipError = [
+      packagesRes.error,
+      packageCoursesRes.error,
+      membershipsRes.error,
+      paymentsRes.error,
+      requestsRes.error,
+    ].find(Boolean);
+    if (membershipError) {
+      throw mapMembershipDbError(membershipError, 'Failed to load learner memberships.');
+    }
+    if (!supportsMultiMembership) {
+      schemaWarning =
+        'Migration 0005_independent_course_memberships.sql is pending on the database.';
+    }
+  }
+
+  return {
+    packages: membershipMissing ? [] : ((packagesRes.data ?? []) as MembershipPackageRow[]),
+    packageCourses: membershipMissing
+      ? []
+      : ((packageCoursesRes.data ?? []) as PackageCourseRow[]),
+    memberships: membershipMissing ? [] : ((membershipsRes.data ?? []) as MemberMembershipRow[]),
+    paymentRecords: membershipMissing ? [] : ((paymentsRes.data ?? []) as PaymentRecordRow[]),
+    upgradeRequests: membershipMissing ? [] : ((requestsRes.data ?? []) as UpgradeRequestRow[]),
+    courses: (coursesRes.data ?? []) as AdminCourseRow[],
+    modules: (modulesRes.data ?? []) as AdminModuleRow[],
+    lessons: (lessonsRes.data ?? []) as AdminLessonRow[],
+    enrollments: (enrollmentsRes.data ?? []) as AdminEnrollmentRow[],
+    lessonProgress: (progressRes.data ?? []) as AdminLessonProgressRow[],
+    chatRooms: chatRoomsData,
+    resources: resourcesData,
+    supportsMultiMembership,
+    schemaWarning,
+  };
+}
+
+export async function submitIndependentCourseRequest(input: {
+  userId: string;
+  requestedPackageId: string;
+  paymentChannel: string;
+  paymentReference: string;
+  preferredContact: string;
+  learnerNote: string;
+}): Promise<UpgradeRequestRow> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('upgrade_requests')
+    .insert({
+      user_id: input.userId,
+      requested_package_id: input.requestedPackageId,
+      payment_channel: input.paymentChannel.trim(),
+      payment_reference: input.paymentReference.trim(),
+      preferred_contact: input.preferredContact.trim(),
+      learner_note: input.learnerNote.trim(),
+    })
+    .select(
+      'id, user_id, current_package_id, requested_package_id, quoted_price_ugx, status, preferred_contact, payment_channel, payment_reference, learner_note, admin_notes, reviewed_by, reviewed_at, created_at, updated_at'
+    )
+    .single();
+
+  if (error) {
+    throw mapMembershipDbError(error, 'Failed to submit course access request.');
+  }
+  return data as UpgradeRequestRow;
+}
+
+export async function cancelLearnerUpgradeRequest(
+  requestId: string
+): Promise<UpgradeRequestRow> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('upgrade_requests')
+    .update({ status: 'cancelled' })
+    .eq('id', requestId)
+    .select(
+      'id, user_id, current_package_id, requested_package_id, quoted_price_ugx, status, preferred_contact, payment_channel, payment_reference, learner_note, admin_notes, reviewed_by, reviewed_at, created_at, updated_at'
+    )
+    .single();
+
+  if (error) {
+    throw mapMembershipDbError(error, 'Failed to cancel course access request.');
+  }
+  return data as UpgradeRequestRow;
+}
+
+export async function fetchAuthorizedRoomMessages(
+  roomId: string
+): Promise<AdminChatMessageRow[]> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('chat_messages')
+    .select(
+      'id, room_id, sender_id, body, moderation_status, moderated_by, moderated_at, moderation_reason, created_at, updated_at'
+    )
+    .eq('room_id', roomId)
+    .order('created_at', { ascending: true })
+    .limit(150);
+
+  if (error) {
+    throw mapMembershipDbError(error, 'Failed to load messages for this room.');
+  }
+  return (data ?? []) as AdminChatMessageRow[];
+}
+
+export async function postLearnerChatMessage(input: {
+  roomId: string;
+  senderId: string;
+  body: string;
+}): Promise<AdminChatMessageRow> {
+  const client = requireClient();
+  const trimmed = input.body.trim();
+  if (!trimmed) {
+    throw new Error('Message cannot be empty.');
+  }
+
+  const { data, error } = await client
+    .from('chat_messages')
+    .insert({
+      room_id: input.roomId,
+      sender_id: input.senderId,
+      body: trimmed,
+    })
+    .select(
+      'id, room_id, sender_id, body, moderation_status, moderated_by, moderated_at, moderation_reason, created_at, updated_at'
+    )
+    .single();
+
+  if (error) {
+    throw mapMembershipDbError(
+      error,
+      'You are not authorized to post in this channel or the channel is locked.'
+    );
+  }
+  return data as AdminChatMessageRow;
+}
+
+export async function upsertLearnerLessonProgress(input: {
+  userId: string;
+  courseId: string;
+  lessonId: string;
+  completed: boolean;
+  progressPercent?: number;
+}): Promise<AdminLessonProgressRow> {
+  const client = requireClient();
+  const pct = input.completed
+    ? 100
+    : Math.max(0, Math.min(99, Math.round(input.progressPercent ?? 25)));
+
+  const { data, error } = await client
+    .from('lesson_progress')
+    .upsert(
+      {
+        user_id: input.userId,
+        course_id: input.courseId,
+        lesson_id: input.lessonId,
+        completed: input.completed,
+        progress_percent: pct,
+      },
+      { onConflict: 'user_id,lesson_id' }
+    )
+    .select(
+      'id, user_id, course_id, lesson_id, completed, progress_percent, last_accessed_at, completed_at, created_at, updated_at'
+    )
+    .single();
+
+  if (error) {
+    throw mapMembershipDbError(error, 'Failed to save lesson progress.');
+  }
+  return data as AdminLessonProgressRow;
+}
+
+export async function resolveProtectedMediaUrl(input: {
+  externalUrl?: string | null;
+  storageBucket?: string | null;
+  storagePath?: string | null;
+}): Promise<string | null> {
+  if (input.externalUrl) {
+    return input.externalUrl;
+  }
+  if (!input.storageBucket || !input.storagePath) {
+    return null;
+  }
+  const client = requireClient();
+  if (input.storageBucket === 'academy-public-media') {
+    const { data } = client.storage
+      .from('academy-public-media')
+      .getPublicUrl(input.storagePath);
+    return data.publicUrl;
+  }
+
+  const { data, error } = await client.storage
+    .from(input.storageBucket)
+    .createSignedUrl(input.storagePath, 90);
+  if (error) {
+    throw new Error(error.message || 'Unable to generate short-lived signed media URL.');
+  }
+  return data.signedUrl;
+}

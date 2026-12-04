@@ -26,6 +26,10 @@ import {
   AdminPortalSnapshot,
   fetchAdminSnapshot,
 } from '../services/adminService';
+import {
+  AdminMembershipSnapshot,
+  fetchAdminMembershipSnapshot,
+} from '../services/membershipService';
 import { AdminSectionId, PageId } from '../types';
 import { AdminAnalyticsSection } from '../components/admin/AdminAnalyticsSection';
 import { AdminCommunitySection } from '../components/admin/AdminCommunitySection';
@@ -136,6 +140,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   const [snapshot, setSnapshot] = useState<AdminPortalSnapshot | null>(null);
+  const [membershipSnapshot, setMembershipSnapshot] =
+    useState<AdminMembershipSnapshot | null>(null);
+  const [supportsMultiMembership, setSupportsMultiMembership] =
+    useState<boolean>(false);
+  const [membershipSchemaWarning, setMembershipSchemaWarning] = useState<
+    string | null
+  >(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmConfig, setConfirmConfig] = useState<AdminConfirmConfig | null>(null);
@@ -148,8 +159,21 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setIsLoading(true);
     setLoadError(null);
     try {
-      const data = await fetchAdminSnapshot();
+      const [data, membershipRes] = await Promise.all([
+        fetchAdminSnapshot(),
+        fetchAdminMembershipSnapshot().catch((err) => ({
+          snapshot: null,
+          supportsMultiMembership: false,
+          schemaWarning:
+            err instanceof Error
+              ? err.message
+              : 'Unable to query membership and payment records.',
+        })),
+      ]);
       setSnapshot(data);
+      setMembershipSnapshot(membershipRes.snapshot);
+      setSupportsMultiMembership(membershipRes.supportsMultiMembership);
+      setMembershipSchemaWarning(membershipRes.schemaWarning);
     } catch (err) {
       setLoadError(
         err instanceof Error
@@ -504,9 +528,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <AdminLearnerDirectorySection
               currentAdminId={profile?.id ?? ''}
               learners={snapshot?.learners ?? []}
+              adminProfiles={snapshot?.adminProfiles ?? []}
               courses={snapshot?.courses ?? []}
               enrollments={snapshot?.enrollments ?? []}
               lessonProgress={snapshot?.lessonProgress ?? []}
+              membershipSnapshot={membershipSnapshot}
+              supportsMultiMembership={supportsMultiMembership}
+              membershipSchemaWarning={membershipSchemaWarning}
               isLoading={isLoading}
               error={loadError}
               onRefresh={loadSnapshot}
