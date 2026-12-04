@@ -3,11 +3,9 @@ import {
   CheckCircle2,
   KeyRound,
   LogOut,
-  ShieldCheck,
   UserCheck,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { SUPABASE_INTEGRATION_CONTRACTS } from '../../lib/supabaseConfig';
 import { PageId } from '../../types';
 import { AdminSectionHeader, formatAdminDateTime } from './AdminUiPrimitives';
 
@@ -40,12 +38,12 @@ export const AdminSettingsSection: React.FC<AdminSettingsSectionProps> = ({
       <AdminSectionHeader
         eyebrow="Security & Governance"
         title="Platform Settings"
-        description="Inspect your active administrator session, manage password recovery, and review database Row Level Security boundaries."
+        description="Inspect your active administrator session and manage password recovery."
       />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Administrator Account Card */}
-        <section className="xl:col-span-6 rounded-xl border border-white/10 bg-[#07152B] p-5 sm:p-6 space-y-5">
+        <section className="xl:col-span-8 rounded-xl border border-white/10 bg-[#07152B] p-5 sm:p-6 space-y-5">
           <div className="flex items-start gap-3 border-b border-white/10 pb-4">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#F4BE2C]/40 bg-[#030B1C] text-[#F4BE2C]">
               <UserCheck className="h-5 w-5" aria-hidden="true" />
@@ -134,50 +132,6 @@ export const AdminSettingsSection: React.FC<AdminSettingsSectionProps> = ({
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Sign Out</span>
             </button>
-          </div>
-        </section>
-
-        {/* RLS & Storage Boundaries Card */}
-        <section className="xl:col-span-6 rounded-xl border border-white/10 bg-[#07152B] p-5 sm:p-6 space-y-4">
-          <div className="flex items-start gap-3 border-b border-white/10 pb-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#F4BE2C]/40 bg-[#030B1C] text-[#F4BE2C]">
-              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-white">
-                Enforced Database & Storage Security
-              </h2>
-              <p className="text-xs text-[#94A3B8]">
-                Active PostgreSQL triggers, RLS policies, and bucket isolation rules.
-              </p>
-            </div>
-          </div>
-
-          <ul className="space-y-2.5 text-xs leading-relaxed text-[#CBD5E1]">
-            {SUPABASE_INTEGRATION_CONTRACTS.rlsPolicies.map((policy) => (
-              <li key={policy} className="flex items-start gap-2.5">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-[#F4BE2C]" />
-                <span>{policy}</span>
-              </li>
-            ))}
-          </ul>
-
-          <div className="border-t border-white/10 pt-4 text-xs">
-            <p className="font-semibold text-white">Storage Buckets</p>
-            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3 font-mono-tabular">
-              <div className="rounded-lg border border-white/10 bg-[#030B1C] p-2.5">
-                <p className="text-[#F4BE2C]">academy-public-media</p>
-                <p className="mt-0.5 text-[#94A3B8]">Public previews</p>
-              </div>
-              <div className="rounded-lg border border-white/10 bg-[#030B1C] p-2.5">
-                <p className="text-[#F4BE2C]">lesson-materials</p>
-                <p className="mt-0.5 text-[#94A3B8]">Private enrolled only</p>
-              </div>
-              <div className="rounded-lg border border-white/10 bg-[#030B1C] p-2.5">
-                <p className="text-[#F4BE2C]">member-resources</p>
-                <p className="mt-0.5 text-[#94A3B8]">Private signed URLs</p>
-              </div>
-            </div>
           </div>
         </section>
       </div>
