@@ -1,6 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import {
   AlertCircle,
+  CheckCheck,
+  Clock,
   Lock,
   MessagesSquare,
   RefreshCw,
@@ -16,6 +18,13 @@ import {
   MembershipPackageRow,
   RoomParticipantInfo,
 } from '../services/membershipService';
+import {
+  formatWhatsAppDateLabel,
+  formatWhatsAppTime,
+  getMessageDayKey,
+  getRoomInitials,
+  getSenderColorClass,
+} from '../utils/chatFormatting';
 import { TradingViewChartPanel } from './TradingViewChartPanel';
 
 interface LearnerLiveTradingChatWorkspaceProps {
@@ -37,18 +46,6 @@ interface LearnerLiveTradingChatWorkspaceProps {
   failedDraft: string | null;
   onSendChat: (e?: React.FormEvent, overrideBody?: string) => Promise<void>;
   onRefreshRoom: () => Promise<void>;
-}
-
-function formatMessageTime(iso: string | null | undefined): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 export const LearnerLiveTradingChatWorkspace: React.FC<
@@ -140,7 +137,7 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
         </div>
       </div>
 
-      {/* Side-by-Side 60% Chart / 40% Live Package Chat Grid */}
+      {/* Side-by-Side 60% Chart / 40% WhatsApp-Style Package Chat Grid */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Left: TradingView Chart (~60%) */}
         <div className="lg:col-span-7 h-[460px] lg:h-[620px]">
@@ -148,34 +145,51 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
         </div>
 
         {/* Right: Single Authorized Package Chat (~40%) */}
-        <div className="lg:col-span-5 flex h-[540px] lg:h-[620px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#030B1C] text-white">
-          {/* Chat Header */}
-          <div className="border-b border-white/10 bg-[#07152B] px-4 py-3.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <MessagesSquare
-                    className="h-4 w-4 shrink-0 text-[#F4BE2C]"
-                    aria-hidden="true"
-                  />
-                  <h2 className="truncate text-sm font-bold text-white">
-                    {selectedRoom?.name ?? 'Package Live Chat'}
-                  </h2>
+        <div className="lg:col-span-5 flex h-[540px] lg:h-[620px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#111B21] text-[#E9EDEF] shadow-xl">
+          {/* WhatsApp Chat Header */}
+          <div className="border-b border-white/10 bg-[#202C33] px-4 py-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#00A884]/20 text-xs font-bold text-[#00A884] ring-1 ring-[#00A884]/40">
+                  <span>{getRoomInitials(selectedRoom?.name)}</span>
+                  {selectedRoom && !isRoomInactive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full border-2 border-[#202C33] bg-[#00A884]"
+                    />
+                  )}
                 </div>
-                <p className="mt-0.5 truncate text-[11px] text-[#94A3B8]">
-                  {selectedRoom?.description ||
-                    'Private cohort discussion with DWAYZ mentors & peers.'}
-                </p>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="truncate text-sm font-semibold text-[#E9EDEF]">
+                      {selectedRoom?.name ?? 'Package Live Chat'}
+                    </h2>
+                    {isRoomLocked && (
+                      <Lock className="h-3 w-3 shrink-0 text-[#F4BE2C]" aria-hidden="true" />
+                    )}
+                  </div>
+                  <p className="mt-0.5 truncate text-[11px] text-[#8696A0]">
+                    {selectedRoom
+                      ? isRoomLocked
+                        ? 'Read-only · Locked by administrator'
+                        : isRoomInactive
+                          ? 'Inactive room'
+                          : participantsMap.size > 0
+                            ? `${participantsMap.size} members · ${selectedRoom.description || 'Live cohort chat'}`
+                            : selectedRoom.description || 'DWAYZ mentors & cohort members'
+                      : 'Private cohort discussion with DWAYZ mentors & peers'}
+                  </p>
+                </div>
               </div>
 
               {selectedRoom && (
                 <span
-                  className={`shrink-0 rounded border px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
                     isRoomLocked
-                      ? 'border-amber-400/40 bg-amber-950/60 text-amber-200'
+                      ? 'bg-amber-950/70 text-amber-200 ring-1 ring-amber-400/35'
                       : isRoomInactive
-                        ? 'border-red-400/40 bg-red-950/60 text-red-200'
-                        : 'border-emerald-400/40 bg-emerald-950/60 text-emerald-200'
+                        ? 'bg-red-950/70 text-red-200 ring-1 ring-red-400/35'
+                        : 'bg-[#00A884]/20 text-[#00A884] ring-1 ring-[#00A884]/35'
                   }`}
                 >
                   {isRoomLocked ? 'Locked' : isRoomInactive ? 'Inactive' : 'Live'}
@@ -183,9 +197,9 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
               )}
             </div>
 
-            {/* Room selector tabs if more than 1 authorized room exists (e.g. custom room) */}
+            {/* Room selector tabs if more than 1 authorized room exists */}
             {chatRooms.length > 1 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
+              <div className="flex flex-wrap gap-1.5 border-t border-white/10 pt-2">
                 {chatRooms.map((room) => {
                   const isSel = room.id === selectedRoomId;
                   return (
@@ -193,10 +207,10 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
                       key={room.id}
                       type="button"
                       onClick={() => onSelectRoom(room.id)}
-                      className={`inline-flex min-h-[28px] items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                      className={`inline-flex min-h-[28px] items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
                         isSel
-                          ? 'bg-[#F4BE2C] text-[#030B1C]'
-                          : 'border border-white/15 bg-[#030B1C] text-[#CBD5E1] hover:border-[#F4BE2C]'
+                          ? 'bg-[#00A884] text-[#0B141A]'
+                          : 'border border-white/10 bg-[#2A3942] text-[#E9EDEF] hover:border-[#00A884]/60'
                       }`}
                     >
                       <span className="truncate max-w-[160px]">{room.name}</span>
@@ -212,7 +226,7 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
           {chatError && (
             <div
               role="alert"
-              className="flex items-center justify-between gap-2 border-b border-red-400/30 bg-red-950/50 px-4 py-2 text-xs text-red-200"
+              className="flex items-center justify-between gap-2 border-b border-red-400/30 bg-red-950/60 px-4 py-2 text-xs text-red-200"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <AlertCircle className="h-3.5 w-3.5 shrink-0 text-red-300" aria-hidden="true" />
@@ -232,106 +246,186 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
             </div>
           )}
 
-          {/* Messages Stream */}
-          <div
-            ref={feedRef}
-            className="flex-1 space-y-2.5 overflow-y-auto px-4 py-3.5"
-          >
-            {chatRooms.length === 0 || !selectedRoom ? (
-              <div className="flex h-full flex-col items-center justify-center px-4 text-center">
-                <Lock className="h-8 w-8 text-[#F4BE2C]/80" aria-hidden="true" />
-                <h3 className="mt-3 text-sm font-bold text-white">
-                  No Authorized Chat Room Available
-                </h3>
-                <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-[#94A3B8]">
-                  Access unlocks automatically for your assigned package (Free Course → General
-                  Community Chat, Psychological Course → Psychological Course Chat, Full Course →
-                  Full Course Chat).
-                </p>
-              </div>
-            ) : isLoadingMessages ? (
-              <div className="flex h-full items-center justify-center text-xs text-[#94A3B8]">
-                Loading live room messages...
-              </div>
-            ) : roomMessages.length === 0 ? (
-              <div className="flex h-full flex-col items-center justify-center px-4 text-center">
-                <MessagesSquare className="h-7 w-7 text-[#64748B]" aria-hidden="true" />
-                <p className="mt-2.5 text-xs font-semibold text-white">
-                  No messages in {selectedRoom.name} yet
-                </p>
-                <p className="mt-1 text-[11px] text-[#94A3B8]">
-                  Start the conversation with DWAYZ administrators and cohort members.
-                </p>
-              </div>
-            ) : (
-              roomMessages.map((msg) => {
-                const isOwn = msg.sender_id === currentUserId;
-                const participant = participantsMap.get(msg.sender_id);
-                const isSenderAdmin = Boolean(participant?.is_admin);
-                const senderName =
-                  participant?.display_name ||
-                  (isOwn ? currentUserName : 'Academy Member');
-                const isOptimistic = msg.id.startsWith('optimistic-');
+          {/* WhatsApp Wallpaper Messages Stream */}
+          <div className="relative flex-1 min-h-0 overflow-hidden bg-[#0B141A]">
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.045]"
+            >
+              <defs>
+                <pattern
+                  id="learner-wa-doodle-bg"
+                  width="48"
+                  height="48"
+                  patternUnits="userSpaceOnUse"
+                >
+                  <circle cx="12" cy="12" r="2" fill="#E9EDEF" />
+                  <path
+                    d="M32 10 L38 16 M38 10 L32 16"
+                    stroke="#E9EDEF"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                  />
+                  <rect
+                    x="10"
+                    y="30"
+                    width="7"
+                    height="7"
+                    rx="1.5"
+                    fill="none"
+                    stroke="#E9EDEF"
+                    strokeWidth="1.3"
+                  />
+                  <path
+                    d="M32 36 Q36 30 40 36"
+                    fill="none"
+                    stroke="#E9EDEF"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                  />
+                </pattern>
+              </defs>
+              <rect width="100%" height="100%" fill="url(#learner-wa-doodle-bg)" />
+            </svg>
 
-                return (
-                  <div
-                    key={msg.id}
-                    className={`rounded-xl border p-3 text-xs ${
-                      isOwn
-                        ? 'border-[#F4BE2C]/40 bg-[#0A1D3D]'
-                        : isSenderAdmin
-                          ? 'border-[#F4BE2C]/25 bg-[#07152B]'
-                          : 'border-white/10 bg-[#07152B]'
-                    } ${isOptimistic ? 'opacity-75' : ''}`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span
-                          className={`truncate font-semibold ${
-                            isOwn
-                              ? 'text-[#F4BE2C]'
-                              : isSenderAdmin
-                                ? 'text-[#FDE68A]'
-                                : 'text-white'
+            <div
+              ref={feedRef}
+              className="relative z-10 h-full overflow-y-auto px-3.5 py-3"
+            >
+              {chatRooms.length === 0 || !selectedRoom ? (
+                <div className="flex h-full flex-col items-center justify-center px-4 text-center">
+                  <Lock className="h-8 w-8 text-[#F4BE2C]/80" aria-hidden="true" />
+                  <h3 className="mt-3 text-sm font-bold text-white">
+                    No Authorized Chat Room Available
+                  </h3>
+                  <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-[#8696A0]">
+                    Access unlocks automatically for your assigned package (Free Course → General
+                    Community Chat, Psychological Course → Psychological Course Chat, Full Course →
+                    Full Course Chat).
+                  </p>
+                </div>
+              ) : isLoadingMessages ? (
+                <div className="flex h-full items-center justify-center text-xs text-[#8696A0]">
+                  Loading live room messages...
+                </div>
+              ) : roomMessages.length === 0 ? (
+                <div className="flex h-full flex-col items-center justify-center px-4 text-center">
+                  <MessagesSquare className="h-7 w-7 text-[#00A884]" aria-hidden="true" />
+                  <p className="mt-2.5 text-xs font-semibold text-[#E9EDEF]">
+                    No messages in {selectedRoom.name} yet
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#8696A0]">
+                    Start the conversation with DWAYZ administrators and cohort members.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {roomMessages.map((msg, index) => {
+                    const prevMsg = index > 0 ? roomMessages[index - 1] : null;
+                    const currentDayKey = getMessageDayKey(msg.created_at);
+                    const prevDayKey = prevMsg ? getMessageDayKey(prevMsg.created_at) : null;
+                    const showDateDivider = currentDayKey !== prevDayKey;
+                    const isSameSenderGroup =
+                      !showDateDivider && prevMsg?.sender_id === msg.sender_id;
+
+                    const isOwn = msg.sender_id === currentUserId;
+                    const participant = participantsMap.get(msg.sender_id);
+                    const isSenderAdmin = Boolean(participant?.is_admin);
+                    const senderName =
+                      participant?.display_name ||
+                      (isOwn ? currentUserName : 'Academy Member');
+                    const isOptimistic = msg.id.startsWith('optimistic-');
+
+                    return (
+                      <React.Fragment key={msg.id}>
+                        {showDateDivider && (
+                          <div className="flex justify-center py-2.5">
+                            <span className="rounded-lg bg-[#182229] px-3 py-1 text-[11px] font-medium text-[#8696A0] shadow-xs">
+                              {formatWhatsAppDateLabel(msg.created_at)}
+                            </span>
+                          </div>
+                        )}
+
+                        <div
+                          className={`flex ${isOwn ? 'justify-end' : 'justify-start'} ${
+                            isSameSenderGroup ? 'mt-0.5' : 'mt-2.5'
                           }`}
                         >
-                          {senderName}
-                          {isOwn ? ' (You)' : ''}
-                        </span>
-                        {isSenderAdmin && (
-                          <span className="rounded border border-[#F4BE2C]/45 bg-[#F4BE2C]/15 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-[#F4BE2C] uppercase">
-                            Admin
-                          </span>
-                        )}
-                      </div>
-                      <span className="font-mono-tabular text-[10px] text-[#94A3B8] shrink-0">
-                        {isOptimistic ? 'Sending...' : formatMessageTime(msg.created_at)}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 whitespace-pre-wrap break-words leading-relaxed text-[#E2E8F0]">
-                      {msg.body}
-                    </p>
-                  </div>
-                );
-              })
-            )}
+                          <div
+                            className={`max-w-[85%] rounded-2xl px-3 py-2 text-[13px] shadow-xs ${
+                              isOwn
+                                ? `${
+                                    isSameSenderGroup ? 'rounded-2xl' : 'rounded-tr-xs'
+                                  } bg-[#005C4B] text-[#E9EDEF]`
+                                : `${
+                                    isSameSenderGroup ? 'rounded-2xl' : 'rounded-tl-xs'
+                                  } bg-[#202C33] text-[#E9EDEF]`
+                            } ${isOptimistic ? 'opacity-75' : ''}`}
+                          >
+                            {!isOwn && !isSameSenderGroup && (
+                              <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`text-[11px] font-bold ${getSenderColorClass(
+                                    msg.sender_id,
+                                    isSenderAdmin
+                                  )}`}
+                                >
+                                  {senderName}
+                                </span>
+                                {isSenderAdmin && (
+                                  <span className="rounded bg-[#F4BE2C]/15 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-[#F4BE2C] uppercase">
+                                    Admin
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
+                            <div className="flex flex-wrap items-end gap-x-2.5 gap-y-0.5">
+                              <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[13px] leading-[1.45] text-[#E9EDEF]">
+                                {msg.body}
+                              </p>
+                              <span className="ml-auto inline-flex shrink-0 items-center gap-1 self-end pt-0.5 font-mono-tabular text-[10px] text-[#8696A0]">
+                                <span>
+                                  {isOptimistic
+                                    ? 'Sending'
+                                    : formatWhatsAppTime(msg.created_at)}
+                                </span>
+                                {isOwn &&
+                                  (isOptimistic ? (
+                                    <Clock className="h-3 w-3 text-[#8696A0]" aria-hidden="true" />
+                                  ) : (
+                                    <CheckCheck
+                                      className="h-3.5 w-3.5 text-[#53BDEB]"
+                                      aria-hidden="true"
+                                    />
+                                  ))}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Composer */}
+          {/* WhatsApp Bottom Composer */}
           {selectedRoom && (
             <form
               onSubmit={(e) => void onSendChat(e)}
-              className="border-t border-white/10 bg-[#07152B] p-3"
+              className="border-t border-white/10 bg-[#202C33] px-3 py-2.5"
             >
               {isRoomLocked ? (
-                <div className="flex items-center gap-2 rounded-lg border border-amber-400/35 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">
+                <div className="flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-950/40 px-3.5 py-2 text-xs text-amber-200">
                   <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
                     This room is currently locked by an administrator (read-only).
                   </span>
                 </div>
               ) : isRoomInactive ? (
-                <div className="flex items-center gap-2 rounded-lg border border-red-400/35 bg-red-950/40 px-3 py-2 text-xs text-red-200">
+                <div className="flex items-center gap-2 rounded-full border border-red-400/35 bg-red-950/40 px-3.5 py-2 text-xs text-red-200">
                   <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>This room is currently inactive.</span>
                 </div>
@@ -343,17 +437,17 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
                     value={chatDraft}
                     onChange={(e) => onChangeDraft(e.target.value)}
                     aria-label={`Message ${selectedRoom.name}`}
-                    placeholder={`Message ${selectedRoom.name}...`}
+                    placeholder={`Type a message in ${selectedRoom.name}...`}
                     disabled={!canCompose}
-                    className="h-10 min-w-0 flex-1 rounded-lg border border-white/15 bg-[#030B1C] px-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#F4BE2C] focus:outline-none"
+                    className="h-10 min-w-0 flex-1 rounded-full bg-[#2A3942] px-4 text-[13px] text-[#E9EDEF] placeholder:text-[#8696A0] focus:ring-1 focus:ring-[#00A884] focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={!canCompose || !chatDraft.trim() || isSendingChat}
-                    className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#F4BE2C] px-3.5 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] disabled:opacity-45 cursor-pointer"
+                    aria-label={isSendingChat ? 'Sending message' : 'Send message'}
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#00A884] text-[#0B141A] transition-colors hover:bg-[#06CF9C] disabled:opacity-45 cursor-pointer"
                   >
-                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{isSendingChat ? 'Sending' : 'Send'}</span>
+                    <Send className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               )}

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CheckCheck,
   CheckCircle2,
+  Clock,
   EyeOff,
   Lock,
   MessageSquare,
@@ -10,7 +12,6 @@ import {
   Send,
   ShieldCheck,
   Trash2,
-  Unlock,
   X,
 } from 'lucide-react';
 import { getSupabaseClient } from '../../lib/supabaseConfig';
@@ -26,9 +27,15 @@ import {
   ModerationStatus,
   postAdminChatMessage,
   slugifyValue,
-  updateChatRoomState,
 } from '../../services/adminService';
 import { OFFICIAL_COURSE_CATALOG } from '../../services/membershipService';
+import {
+  formatWhatsAppDateLabel,
+  formatWhatsAppTime,
+  getMessageDayKey,
+  getRoomInitials,
+  getSenderColorClass,
+} from '../../utils/chatFormatting';
 import { TradingViewChartPanel } from '../TradingViewChartPanel';
 import { AdminConfirmConfig } from './AdminConfirmDialog';
 import {
@@ -80,7 +87,6 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
   const [roomMessages, setRoomMessages] = useState<AdminChatMessageRow[]>([]);
   const [isRoomMessagesLoading, setIsRoomMessagesLoading] = useState(false);
   const [roomMessagesError, setRoomMessagesError] = useState<string | null>(null);
-  const [updatingRoomId, setUpdatingRoomId] = useState<string | null>(null);
 
   // Admin live message composer
   const [messageDraft, setMessageDraft] = useState('');
@@ -402,39 +408,6 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
     }
   };
 
-  const handleToggleRoom = async (
-    room: AdminChatRoomRow,
-    field: 'is_active' | 'is_locked'
-  ) => {
-    if (updatingRoomId) return;
-    setUpdatingRoomId(room.id);
-    try {
-      const updated = await updateChatRoomState(room.id, {
-        [field]: !room[field],
-      });
-      await handleRefreshAll();
-      onNotify(
-        'success',
-        `"${updated.name}" ${
-          field === 'is_locked'
-            ? updated.is_locked
-              ? 'locked for learners (admins can still post)'
-              : 'unlocked for members'
-            : updated.is_active
-              ? 'activated'
-              : 'deactivated'
-        }.`
-      );
-    } catch (err) {
-      onNotify(
-        'error',
-        err instanceof Error ? err.message : 'Failed to update room state.'
-      );
-    } finally {
-      setUpdatingRoomId(null);
-    }
-  };
-
   const openModerationConfirm = (
     msg: AdminChatMessageRow,
     targetStatus: ModerationStatus
@@ -526,20 +499,20 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
             <TradingViewChartPanel title="Live TradingView Market Workspace" />
           </div>
 
-          {/* Desktop ~40% (5/12 cols): 3-Room Selector + Live Chat & Moderation */}
+          {/* Desktop ~40% (5/12 cols): WhatsApp-Style Package Rooms Live Chat & Moderation */}
           <section
             aria-label="Package Rooms Live Chat and Moderation"
-            className="flex flex-col overflow-hidden rounded-xl border border-white/10 bg-[#07152B] text-white lg:col-span-5 lg:h-[620px]"
+            className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#111B21] text-[#E9EDEF] shadow-xl lg:col-span-5 lg:h-[620px]"
           >
-            {/* Three-Room Selector Strip */}
-            <div className="border-b border-white/10 bg-[#07152B] p-3.5 space-y-2.5">
+            {/* Package Channel Switcher + WhatsApp Chat Header */}
+            <div className="border-b border-white/10 bg-[#202C33] px-3.5 py-3 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wider text-[#F4BE2C] uppercase">
-                  <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Package Chat Channels</span>
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#F4BE2C] uppercase">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Package Chats</span>
                 </span>
-                <span className="font-mono-tabular text-[11px] text-[#94A3B8]">
-                  Admin Access: All 3 Rooms
+                <span className="font-mono-tabular text-[10px] text-[#8696A0]">
+                  Admin Access: All 3 Channels
                 </span>
               </div>
 
@@ -560,25 +533,16 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
                       aria-selected={isSel}
                       disabled={!room}
                       onClick={() => room && setSelectedRoomId(room.id)}
-                      className={`flex min-h-[38px] flex-col items-start justify-center rounded-lg border px-2.5 py-1.5 text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                      className={`flex min-h-[34px] items-center justify-between gap-1.5 rounded-full border px-3 py-1 text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                         isSel
-                          ? 'border-[#F4BE2C] bg-[#F4BE2C] text-[#030B1C]'
-                          : 'border-white/15 bg-[#0A1D3D] text-[#E2E8F0] hover:border-[#F4BE2C]'
+                          ? 'border-[#00A884] bg-[#00A884] text-[#0B141A]'
+                          : 'border-white/10 bg-[#2A3942] text-[#E9EDEF] hover:border-[#00A884]/60'
                       }`}
                     >
-                      <span className="flex w-full items-center justify-between gap-1 text-[11px] font-bold">
-                        <span className="truncate">{shortTitle}</span>
-                        {room?.is_locked && (
-                          <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        )}
-                      </span>
-                      <span
-                        className={`truncate text-[10px] ${
-                          isSel ? 'text-[#030B1C]/80' : 'text-[#94A3B8]'
-                        }`}
-                      >
-                        {room ? (room.is_active ? 'Active' : 'Inactive') : 'Not seeded'}
-                      </span>
+                      <span className="truncate text-[11px] font-bold">{shortTitle}</span>
+                      {room?.is_locked && (
+                        <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      )}
                     </button>
                   );
                 })}
@@ -588,7 +552,7 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
                 <div className="flex items-center gap-2">
                   <label
                     htmlFor="admin-custom-room-select"
-                    className="text-[11px] font-semibold text-[#94A3B8] shrink-0"
+                    className="text-[11px] font-semibold text-[#8696A0] shrink-0"
                   >
                     Other Rooms:
                   </label>
@@ -600,7 +564,7 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
                         : ''
                     }
                     onChange={(e) => e.target.value && setSelectedRoomId(e.target.value)}
-                    className="h-8 min-w-0 flex-1 rounded-lg border border-white/15 bg-[#030B1C] px-2.5 text-xs text-white focus:border-[#F4BE2C] focus:outline-none"
+                    className="h-8 min-w-0 flex-1 rounded-lg border border-white/10 bg-[#2A3942] px-2.5 text-xs text-[#E9EDEF] focus:border-[#00A884] focus:outline-none"
                   >
                     <option value="">Select custom room...</option>
                     {customRooms.map((r) => {
@@ -616,74 +580,43 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
                 </div>
               )}
 
-              {/* Active Room Governance & Filter Bar */}
+              {/* Active WhatsApp Chat Contact Header + Moderation Filter */}
               {selectedRoom && (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5">
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-semibold ${
-                        selectedRoom.is_active
-                          ? 'border-[#16A34A]/40 bg-[#16A34A]/15 text-emerald-300'
-                          : 'border-white/15 bg-white/5 text-[#94A3B8]'
-                      }`}
-                    >
-                      {selectedRoom.is_active ? 'Active' : 'Inactive'}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-semibold ${
-                        selectedRoom.is_locked
-                          ? 'border-[#D97706]/50 bg-[#D97706]/15 text-amber-200'
-                          : 'border-white/15 bg-[#030B1C] text-[#CBD5E1]'
-                      }`}
-                    >
-                      {selectedRoom.is_locked ? (
-                        <>
-                          <Lock className="h-3 w-3" aria-hidden="true" />
-                          <span>Locked</span>
-                        </>
-                      ) : (
-                        <>
-                          <Unlock className="h-3 w-3" aria-hidden="true" />
-                          <span>Open</span>
-                        </>
+                <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#00A884]/20 text-xs font-bold text-[#00A884] ring-1 ring-[#00A884]/40">
+                      <span>{getRoomInitials(selectedRoom.name)}</span>
+                      {selectedRoom.is_active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full border-2 border-[#202C33] bg-[#00A884]"
+                        />
                       )}
-                    </span>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <h3 className="truncate text-sm font-semibold text-[#E9EDEF]">
+                          {selectedRoom.name}
+                        </h3>
+                        {selectedRoom.is_locked && (
+                          <Lock className="h-3 w-3 shrink-0 text-[#F4BE2C]" aria-hidden="true" />
+                        )}
+                      </div>
+                      <p className="truncate text-[11px] text-[#8696A0]">
+                        {selectedRoom.is_active ? 'Active' : 'Inactive'}
+                        {selectedRoom.is_locked ? ' · Read-only for learners' : ' · Live cohort chat'}
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={updatingRoomId === selectedRoom.id}
-                      onClick={() => void handleToggleRoom(selectedRoom, 'is_locked')}
-                      className="inline-flex min-h-[28px] items-center gap-1 rounded-md border border-white/15 bg-[#0A1D3D] px-2 py-1 text-[11px] font-semibold text-[#E2E8F0] hover:border-[#F4BE2C] disabled:opacity-50 cursor-pointer"
-                    >
-                      {selectedRoom.is_locked ? (
-                        <>
-                          <Unlock className="h-3 w-3 text-[#F4BE2C]" aria-hidden="true" />
-                          <span>Unlock</span>
-                        </>
-                      ) : (
-                        <>
-                          <Lock className="h-3 w-3" aria-hidden="true" />
-                          <span>Lock</span>
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={updatingRoomId === selectedRoom.id}
-                      onClick={() => void handleToggleRoom(selectedRoom, 'is_active')}
-                      className="inline-flex min-h-[28px] items-center rounded-md border border-white/15 bg-[#0A1D3D] px-2 py-1 text-[11px] font-semibold text-[#E2E8F0] hover:border-[#F4BE2C] disabled:opacity-50 cursor-pointer"
-                    >
-                      {selectedRoom.is_active ? 'Deactivate' : 'Activate'}
-                    </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <select
                       aria-label="Filter moderation status"
                       value={statusFilter}
                       onChange={(e) =>
                         setStatusFilter(e.target.value as 'all' | ModerationStatus)
                       }
-                      className="h-[28px] rounded-md border border-white/15 bg-[#030B1C] px-2 text-[11px] font-semibold text-[#CBD5E1] focus:border-[#F4BE2C] focus:outline-none"
+                      className="h-[30px] rounded-full border border-white/10 bg-[#2A3942] px-2.5 text-[11px] font-semibold text-[#E9EDEF] focus:border-[#00A884] focus:outline-none"
                     >
                       <option value="all">All ({activeSourceMessages.length})</option>
                       <option value="visible">Visible</option>
@@ -695,150 +628,264 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
               )}
             </div>
 
-            {/* Live Message Stream */}
-            <div
-              ref={chatScrollRef}
-              className="flex-1 min-h-[260px] space-y-2.5 overflow-y-auto bg-[#030B1C] p-3.5"
-            >
-              {!selectedRoom ? (
-                <AdminEmptyState
-                  title="No Package Chat Room Found"
-                  description="Apply migrations 0004/0005 or create a room to start live chat and moderation."
-                />
-              ) : isRoomMessagesLoading && filteredMessages.length === 0 ? (
-                <AdminLoadingRows
-                  rows={3}
-                  message={`Loading messages for ${selectedRoom.name}...`}
-                />
-              ) : filteredMessages.length === 0 ? (
-                <div className="flex h-full min-h-[180px] flex-col items-center justify-center rounded-xl border border-dashed border-white/15 p-6 text-center">
-                  <MessageSquare
-                    className="h-7 w-7 text-[#F4BE2C]/80"
-                    aria-hidden="true"
+            {/* WhatsApp Wallpaper Message Canvas */}
+            <div className="relative flex-1 min-h-[260px] overflow-hidden bg-[#0B141A]">
+              <svg
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.045]"
+              >
+                <defs>
+                  <pattern
+                    id="admin-wa-doodle-bg"
+                    width="48"
+                    height="48"
+                    patternUnits="userSpaceOnUse"
+                  >
+                    <circle cx="12" cy="12" r="2" fill="#E9EDEF" />
+                    <path
+                      d="M32 10 L38 16 M38 10 L32 16"
+                      stroke="#E9EDEF"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                    />
+                    <rect
+                      x="10"
+                      y="30"
+                      width="7"
+                      height="7"
+                      rx="1.5"
+                      fill="none"
+                      stroke="#E9EDEF"
+                      strokeWidth="1.3"
+                    />
+                    <path
+                      d="M32 36 Q36 30 40 36"
+                      fill="none"
+                      stroke="#E9EDEF"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                    />
+                  </pattern>
+                </defs>
+                <rect width="100%" height="100%" fill="url(#admin-wa-doodle-bg)" />
+              </svg>
+
+              <div
+                ref={chatScrollRef}
+                className="relative z-10 h-full overflow-y-auto px-3.5 py-3"
+              >
+                {!selectedRoom ? (
+                  <AdminEmptyState
+                    title="No Package Chat Room Found"
+                    description="Apply migrations 0004/0005 or create a room to start live chat and moderation."
                   />
-                  <p className="mt-2.5 text-sm font-bold text-white">
-                    No Messages in {selectedRoom.name}
-                  </p>
-                  <p className="mt-1 max-w-xs text-xs text-[#94A3B8]">
-                    Send an administrator chart update below to start the conversation
-                    for members in this tier.
-                  </p>
-                </div>
-              ) : (
-                filteredMessages.map((msg) => {
-                  const sender = profileMap.get(msg.sender_id);
-                  const isAdminSender = sender?.role === 'admin';
-                  const isOwn = msg.sender_id === currentAdminId;
-                  const moderator = msg.moderated_by
-                    ? profileMap.get(msg.moderated_by)
-                    : null;
-                  return (
-                    <article
-                      key={msg.id}
-                      className={`rounded-xl border p-3 text-xs space-y-2 ${
-                        msg.moderation_status !== 'visible'
-                          ? 'border-[#DC2626]/35 bg-[#07152B]/60 opacity-85'
-                          : isAdminSender
-                            ? 'border-[#F4BE2C]/40 bg-[#0A1D3D]/80'
-                            : 'border-white/10 bg-[#07152B]'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-bold text-white">
-                            {isOwn
-                              ? `${sender?.full_name ?? 'You'}`
-                              : sender?.full_name ?? `Member #${msg.sender_id.slice(0, 6)}`}
-                          </span>
-                          {isAdminSender && (
-                            <span className="rounded border border-[#F4BE2C]/50 bg-[#F4BE2C]/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#F4BE2C] uppercase">
-                              Admin
-                            </span>
+                ) : isRoomMessagesLoading && filteredMessages.length === 0 ? (
+                  <AdminLoadingRows
+                    rows={3}
+                    message={`Loading messages for ${selectedRoom.name}...`}
+                  />
+                ) : filteredMessages.length === 0 ? (
+                  <div className="flex h-full min-h-[180px] flex-col items-center justify-center rounded-xl border border-dashed border-white/10 bg-[#111B21]/70 p-6 text-center">
+                    <MessageSquare
+                      className="h-7 w-7 text-[#00A884]"
+                      aria-hidden="true"
+                    />
+                    <p className="mt-2.5 text-sm font-bold text-[#E9EDEF]">
+                      No Messages in {selectedRoom.name}
+                    </p>
+                    <p className="mt-1 max-w-xs text-xs text-[#8696A0]">
+                      Send an administrator chart update below to start the conversation
+                      for members in this tier.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-1">
+                    {filteredMessages.map((msg, index) => {
+                      const prevMsg = index > 0 ? filteredMessages[index - 1] : null;
+                      const currentDayKey = getMessageDayKey(msg.created_at);
+                      const prevDayKey = prevMsg ? getMessageDayKey(prevMsg.created_at) : null;
+                      const showDateDivider = currentDayKey !== prevDayKey;
+                      const isSameSenderGroup =
+                        !showDateDivider && prevMsg?.sender_id === msg.sender_id;
+
+                      const sender = profileMap.get(msg.sender_id);
+                      const isAdminSender = sender?.role === 'admin';
+                      const isOwn = msg.sender_id === currentAdminId;
+                      const isOptimistic = msg.id.startsWith('optimistic-');
+                      const moderator = msg.moderated_by
+                        ? profileMap.get(msg.moderated_by)
+                        : null;
+                      const senderDisplayName = isOwn
+                        ? sender?.full_name ?? 'You'
+                        : sender?.full_name ?? `Member #${msg.sender_id.slice(0, 6)}`;
+                      const isModerated = msg.moderation_status !== 'visible';
+
+                      return (
+                        <React.Fragment key={msg.id}>
+                          {showDateDivider && (
+                            <div className="flex justify-center py-2.5">
+                              <span className="rounded-lg bg-[#182229] px-3 py-1 text-[11px] font-medium text-[#8696A0] shadow-xs">
+                                {formatWhatsAppDateLabel(msg.created_at)}
+                              </span>
+                            </div>
                           )}
-                          {msg.moderation_status !== 'visible' && (
-                            <span
-                              className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                                msg.moderation_status === 'hidden'
-                                  ? 'border-[#D97706]/50 bg-[#D97706]/15 text-amber-200'
-                                  : 'border-[#DC2626]/50 bg-[#DC2626]/15 text-red-200'
-                              }`}
+
+                          <div
+                            className={`flex ${isOwn ? 'justify-end' : 'justify-start'} ${
+                              isSameSenderGroup ? 'mt-0.5' : 'mt-2.5'
+                            }`}
+                          >
+                            <article
+                              className={`group relative max-w-[85%] rounded-2xl px-3 py-2 text-[13px] shadow-xs ${
+                                isOwn
+                                  ? `${
+                                      isSameSenderGroup ? 'rounded-2xl' : 'rounded-tr-xs'
+                                    } ${
+                                      isModerated
+                                        ? 'border border-[#DC2626]/50 bg-[#005C4B]/45 opacity-85'
+                                        : 'bg-[#005C4B] text-[#E9EDEF]'
+                                    }`
+                                  : `${
+                                      isSameSenderGroup ? 'rounded-2xl' : 'rounded-tl-xs'
+                                    } ${
+                                      isModerated
+                                        ? 'border border-[#DC2626]/50 bg-[#202C33]/55 opacity-85'
+                                        : 'bg-[#202C33] text-[#E9EDEF]'
+                                    }`
+                              } ${isOptimistic ? 'opacity-75' : ''}`}
                             >
-                              {msg.moderation_status}
-                            </span>
-                          )}
-                        </div>
-                        <span className="font-mono-tabular text-[11px] text-[#94A3B8]">
-                          {formatAdminDateTime(msg.created_at)}
-                        </span>
-                      </div>
+                              {(!isSameSenderGroup || isModerated) && !isOwn && (
+                                <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={`text-[11px] font-bold ${getSenderColorClass(
+                                      msg.sender_id,
+                                      isAdminSender
+                                    )}`}
+                                  >
+                                    {senderDisplayName}
+                                  </span>
+                                  {isAdminSender && (
+                                    <span className="rounded bg-[#F4BE2C]/15 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-[#F4BE2C] uppercase">
+                                      Admin
+                                    </span>
+                                  )}
+                                  {isModerated && (
+                                    <span
+                                      className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                                        msg.moderation_status === 'hidden'
+                                          ? 'bg-[#D97706]/25 text-amber-200'
+                                          : 'bg-[#DC2626]/25 text-red-200'
+                                      }`}
+                                    >
+                                      {msg.moderation_status}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
 
-                      <p className="whitespace-pre-wrap leading-relaxed text-[#E2E8F0]">
-                        {msg.body}
-                      </p>
+                              {isOwn && isModerated && (
+                                <div className="mb-1 flex justify-end">
+                                  <span
+                                    className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                                      msg.moderation_status === 'hidden'
+                                        ? 'bg-[#D97706]/25 text-amber-200'
+                                        : 'bg-[#DC2626]/25 text-red-200'
+                                    }`}
+                                  >
+                                    {msg.moderation_status}
+                                  </span>
+                                </div>
+                              )}
 
-                      {(msg.moderation_reason || msg.moderated_at) && (
-                        <div className="rounded-lg border border-white/10 bg-[#030B1C] px-2.5 py-1.5 text-[11px] text-[#94A3B8] space-y-0.5">
-                          {msg.moderation_reason && (
-                            <p>
-                              <span className="font-semibold text-[#F4BE2C]">Reason: </span>
-                              {msg.moderation_reason}
-                            </p>
-                          )}
-                          {msg.moderated_at && (
-                            <p className="font-mono-tabular text-[10px]">
-                              Moderated {formatAdminDateTime(msg.moderated_at)}
-                              {moderator ? ` by ${moderator.full_name}` : ''}
-                            </p>
-                          )}
-                        </div>
-                      )}
+                              <div className="flex flex-wrap items-end gap-x-2.5 gap-y-0.5">
+                                <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[13px] leading-[1.45] text-[#E9EDEF]">
+                                  {msg.body}
+                                </p>
+                                <span className="ml-auto inline-flex shrink-0 items-center gap-1 self-end pt-0.5 font-mono-tabular text-[10px] text-[#8696A0]">
+                                  <span>
+                                    {isOptimistic
+                                      ? 'Sending'
+                                      : formatWhatsAppTime(msg.created_at)}
+                                  </span>
+                                  {isOwn &&
+                                    (isOptimistic ? (
+                                      <Clock className="h-3 w-3 text-[#8696A0]" aria-hidden="true" />
+                                    ) : (
+                                      <CheckCheck
+                                        className="h-3.5 w-3.5 text-[#53BDEB]"
+                                        aria-hidden="true"
+                                      />
+                                    ))}
+                                </span>
+                              </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2">
-                        {msg.moderation_status !== 'visible' && (
-                          <button
-                            type="button"
-                            onClick={() => openModerationConfirm(msg, 'visible')}
-                            className="inline-flex min-h-[28px] items-center gap-1 rounded-md bg-[#F4BE2C] px-2.5 py-0.5 text-[11px] font-bold text-[#030B1C] cursor-pointer"
-                          >
-                            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                            <span>Restore</span>
-                          </button>
-                        )}
-                        {msg.moderation_status !== 'hidden' && (
-                          <button
-                            type="button"
-                            onClick={() => openModerationConfirm(msg, 'hidden')}
-                            className="inline-flex min-h-[28px] items-center gap-1 rounded-md border border-white/15 bg-[#030B1C] px-2.5 py-0.5 text-[11px] font-semibold text-[#CBD5E1] hover:border-[#F4BE2C] cursor-pointer"
-                          >
-                            <EyeOff className="h-3 w-3" aria-hidden="true" />
-                            <span>Hide</span>
-                          </button>
-                        )}
-                        {msg.moderation_status !== 'removed' && (
-                          <button
-                            type="button"
-                            onClick={() => openModerationConfirm(msg, 'removed')}
-                            className="inline-flex min-h-[28px] items-center gap-1 rounded-md border border-[#DC2626]/40 bg-[#DC2626]/15 px-2.5 py-0.5 text-[11px] font-semibold text-red-200 hover:bg-[#DC2626] hover:text-white cursor-pointer"
-                          >
-                            <Trash2 className="h-3 w-3" aria-hidden="true" />
-                            <span>Remove</span>
-                          </button>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })
-              )}
+                              {(msg.moderation_reason || msg.moderated_at) && (
+                                <div className="mt-1.5 rounded-lg bg-[#0B141A]/60 px-2 py-1 text-[10px] text-[#CBD5E1] space-y-0.5">
+                                  {msg.moderation_reason && (
+                                    <p>
+                                      <span className="font-semibold text-[#F4BE2C]">Reason: </span>
+                                      {msg.moderation_reason}
+                                    </p>
+                                  )}
+                                  {msg.moderated_at && (
+                                    <p className="font-mono-tabular text-[9px] text-[#8696A0]">
+                                      Moderated {formatAdminDateTime(msg.moderated_at)}
+                                      {moderator ? ` by ${moderator.full_name}` : ''}
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+
+                              <div className="mt-1.5 flex flex-wrap items-center gap-1 border-t border-white/10 pt-1.5 opacity-85 transition-opacity group-hover:opacity-100">
+                                {msg.moderation_status !== 'visible' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openModerationConfirm(msg, 'visible')}
+                                    className="inline-flex items-center gap-1 rounded-md bg-[#F4BE2C] px-2 py-0.5 text-[10px] font-bold text-[#030B1C] cursor-pointer"
+                                  >
+                                    <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
+                                    <span>Restore</span>
+                                  </button>
+                                )}
+                                {msg.moderation_status !== 'hidden' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openModerationConfirm(msg, 'hidden')}
+                                    className="inline-flex items-center gap-1 rounded-md bg-[#0B141A]/45 px-2 py-0.5 text-[10px] font-medium text-[#CBD5E1] hover:bg-[#0B141A]/75 hover:text-[#F4BE2C] cursor-pointer"
+                                  >
+                                    <EyeOff className="h-2.5 w-2.5" aria-hidden="true" />
+                                    <span>Hide</span>
+                                  </button>
+                                )}
+                                {msg.moderation_status !== 'removed' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openModerationConfirm(msg, 'removed')}
+                                    className="inline-flex items-center gap-1 rounded-md bg-[#DC2626]/20 px-2 py-0.5 text-[10px] font-medium text-red-200 hover:bg-[#DC2626] hover:text-white cursor-pointer"
+                                  >
+                                    <Trash2 className="h-2.5 w-2.5" aria-hidden="true" />
+                                    <span>Remove</span>
+                                  </button>
+                                )}
+                              </div>
+                            </article>
+                          </div>
+                        </React.Fragment>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
 
-            {/* Admin Live Message Composer */}
+            {/* WhatsApp-Style Bottom Message Composer */}
             {selectedRoom && (
               <form
                 onSubmit={handleSubmitMessage}
-                className="border-t border-white/10 bg-[#07152B] p-3 space-y-2"
+                className="border-t border-white/10 bg-[#202C33] px-3 py-2.5 space-y-2"
               >
                 {selectedRoom.is_locked && (
-                  <p className="text-[11px] text-amber-200">
+                  <p className="px-1 text-[11px] text-amber-200">
                     Room is locked for learners. Administrators retain live posting &amp;
                     moderation access.
                   </p>
@@ -866,16 +913,16 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
                     value={messageDraft}
                     onChange={(e) => setMessageDraft(e.target.value)}
                     aria-label={`Message ${selectedRoom.name} as Administrator`}
-                    placeholder={`Message ${selectedRoom.name} as Admin...`}
-                    className="h-10 min-w-0 flex-1 rounded-lg border border-white/15 bg-[#030B1C] px-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#F4BE2C] focus:outline-none"
+                    placeholder={`Type a message in ${selectedRoom.name}...`}
+                    className="h-10 min-w-0 flex-1 rounded-full bg-[#2A3942] px-4 text-[13px] text-[#E9EDEF] placeholder:text-[#8696A0] focus:ring-1 focus:ring-[#00A884] focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={isSendingMessage || !messageDraft.trim()}
-                    className="inline-flex h-10 min-w-[44px] items-center justify-center gap-1.5 rounded-lg bg-[#F4BE2C] px-3.5 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] disabled:opacity-50 cursor-pointer shrink-0"
+                    aria-label={isSendingMessage ? 'Sending message' : 'Send message'}
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#00A884] text-[#0B141A] transition-colors hover:bg-[#06CF9C] disabled:opacity-45 cursor-pointer"
                   >
-                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{isSendingMessage ? 'Sending...' : 'Send'}</span>
+                    <Send className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               </form>
