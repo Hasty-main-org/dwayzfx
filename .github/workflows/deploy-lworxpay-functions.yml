@@ -45,10 +45,10 @@ jobs:
           test -f supabase/functions/_shared/manualPayments.ts
 
       - name: Deploy lworxpay-initiate-payment
-        run: supabase functions deploy lworxpay-initiate-payment --project-ref "$SUPABASE_PROJECT_REF"
+        run: supabase functions deploy lworxpay-initiate-payment --project-ref "$SUPABASE_PROJECT_REF" --yes
 
       - name: Deploy lworxpay-webhook
-        run: supabase functions deploy lworxpay-webhook --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
+        run: supabase functions deploy lworxpay-webhook --project-ref "$SUPABASE_PROJECT_REF" --yes
 
       - name: Deploy lworxpay-payment-status
-        run: supabase functions deploy lworxpay-payment-status --project-ref "$SUPABASE_PROJECT_REF"
+        run: supabase functions deploy lworxpay-payment-status --project-ref "$SUPABASE_PROJECT_REF" --yes
