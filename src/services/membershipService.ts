@@ -23,6 +23,7 @@ export type MembershipSource =
   | 'approval_default'
   | 'admin_assigned'
   | 'upgrade_approved'
+  | 'kawrie_payment'
   | 'downgrade'
   | 'restored'
   | 'backfill';
@@ -30,6 +31,7 @@ export type MembershipSource =
 export type PaymentMethodDb =
   | 'mtn_momo'
   | 'airtel_money'
+  | 'kawrie_pay'
   | 'bank_transfer'
   | 'cash'
   | 'waiver'
@@ -39,6 +41,7 @@ export type PaymentVerificationStatus =
   | 'pending'
   | 'verified'
   | 'rejected'
+  | 'failed'
   | 'reversed';
 
 export type UpgradeRequestStatus =
@@ -105,6 +108,7 @@ export const OFFICIAL_COURSE_CATALOG: OfficialCourseProductMeta[] = [
 export const PAYMENT_METHOD_OPTIONS: { value: PaymentMethodDb; label: string }[] = [
   { value: 'mtn_momo', label: 'MTN Mobile Money' },
   { value: 'airtel_money', label: 'Airtel Money' },
+  { value: 'kawrie_pay', label: 'Kawrie Pay Mobile Money' },
   { value: 'bank_transfer', label: 'Bank Transfer' },
   { value: 'cash', label: 'Cash Receipt' },
   { value: 'waiver', label: 'Authorized Waiver' },
@@ -166,6 +170,12 @@ export interface PaymentRecordRow {
   currency: string;
   payment_method: PaymentMethodDb;
   external_reference: string;
+  provider?: 'manual' | 'kawrie';
+  merchant_reference?: string | null;
+  kawrie_reference?: string | null;
+  provider_status?: string;
+  failure_reason?: string;
+  reversed_at?: string | null;
   payer_name: string;
   payer_phone: string;
   paid_at: string;
@@ -399,7 +409,7 @@ export async function fetchAdminMembershipSnapshot(): Promise<AdminMembershipLoa
     client
       .from('payment_records')
       .select(
-        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, kawrie_reference, provider_status, failure_reason, reversed_at, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
       )
       .order('created_at', { ascending: false }),
     client
@@ -418,11 +428,24 @@ export async function fetchAdminMembershipSnapshot(): Promise<AdminMembershipLoa
     client.from('chat_rooms').select('id, package_id').limit(1),
   ]);
 
+  let paymentRowsData: PaymentRecordRow[] = (paymentsRes.data ?? []) as PaymentRecordRow[];
+  let paymentRowsError = paymentsRes.error;
+  if (paymentsRes.error && isMissingColumnError(paymentsRes.error)) {
+    const fallbackPaymentsRes = await client
+      .from('payment_records')
+      .select(
+        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+      )
+      .order('created_at', { ascending: false });
+    paymentRowsData = (fallbackPaymentsRes.data ?? []) as PaymentRecordRow[];
+    paymentRowsError = fallbackPaymentsRes.error;
+  }
+
   const firstMissing = [
     packagesRes.error,
     packageCoursesRes.error,
     membershipsRes.error,
-    paymentsRes.error,
+    paymentRowsError,
     requestsRes.error,
     historyRes.error,
   ].find((e) => isMissingRelationError(e));
@@ -440,7 +463,7 @@ export async function fetchAdminMembershipSnapshot(): Promise<AdminMembershipLoa
     packagesRes.error,
     packageCoursesRes.error,
     membershipsRes.error,
-    paymentsRes.error,
+    paymentRowsError,
     requestsRes.error,
     historyRes.error,
   ].find(Boolean);
@@ -456,7 +479,7 @@ export async function fetchAdminMembershipSnapshot(): Promise<AdminMembershipLoa
       packages: (packagesRes.data ?? []) as MembershipPackageRow[],
       packageCourses: (packageCoursesRes.data ?? []) as PackageCourseRow[],
       memberships: (membershipsRes.data ?? []) as MemberMembershipRow[],
-      paymentRecords: (paymentsRes.data ?? []) as PaymentRecordRow[],
+      paymentRecords: paymentRowsData,
       upgradeRequests: (requestsRes.data ?? []) as UpgradeRequestRow[],
       history: (historyRes.data ?? []) as MembershipHistoryRow[],
     },
@@ -825,7 +848,7 @@ export async function fetchLearnerPortalSnapshot(
     client
       .from('payment_records')
       .select(
-        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, kawrie_reference, provider_status, failure_reason, reversed_at, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
       )
       .eq('user_id', userId)
       .order('created_at', { ascending: false }),
@@ -887,11 +910,25 @@ export async function fetchLearnerPortalSnapshot(
     resourcesData = (resourcesResWithPkg.data ?? []) as ExtendedResourceRow[];
   }
 
+  let learnerPaymentsData: PaymentRecordRow[] = (paymentsRes.data ?? []) as PaymentRecordRow[];
+  let learnerPaymentsError = paymentsRes.error;
+  if (paymentsRes.error && isMissingColumnError(paymentsRes.error)) {
+    const fallbackLearnerPayments = await client
+      .from('payment_records')
+      .select(
+        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+      )
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+    learnerPaymentsData = (fallbackLearnerPayments.data ?? []) as PaymentRecordRow[];
+    learnerPaymentsError = fallbackLearnerPayments.error;
+  }
+
   const membershipMissing = [
     packagesRes.error,
     packageCoursesRes.error,
     membershipsRes.error,
-    paymentsRes.error,
+    learnerPaymentsError,
     requestsRes.error,
   ].some((e) => isMissingRelationError(e));
 
@@ -904,7 +941,7 @@ export async function fetchLearnerPortalSnapshot(
       packagesRes.error,
       packageCoursesRes.error,
       membershipsRes.error,
-      paymentsRes.error,
+      learnerPaymentsError,
       requestsRes.error,
     ].find(Boolean);
     if (membershipError) {
@@ -922,7 +959,7 @@ export async function fetchLearnerPortalSnapshot(
       ? []
       : ((packageCoursesRes.data ?? []) as PackageCourseRow[]),
     memberships: membershipMissing ? [] : ((membershipsRes.data ?? []) as MemberMembershipRow[]),
-    paymentRecords: membershipMissing ? [] : ((paymentsRes.data ?? []) as PaymentRecordRow[]),
+    paymentRecords: membershipMissing ? [] : learnerPaymentsData,
     upgradeRequests: membershipMissing ? [] : ((requestsRes.data ?? []) as UpgradeRequestRow[]),
     courses: (coursesRes.data ?? []) as AdminCourseRow[],
     modules: (modulesRes.data ?? []) as AdminModuleRow[],
@@ -1123,4 +1160,160 @@ export async function resolveProtectedMediaUrl(input: {
     throw new Error(error.message || 'Unable to generate short-lived signed media URL.');
   }
   return data.signedUrl;
+}
+
+export interface KawrieInitiatePaymentResponse {
+  ok: true;
+  paymentRecordId: string;
+  upgradeRequestId: string;
+  packageId: string;
+  packageCode: string;
+  packageName: string;
+  amountUgx: number;
+  currency: 'UGX';
+  phone: string;
+  paymentMethod: PaymentMethodDb;
+  merchantReference: string;
+  kawrieReference: string;
+  status: string;
+  providerStatus: string;
+}
+
+export interface KawriePaymentStatusResponse {
+  ok: true;
+  verificationStatus: PaymentVerificationStatus;
+  providerStatus: string;
+  membershipActivated: boolean;
+  failureReason: string | null;
+  lookupDeferred?: boolean;
+  lookupError?: string;
+  paymentRecord: PaymentRecordRow;
+}
+
+export function inspectUgandaPhoneInput(rawPhone: string): {
+  valid: boolean;
+  normalized: string;
+  carrierLabel: string | null;
+  error: string | null;
+} {
+  const compact = String(rawPhone ?? '').replace(/[\s\-()]/g, '').trim();
+  if (!compact) {
+    return {
+      valid: false,
+      normalized: '',
+      carrierLabel: null,
+      error: 'Enter your MTN or Airtel Uganda mobile money number.',
+    };
+  }
+
+  let normalized = compact;
+  if (compact.startsWith('07') && compact.length === 10) {
+    normalized = `+256${compact.slice(1)}`;
+  } else if (compact.startsWith('2567') && compact.length === 12) {
+    normalized = `+${compact}`;
+  } else if (compact.startsWith('+25607') && compact.length === 14) {
+    normalized = `+256${compact.slice(5)}`;
+  }
+
+  if (!/^\+2567\d{8}$/.test(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      carrierLabel: null,
+      error: 'Use a valid Ugandan mobile money number (+2567XXXXXXXX or 07XXXXXXXX).',
+    };
+  }
+
+  const prefix = normalized.slice(4, 6);
+  const carrierLabel = ['76', '77', '78', '79'].includes(prefix)
+    ? 'MTN Mobile Money'
+    : ['70', '74', '75'].includes(prefix)
+      ? 'Airtel Money'
+      : 'Mobile Money (UG)';
+
+  return { valid: true, normalized, carrierLabel, error: null };
+}
+
+async function extractEdgeFunctionErrorMessage(
+  error: unknown,
+  fallback: string
+): Promise<string> {
+  if (error && typeof error === 'object') {
+    const errObj = error as { context?: unknown; message?: string };
+    const ctx = errObj.context;
+    if (ctx && typeof ctx === 'object' && 'json' in ctx && typeof (ctx as Response).json === 'function') {
+      try {
+        const cloned = (ctx as Response).clone();
+        const body = (await cloned.json()) as { error?: string; message?: string };
+        if (body?.error) return body.error;
+        if (body?.message) return body.message;
+      } catch {
+        // Fallback to standard error message below
+      }
+    }
+    if (typeof errObj.message === 'string' && errObj.message.trim()) {
+      return errObj.message;
+    }
+  }
+  return fallback;
+}
+
+export async function initiateKawriePackagePayment(input: {
+  packageId: string;
+  phone: string;
+}): Promise<KawrieInitiatePaymentResponse> {
+  const client = requireClient();
+  const phoneCheck = inspectUgandaPhoneInput(input.phone);
+  if (!phoneCheck.valid) {
+    throw new Error(phoneCheck.error || 'Invalid Ugandan mobile money number.');
+  }
+
+  const { data, error } = await client.functions.invoke('kawrie-initiate-payment', {
+    body: {
+      packageId: input.packageId,
+      phone: phoneCheck.normalized,
+    },
+  });
+
+  if (error) {
+    const msg = await extractEdgeFunctionErrorMessage(
+      error,
+      'Unable to initiate Kawrie Pay Mobile Money prompt.'
+    );
+    throw new Error(msg);
+  }
+
+  const res = data as Partial<KawrieInitiatePaymentResponse> & { error?: string };
+  if (!res?.ok || !res.paymentRecordId || !res.kawrieReference) {
+    throw new Error(res?.error || 'Payment initiation did not return a Kawrie reference.');
+  }
+
+  return res as KawrieInitiatePaymentResponse;
+}
+
+export async function checkKawriePaymentStatus(input: {
+  paymentRecordId?: string;
+  kawrieReference?: string;
+  merchantReference?: string;
+}): Promise<KawriePaymentStatusResponse> {
+  const client = requireClient();
+
+  const { data, error } = await client.functions.invoke('kawrie-payment-status', {
+    body: input,
+  });
+
+  if (error) {
+    const msg = await extractEdgeFunctionErrorMessage(
+      error,
+      'Unable to verify payment status with backend.'
+    );
+    throw new Error(msg);
+  }
+
+  const res = data as Partial<KawriePaymentStatusResponse> & { error?: string };
+  if (!res?.ok || !res.verificationStatus) {
+    throw new Error(res?.error || 'Unable to inspect payment status.');
+  }
+
+  return res as KawriePaymentStatusResponse;
 }

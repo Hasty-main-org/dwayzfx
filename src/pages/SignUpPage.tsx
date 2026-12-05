@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -58,6 +58,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
   } | null>(null);
   const [isResending, setIsResending] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   const hasMinLength = password.length >= 8;
   const passwordsMatch =
@@ -83,6 +84,9 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting || submittingRef.current) {
+      return;
+    }
     setSubmitState(null);
     setResendMessage(null);
 
@@ -93,15 +97,19 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
     }
 
     const submittedAddress = email.trim();
+    submittingRef.current = true;
     setIsSubmitting(true);
-    const result = await signUpLearner({ fullName, email: submittedAddress, password });
-    setIsSubmitting(false);
-
-    setSubmitState(result);
-    if (result.ok) {
-      setRegisteredEmail(submittedAddress);
-      setPassword('');
-      setConfirmPassword('');
+    try {
+      const result = await signUpLearner({ fullName, email: submittedAddress, password });
+      setSubmitState(result);
+      if (result.ok) {
+        setRegisteredEmail(submittedAddress);
+        setPassword('');
+        setConfirmPassword('');
+      }
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 

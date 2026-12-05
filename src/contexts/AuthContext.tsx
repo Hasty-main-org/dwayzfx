@@ -101,27 +101,74 @@ function normalizeApproval(raw: unknown): ApprovalStatus {
   return 'pending';
 }
 
-function mapSupabaseAuthError(message: string, fallback: string): string {
-  const normalized = message.toLowerCase();
-  if (normalized.includes('invalid login credentials')) {
+type SupabaseAuthErrorInput =
+  | string
+  | {
+      message?: string;
+      code?: string;
+      status?: number;
+    };
+
+function logSupabaseAuthError(
+  operation: 'signUp' | 'resendVerification' | 'passwordReset' | 'verifyOtp' | 'signIn' | 'updatePassword',
+  err: { message?: string; code?: string; status?: number }
+): void {
+  console.error(`[DWAYZ Auth] ${operation} failed`, {
+    status: err.status ?? null,
+    code: err.code ?? null,
+    message: err.message ?? 'Unknown error',
+  });
+}
+
+function mapSupabaseAuthError(err: SupabaseAuthErrorInput, fallback: string): string {
+  const rawMessage = typeof err === 'string' ? err : err.message ?? '';
+  const code = typeof err === 'string' ? '' : (err.code ?? '').toLowerCase();
+  const status = typeof err === 'string' ? undefined : err.status;
+  const normalized = rawMessage.toLowerCase();
+
+  if (normalized.includes('invalid login credentials') || code === 'invalid_credentials') {
     return 'Invalid email address or password. Please check your credentials and try again.';
   }
-  if (normalized.includes('email not confirmed')) {
+  if (normalized.includes('email not confirmed') || code === 'email_not_confirmed') {
     return 'Please verify your email address using the confirmation link in your inbox before signing in.';
   }
-  if (normalized.includes('user already registered')) {
+  if (
+    normalized.includes('user already registered') ||
+    code === 'user_already_exists' ||
+    code === 'email_exists'
+  ) {
     return 'An account with this email address is already registered. Please sign in or reset your password.';
   }
-  if (normalized.includes('rate limit') || normalized.includes('too many requests')) {
+  if (
+    code === 'over_email_send_rate_limit' ||
+    normalized.includes('email rate limit')
+  ) {
+    return 'Verification email delivery is temporarily unavailable because the email sending quota was reached. Please wait a few minutes and try again, or contact support.';
+  }
+  if (
+    code === 'over_request_rate_limit' ||
+    normalized.includes('rate limit') ||
+    normalized.includes('too many requests') ||
+    status === 429
+  ) {
     return 'Too many attempts. Please wait a moment and try again.';
   }
-  if (normalized.includes('same password') || normalized.includes('different from the old password')) {
+  if (
+    normalized.includes('same password') ||
+    normalized.includes('different from the old password') ||
+    code === 'same_password'
+  ) {
     return 'Your new password must be different from your previous password.';
   }
-  if (normalized.includes('expired') || normalized.includes('invalid token') || normalized.includes('otp')) {
+  if (
+    normalized.includes('expired') ||
+    normalized.includes('invalid token') ||
+    normalized.includes('otp') ||
+    code === 'otp_expired'
+  ) {
     return 'This verification or reset link has expired or is invalid. Please request a new one.';
   }
-  return message || fallback;
+  return rawMessage || fallback;
 }
 
 function getAuthRedirectUrl(path: '/login' | '/reset-password'): string | undefined {
@@ -412,11 +459,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (!mountedRef.current) return;
 
           if (otpError) {
+            logSupabaseAuthError('verifyOtp', otpError);
             setIsPasswordRecovery(false);
             setAuthNotice({
               type: 'error',
               message: mapSupabaseAuthError(
-                otpError.message,
+                otpError,
                 'This verification or reset link has expired or is invalid. Please request a fresh link.'
               ),
             });
@@ -523,14 +571,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     if (error) {
-      const needsEmailConfirmation = error.message
-        .toLowerCase()
-        .includes('email not confirmed');
+      logSupabaseAuthError('signIn', error);
+      const needsEmailConfirmation =
+        error.code === 'email_not_confirmed' ||
+        error.message.toLowerCase().includes('email not confirmed');
       return {
         ok: false,
         needsEmailConfirmation,
         message: mapSupabaseAuthError(
-          error.message,
+          error,
           'Unable to sign in. Please verify your credentials.'
         ),
       };
@@ -584,10 +633,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     if (error) {
+      logSupabaseAuthError('signUp', error);
       return {
         ok: false,
         message: mapSupabaseAuthError(
-          error.message,
+          error,
           'Unable to submit learner registration.'
         ),
       };
@@ -655,10 +705,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     if (error) {
+      logSupabaseAuthError('resendVerification', error);
       return {
         ok: false,
         message: mapSupabaseAuthError(
-          error.message,
+          error,
           'Unable to resend verification email right now.'
         ),
       };
@@ -685,10 +736,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     if (error) {
+      logSupabaseAuthError('passwordReset', error);
       return {
         ok: false,
         message: mapSupabaseAuthError(
-          error.message,
+          error,
           'Unable to send password reset email right now.'
         ),
       };
@@ -721,10 +773,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const { data, error } = await client.auth.updateUser({ password: newPassword });
     if (error) {
+      logSupabaseAuthError('updatePassword', error);
       return {
         ok: false,
         message: mapSupabaseAuthError(
-          error.message,
+          error,
           'Unable to update your password. Please try again.'
         ),
       };

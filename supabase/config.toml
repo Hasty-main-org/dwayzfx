@@ -1,0 +1,12 @@
+# DWAYZ Forex Academy - Supabase Edge Functions Configuration
+
+[functions.kawrie-initiate-payment]
+verify_jwt = true
+
+[functions.kawrie-payment-status]
+verify_jwt = true
+
+# Kawrie webhook calls come server-to-server from Kawrie without a Supabase user JWT
+# and are authenticated strictly via HMAC-SHA256 `Kawrie-Signature` verification.
+[functions.kawrie-webhook]
+verify_jwt = false

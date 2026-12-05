@@ -15,10 +15,12 @@ import {
   LogOut,
   Menu,
   MessagesSquare,
+  Phone,
   RefreshCw,
   User,
   X,
 } from 'lucide-react';
+import { KawrieCheckoutModal } from '../components/KawrieCheckoutModal';
 import { LearnerLiveTradingChatWorkspace } from '../components/LearnerLiveTradingChatWorkspace';
 import { ResourceViewerModal } from '../components/ResourceViewerModal';
 import { useAuth } from '../contexts/AuthContext';
@@ -39,6 +41,7 @@ import {
   LearnerPortalSnapshot,
   MembershipPackageRow,
   PAYMENT_METHOD_OPTIONS,
+  PaymentRecordRow,
   postLearnerChatMessage,
   resolveProtectedMediaUrl,
   RoomParticipantInfo,
@@ -106,7 +109,13 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
   const [isLoadingResourceUrl, setIsLoadingResourceUrl] = useState(false);
   const [resourceViewError, setResourceViewError] = useState<string | null>(null);
 
-  // Independent course access request modal state
+  // Kawrie Pay Mobile Money checkout modal state
+  const [kawrieCheckoutPkg, setKawrieCheckoutPkg] =
+    useState<MembershipPackageRow | null>(null);
+  const [kawrieResumePayment, setKawrieResumePayment] =
+    useState<PaymentRecordRow | null>(null);
+
+  // Independent course access request modal state (manual fallback)
   const [requestTargetPkg, setRequestTargetPkg] =
     useState<MembershipPackageRow | null>(null);
   const [reqPaymentChannel, setReqPaymentChannel] = useState('mtn_momo');
@@ -462,6 +471,18 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
             message:
               'Your package membership was updated. Authorized courses and live chat room have been refreshed.',
           });
+          void loadWorkspace();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'payment_records',
+          filter: `user_id=eq.${profile.id}`,
+        },
+        () => {
           void loadWorkspace();
         }
       )
@@ -1192,6 +1213,12 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                         (p) =>
                           p.package_id === pkg.id && p.verification_status === 'pending'
                       );
+                      const isPendingKawrie = Boolean(
+                        pendingPay &&
+                          (pendingPay.provider === 'kawrie' ||
+                            pendingPay.payment_method === 'kawrie_pay' ||
+                            pendingPay.kawrie_reference)
+                      );
                       return (
                         <div
                           key={pkg.id}
@@ -1210,15 +1237,37 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                               {pkg.description || pkg.tagline}
                             </p>
                             {pendingPay && (
-                              <p className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-900">
-                                Pending payment recorded (Ref: {pendingPay.external_reference}).
-                                Access unlocks once verified by an administrator.
-                              </p>
+                              <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900 space-y-1">
+                                <p>
+                                  Pending payment recorded (Ref:{' '}
+                                  <span className="font-mono-tabular font-bold">
+                                    {pendingPay.kawrie_reference || pendingPay.external_reference}
+                                  </span>
+                                  ).
+                                </p>
+                                {isPendingKawrie ? (
+                                  <p>Awaiting Mobile Money PIN confirmation &amp; verification.</p>
+                                ) : (
+                                  <p>Access unlocks once verified by an administrator.</p>
+                                )}
+                              </div>
                             )}
                           </div>
 
-                          <div className="mt-4">
-                            {openReq ? (
+                          <div className="mt-4 space-y-2">
+                            {isPendingKawrie && pendingPay ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setKawrieResumePayment(pendingPay);
+                                  setKawrieCheckoutPkg(pkg);
+                                }}
+                                className="inline-flex min-h-[38px] w-full items-center justify-center gap-2 rounded-lg bg-[#030B1C] px-4 py-2 text-xs font-bold text-[#F4BE2C] transition-colors hover:bg-[#0B1B36] cursor-pointer"
+                              >
+                                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Check Payment Status</span>
+                              </button>
+                            ) : openReq && !isPendingKawrie ? (
                               <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                                 <span className="inline-flex items-center gap-1.5 font-semibold">
                                   <Clock className="h-3.5 w-3.5" />
@@ -1239,15 +1288,34 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                                   Cancel
                                 </button>
                               </div>
-                            ) : pkg.price_ugx > 0 ? (
-                              <button
-                                type="button"
-                                onClick={() => setRequestTargetPkg(pkg)}
-                                className="inline-flex min-h-[38px] w-full items-center justify-center gap-2 rounded-lg border border-[#030B1C] bg-white px-4 py-2 text-xs font-bold text-[#030B1C] transition-colors hover:bg-[#030B1C] hover:text-[#F4BE2C] cursor-pointer"
-                              >
-                                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Request Course Access</span>
-                              </button>
+                            ) : null}
+
+                            {pkg.price_ugx > 0 ? (
+                              <>
+                                {!isPendingKawrie && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setKawrieResumePayment(null);
+                                      setKawrieCheckoutPkg(pkg);
+                                    }}
+                                    className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg bg-[#030B1C] px-4 py-2 text-xs font-bold text-[#F4BE2C] transition-colors hover:bg-[#0B1B36] cursor-pointer"
+                                  >
+                                    <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>Pay with Mobile Money (Kawrie Pay)</span>
+                                  </button>
+                                )}
+                                {!openReq && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setRequestTargetPkg(pkg)}
+                                    className="inline-flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-lg border border-[#07152B]/20 bg-white px-3 py-1.5 text-[11px] font-semibold text-[#334155] transition-colors hover:border-[#030B1C] hover:text-[#030B1C] cursor-pointer"
+                                  >
+                                    <Lock className="h-3 w-3" aria-hidden="true" />
+                                    <span>Or submit manual payment reference</span>
+                                  </button>
+                                )}
+                              </>
                             ) : (
                               <p className="text-xs text-[#64748B]">
                                 Contact an administrator to restore or assign Free Course access.
@@ -1683,29 +1751,66 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                     <span>My Payment Records</span>
                   </div>
                   <div className="divide-y divide-[#07152B]/10 border-t border-b border-[#07152B]/10">
-                    {snapshot.paymentRecords.map((p) => (
-                      <div
-                        key={p.id}
-                        className="flex flex-col gap-1 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div>
-                          <p className="font-semibold text-[#030B1C]">
-                            {packageById.get(p.package_id)?.name ?? 'Course Package'} ·{' '}
-                            <span className="font-mono-tabular">
-                              {formatPackagePriceUgx(p.amount_ugx)}
+                    {snapshot.paymentRecords.map((p) => {
+                      const pkg = packageById.get(p.package_id);
+                      const isPendingKawrie =
+                        p.verification_status === 'pending' &&
+                        (p.provider === 'kawrie' ||
+                          p.payment_method === 'kawrie_pay' ||
+                          Boolean(p.kawrie_reference));
+                      return (
+                        <div
+                          key={p.id}
+                          className="flex flex-col gap-2 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div>
+                            <p className="font-semibold text-[#030B1C]">
+                              {pkg?.name ?? 'Course Package'} ·{' '}
+                              <span className="font-mono-tabular">
+                                {formatPackagePriceUgx(p.amount_ugx)}
+                              </span>
+                            </p>
+                            <p className="font-mono-tabular text-[#64748B]">
+                              Ref: {p.kawrie_reference || p.external_reference} ·{' '}
+                              {formatPaymentMethodLabel(p.payment_method)} ·{' '}
+                              {formatShortDate(p.paid_at)}
+                            </p>
+                            {p.failure_reason && (
+                              <p className="mt-0.5 text-[11px] text-red-700">
+                                {p.failure_reason}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {isPendingKawrie && pkg && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setKawrieResumePayment(p);
+                                  setKawrieCheckoutPkg(pkg);
+                                }}
+                                className="rounded-lg border border-[#030B1C]/20 bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-[#030B1C] hover:border-[#D99B13] cursor-pointer"
+                              >
+                                Verify Status
+                              </button>
+                            )}
+                            <span
+                              className={`font-mono-tabular font-semibold uppercase ${
+                                p.verification_status === 'verified'
+                                  ? 'text-emerald-700'
+                                  : p.verification_status === 'failed' ||
+                                      p.verification_status === 'rejected' ||
+                                      p.verification_status === 'reversed'
+                                    ? 'text-red-700'
+                                    : 'text-[#D99B13]'
+                              }`}
+                            >
+                              {p.verification_status}
                             </span>
-                          </p>
-                          <p className="font-mono-tabular text-[#64748B]">
-                            Ref: {p.external_reference} ·{' '}
-                            {formatPaymentMethodLabel(p.payment_method)} ·{' '}
-                            {formatShortDate(p.paid_at)}
-                          </p>
+                          </div>
                         </div>
-                        <span className="font-mono-tabular font-semibold uppercase text-[#D99B13]">
-                          {p.verification_status}
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -1768,7 +1873,9 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                   onChange={(e) => setReqPaymentChannel(e.target.value)}
                   className="mt-1 h-10 w-full rounded-lg border border-[#07152B]/20 bg-[#F8FAFC] px-3 text-xs text-[#030B1C]"
                 >
-                  {PAYMENT_METHOD_OPTIONS.filter((o) => o.value !== 'waiver').map((opt) => (
+                  {PAYMENT_METHOD_OPTIONS.filter(
+                    (o) => o.value !== 'waiver' && o.value !== 'kawrie_pay'
+                  ).map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
@@ -1839,6 +1946,18 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
           </div>
         </div>
       )}
+
+      <KawrieCheckoutModal
+        targetPackage={kawrieCheckoutPkg}
+        activePackageName={activePackage?.name ?? null}
+        resumePendingPayment={kawrieResumePayment}
+        onClose={() => {
+          setKawrieCheckoutPkg(null);
+          setKawrieResumePayment(null);
+        }}
+        onRefreshWorkspace={loadWorkspace}
+        onOpenPackageChat={() => setActiveSection('private-chat')}
+      />
 
       <ResourceViewerModal
         resource={viewingResource}

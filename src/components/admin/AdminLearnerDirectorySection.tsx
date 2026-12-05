@@ -138,6 +138,7 @@ function formatVerificationStatusBadge(status: PaymentRecordRow['verification_st
       return 'border-emerald-400/40 bg-emerald-950/60 text-emerald-200';
     case 'pending':
       return 'border-[#F4BE2C]/45 bg-[#F4BE2C]/15 text-[#F4BE2C]';
+    case 'failed':
     case 'rejected':
       return 'border-red-400/40 bg-red-950/60 text-red-200';
     case 'reversed':
@@ -1559,14 +1560,22 @@ export const AdminLearnerDirectorySection: React.FC<
                                       </span>
                                     </div>
                                     <p className="font-mono-tabular text-[#94A3B8]">
-                                      Ref: {pay.external_reference} ·{' '}
-                                      {formatPaymentMethodLabel(pay.payment_method)} · Paid{' '}
+                                      Ref: {pay.kawrie_reference || pay.external_reference}
+                                      {pay.merchant_reference && pay.kawrie_reference
+                                        ? ` (Merchant: ${pay.merchant_reference})`
+                                        : ''}{' '}
+                                      · {formatPaymentMethodLabel(pay.payment_method)} · Paid{' '}
                                       {formatAdminDateTime(pay.paid_at)}
                                     </p>
                                     {verifierName && (
                                       <p className="text-[#94A3B8]">
                                         Reviewed by {verifierName} on{' '}
                                         {formatAdminDateTime(pay.verified_at)}
+                                      </p>
+                                    )}
+                                    {pay.failure_reason && (
+                                      <p className="text-red-300">
+                                        Provider Reason: {pay.failure_reason}
                                       </p>
                                     )}
                                     {pay.verification_notes && (
