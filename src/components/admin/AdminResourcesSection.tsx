@@ -1,10 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ExternalLink,
   Eye,
   EyeOff,
   FolderLock,
-  Link2,
+  Loader2,
   Plus,
   RefreshCw,
   Trash2,
@@ -23,6 +22,7 @@ import {
   updateResourcePublication,
   uploadResourceFile,
 } from '../../services/adminService';
+import { ResourceViewerModal } from '../ResourceViewerModal';
 import { AdminConfirmConfig } from './AdminConfirmDialog';
 import {
   AdminEmptyState,
@@ -80,11 +80,12 @@ export const AdminResourcesSection: React.FC<AdminResourcesSectionProps> = ({
   const [isPublished, setIsPublished] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [generatedLink, setGeneratedLink] = useState<{
-    title: string;
-    url: string;
-    isSigned: boolean;
-  } | null>(null);
+
+  // In-site resource viewer state
+  const [viewingResource, setViewingResource] = useState<AdminResourceRow | null>(null);
+  const [viewingUrl, setViewingUrl] = useState<string | null>(null);
+  const [isLoadingViewUrl, setIsLoadingViewUrl] = useState(false);
+  const [viewUrlError, setViewUrlError] = useState<string | null>(null);
 
   const courseMap = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
   const moduleMap = useMemo(() => new Map(modules.map((m) => [m.id, m])), [modules]);
@@ -240,24 +241,32 @@ export const AdminResourcesSection: React.FC<AdminResourcesSectionProps> = ({
     });
   };
 
-  const handleGenerateLink = async (res: AdminResourceRow) => {
+  const handleOpenResourceInSite = async (res: AdminResourceRow) => {
+    setViewingResource(res);
+    setViewingUrl(null);
+    setViewUrlError(null);
+    setIsLoadingViewUrl(true);
     try {
       const url = await resolveResourceDownloadUrl(res);
       if (!url) {
-        onNotify('error', 'This resource does not have an attached file or URL.');
+        setViewUrlError('This resource does not have an attached file or URL.');
         return;
       }
-      setGeneratedLink({
-        title: res.title,
-        url,
-        isSigned: res.storage_bucket === 'member-resources',
-      });
+      setViewingUrl(url);
     } catch (err) {
-      onNotify(
-        'error',
-        err instanceof Error ? err.message : 'Could not resolve download link.'
+      setViewUrlError(
+        err instanceof Error ? err.message : 'Could not open resource.'
       );
+    } finally {
+      setIsLoadingViewUrl(false);
     }
+  };
+
+  const handleCloseViewer = () => {
+    setViewingResource(null);
+    setViewingUrl(null);
+    setViewUrlError(null);
+    setIsLoadingViewUrl(false);
   };
 
   return (
@@ -293,40 +302,6 @@ export const AdminResourcesSection: React.FC<AdminResourcesSectionProps> = ({
           </>
         }
       />
-
-      {generatedLink && (
-        <div className="flex flex-col gap-3 rounded-xl border border-[#F4BE2C]/45 bg-[#0B1B36] p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#F4BE2C]">
-              {generatedLink.isSigned
-                ? '90-Second Private Signed URL Ready'
-                : 'Public Resource URL Ready'}
-            </p>
-            <p className="truncate text-sm font-semibold text-white">
-              {generatedLink.title}
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <a
-              href={generatedLink.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#F4BE2C] px-3.5 py-1.5 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13]"
-            >
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Open Resource</span>
-            </a>
-            <button
-              type="button"
-              onClick={() => setGeneratedLink(null)}
-              aria-label="Dismiss generated link"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 text-[#94A3B8] hover:text-white cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2">
@@ -421,11 +396,16 @@ export const AdminResourcesSection: React.FC<AdminResourcesSectionProps> = ({
                       <div className="flex items-center justify-end gap-2">
                         <button
                           type="button"
-                          onClick={() => void handleGenerateLink(res)}
-                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-white/15 bg-[#030B1C] px-2.5 py-1 text-xs font-semibold text-white hover:border-[#F4BE2C] hover:text-[#F4BE2C] cursor-pointer"
+                          onClick={() => void handleOpenResourceInSite(res)}
+                          disabled={isLoadingViewUrl && viewingResource?.id === res.id}
+                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-white/15 bg-[#030B1C] px-2.5 py-1 text-xs font-semibold text-white hover:border-[#F4BE2C] hover:text-[#F4BE2C] disabled:opacity-60 cursor-pointer"
                         >
-                          <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Access</span>
+                          {isLoadingViewUrl && viewingResource?.id === res.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          <span>Open</span>
                         </button>
                         <button
                           type="button"
@@ -547,7 +527,7 @@ export const AdminResourcesSection: React.FC<AdminResourcesSectionProps> = ({
                     onChange={(e) => setResourceType(e.target.value as ResourceTypeDb)}
                     className="mt-1.5 h-11 w-full rounded-xl border border-white/15 bg-[#030B1C] px-3 text-sm text-white focus:border-[#F4BE2C] focus:outline-none"
                   >
-                    <option value="document">Document / PDF</option>
+                    <option value="document">Document / Any File</option>
                     <option value="template">Trading Template</option>
                     <option value="worksheet">Worksheet</option>
                     <option value="video">Video File</option>
@@ -654,6 +634,9 @@ export const AdminResourcesSection: React.FC<AdminResourcesSectionProps> = ({
                       </span>
                     )}
                   </div>
+                  <p className="mt-1.5 text-[11px] text-[#94A3B8]">
+                    All file types supported (PDF, Word, Excel, PowerPoint, video, audio, images, CSV, archives, MT4/MT5/Pine scripts &amp; templates).
+                  </p>
                 </div>
               )}
 
@@ -707,6 +690,14 @@ export const AdminResourcesSection: React.FC<AdminResourcesSectionProps> = ({
           </form>
         </div>
       )}
+
+      <ResourceViewerModal
+        resource={viewingResource}
+        resolvedUrl={viewingUrl}
+        isLoadingUrl={isLoadingViewUrl}
+        urlError={viewUrlError}
+        onClose={handleCloseViewer}
+      />
     </div>
   );
 };

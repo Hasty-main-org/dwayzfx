@@ -36,6 +36,7 @@ import {
   getRoomInitials,
   getSenderColorClass,
 } from '../../utils/chatFormatting';
+import { TradingCandlestickWallpaper } from '../TradingCandlestickWallpaper';
 import { TradingViewChartPanel } from '../TradingViewChartPanel';
 import { AdminConfirmConfig } from './AdminConfirmDialog';
 import {
@@ -628,47 +629,9 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
               )}
             </div>
 
-            {/* WhatsApp Wallpaper Message Canvas */}
+            {/* Trading Candlestick Wallpaper Message Canvas */}
             <div className="relative flex-1 min-h-[260px] overflow-hidden bg-[#0B141A]">
-              <svg
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.045]"
-              >
-                <defs>
-                  <pattern
-                    id="admin-wa-doodle-bg"
-                    width="48"
-                    height="48"
-                    patternUnits="userSpaceOnUse"
-                  >
-                    <circle cx="12" cy="12" r="2" fill="#E9EDEF" />
-                    <path
-                      d="M32 10 L38 16 M38 10 L32 16"
-                      stroke="#E9EDEF"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                    />
-                    <rect
-                      x="10"
-                      y="30"
-                      width="7"
-                      height="7"
-                      rx="1.5"
-                      fill="none"
-                      stroke="#E9EDEF"
-                      strokeWidth="1.3"
-                    />
-                    <path
-                      d="M32 36 Q36 30 40 36"
-                      fill="none"
-                      stroke="#E9EDEF"
-                      strokeWidth="1.4"
-                      strokeLinecap="round"
-                    />
-                  </pattern>
-                </defs>
-                <rect width="100%" height="100%" fill="url(#admin-wa-doodle-bg)" />
-              </svg>
+              <TradingCandlestickWallpaper patternId="admin-candles-bg" />
 
               <div
                 ref={chatScrollRef}

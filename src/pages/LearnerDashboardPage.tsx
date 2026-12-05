@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { LearnerLiveTradingChatWorkspace } from '../components/LearnerLiveTradingChatWorkspace';
+import { ResourceViewerModal } from '../components/ResourceViewerModal';
 import { useAuth } from '../contexts/AuthContext';
 import {
   getSupabaseClient,
@@ -96,6 +97,14 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
   const [lessonMediaUrl, setLessonMediaUrl] = useState<string | null>(null);
   const [isOpeningMedia, setIsOpeningMedia] = useState(false);
   const [isSavingProgress, setIsSavingProgress] = useState(false);
+
+  // In-site resource viewer modal state
+  const [viewingResource, setViewingResource] = useState<
+    NonNullable<LearnerPortalSnapshot['resources'][number]> | null
+  >(null);
+  const [viewingResourceUrl, setViewingResourceUrl] = useState<string | null>(null);
+  const [isLoadingResourceUrl, setIsLoadingResourceUrl] = useState(false);
+  const [resourceViewError, setResourceViewError] = useState<string | null>(null);
 
   // Independent course access request modal state
   const [requestTargetPkg, setRequestTargetPkg] =
@@ -561,6 +570,10 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
   };
 
   const handleOpenResource = async (res: NonNullable<typeof snapshot>['resources'][number]) => {
+    setViewingResource(res);
+    setViewingResourceUrl(null);
+    setResourceViewError(null);
+    setIsLoadingResourceUrl(true);
     try {
       const url = await resolveProtectedMediaUrl({
         externalUrl: res.external_url,
@@ -568,25 +581,18 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
         storagePath: res.storage_path,
       });
       if (!url) {
-        setBanner({
-          type: 'error',
-          message: 'No file or external link is attached to this resource yet.',
-        });
+        setResourceViewError('No file or external link is attached to this resource yet.');
         return;
       }
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.target = '_blank';
-      anchor.rel = 'noopener noreferrer';
-      anchor.click();
+      setViewingResourceUrl(url);
     } catch (err) {
-      setBanner({
-        type: 'error',
-        message:
-          err instanceof Error
-            ? err.message
-            : 'Unable to open protected resource.',
-      });
+      setResourceViewError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to open protected resource.'
+      );
+    } finally {
+      setIsLoadingResourceUrl(false);
     }
   };
 
@@ -1833,6 +1839,19 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
           </div>
         </div>
       )}
+
+      <ResourceViewerModal
+        resource={viewingResource}
+        resolvedUrl={viewingResourceUrl}
+        isLoadingUrl={isLoadingResourceUrl}
+        urlError={resourceViewError}
+        onClose={() => {
+          setViewingResource(null);
+          setViewingResourceUrl(null);
+          setResourceViewError(null);
+          setIsLoadingResourceUrl(false);
+        }}
+      />
     </div>
   );
 };

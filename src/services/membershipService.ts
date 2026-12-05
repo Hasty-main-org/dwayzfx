@@ -1118,7 +1118,7 @@ export async function resolveProtectedMediaUrl(input: {
 
   const { data, error } = await client.storage
     .from(input.storageBucket)
-    .createSignedUrl(input.storagePath, 90);
+    .createSignedUrl(input.storagePath, 300);
   if (error) {
     throw new Error(error.message || 'Unable to generate short-lived signed media URL.');
   }

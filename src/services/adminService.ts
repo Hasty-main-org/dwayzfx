@@ -772,10 +772,19 @@ export async function uploadResourceFile(
 
   const { error } = await client.storage
     .from(bucket)
-    .upload(objectPath, file, { upsert: false, contentType: file.type || undefined });
+    .upload(objectPath, file, {
+      upsert: false,
+      contentType: file.type || 'application/octet-stream',
+    });
 
   if (error) {
-    throw new Error(error.message || `Failed to upload file to ${bucket}.`);
+    const msg = error.message || `Failed to upload file to ${bucket}.`;
+    if (msg.toLowerCase().includes('mime type')) {
+      throw new Error(
+        `Storage bucket "${bucket}" rejected "${file.type || file.name}". Run supabase/migrations/0007_open_resource_file_types.sql in Supabase SQL Editor to allow all file types.`
+      );
+    }
+    throw new Error(msg);
   }
 
   return {
@@ -883,9 +892,9 @@ export async function resolveResourceDownloadUrl(resource: AdminResourceRow): Pr
 
   const { data, error } = await client.storage
     .from(resource.storage_bucket)
-    .createSignedUrl(resource.storage_path, 90);
+    .createSignedUrl(resource.storage_path, 300);
   if (error) {
-    throw new Error(error.message || 'Unable to generate short-lived signed download URL.');
+    throw new Error(error.message || 'Unable to generate short-lived signed URL.');
   }
   return data.signedUrl;
 }

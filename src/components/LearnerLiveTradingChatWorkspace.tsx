@@ -25,6 +25,7 @@ import {
   getRoomInitials,
   getSenderColorClass,
 } from '../utils/chatFormatting';
+import { TradingCandlestickWallpaper } from './TradingCandlestickWallpaper';
 import { TradingViewChartPanel } from './TradingViewChartPanel';
 
 interface LearnerLiveTradingChatWorkspaceProps {
@@ -246,47 +247,9 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
             </div>
           )}
 
-          {/* WhatsApp Wallpaper Messages Stream */}
+          {/* Trading Candlestick Wallpaper Messages Stream */}
           <div className="relative flex-1 min-h-0 overflow-hidden bg-[#0B141A]">
-            <svg
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.045]"
-            >
-              <defs>
-                <pattern
-                  id="learner-wa-doodle-bg"
-                  width="48"
-                  height="48"
-                  patternUnits="userSpaceOnUse"
-                >
-                  <circle cx="12" cy="12" r="2" fill="#E9EDEF" />
-                  <path
-                    d="M32 10 L38 16 M38 10 L32 16"
-                    stroke="#E9EDEF"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                  />
-                  <rect
-                    x="10"
-                    y="30"
-                    width="7"
-                    height="7"
-                    rx="1.5"
-                    fill="none"
-                    stroke="#E9EDEF"
-                    strokeWidth="1.3"
-                  />
-                  <path
-                    d="M32 36 Q36 30 40 36"
-                    fill="none"
-                    stroke="#E9EDEF"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                  />
-                </pattern>
-              </defs>
-              <rect width="100%" height="100%" fill="url(#learner-wa-doodle-bg)" />
-            </svg>
+            <TradingCandlestickWallpaper patternId="learner-candles-bg" />
 
             <div
               ref={feedRef}
