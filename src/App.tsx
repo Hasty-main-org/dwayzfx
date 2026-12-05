@@ -97,6 +97,7 @@ const PAGE_TITLES: Record<PageId, string> = {
 const ADMIN_SECTION_SLUGS: Record<AdminSectionId, string> = {
   overview: 'overview',
   'registration-approvals': 'registrations',
+  'payment-verification': 'payments',
   'learner-management': 'learners',
   'course-management': 'courses',
   'lesson-management': 'curriculum',
@@ -117,6 +118,7 @@ const SLUG_TO_ADMIN_SECTION: Record<string, AdminSectionId> = {
 const ADMIN_SECTION_TITLES: Record<AdminSectionId, string> = {
   overview: 'Admin Overview — DWAYZ Forex Academy',
   'registration-approvals': 'Registration Management — DWAYZ Admin',
+  'payment-verification': 'Payments & Merchant — DWAYZ Admin',
   'learner-management': 'Learner Management — DWAYZ Admin',
   'course-management': 'Course Management — DWAYZ Admin',
   'lesson-management': 'Curriculum & Lessons — DWAYZ Admin',

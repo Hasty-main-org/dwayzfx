@@ -138,6 +138,8 @@ function formatVerificationStatusBadge(status: PaymentRecordRow['verification_st
       return 'border-emerald-400/40 bg-emerald-950/60 text-emerald-200';
     case 'pending':
       return 'border-[#F4BE2C]/45 bg-[#F4BE2C]/15 text-[#F4BE2C]';
+    case 'cancelled':
+      return 'border-white/15 bg-white/5 text-[#94A3B8]';
     case 'failed':
     case 'rejected':
       return 'border-red-400/40 bg-red-950/60 text-red-200';
@@ -1560,9 +1562,9 @@ export const AdminLearnerDirectorySection: React.FC<
                                       </span>
                                     </div>
                                     <p className="font-mono-tabular text-[#94A3B8]">
-                                      Ref: {pay.kawrie_reference || pay.external_reference}
-                                      {pay.merchant_reference && pay.kawrie_reference
-                                        ? ` (Merchant: ${pay.merchant_reference})`
+                                      TX ID: {pay.external_reference}
+                                      {pay.merchant_reference
+                                        ? ` · Ref: ${pay.merchant_reference}`
                                         : ''}{' '}
                                       · {formatPaymentMethodLabel(pay.payment_method)} · Paid{' '}
                                       {formatAdminDateTime(pay.paid_at)}
@@ -1573,9 +1575,14 @@ export const AdminLearnerDirectorySection: React.FC<
                                         {formatAdminDateTime(pay.verified_at)}
                                       </p>
                                     )}
-                                    {pay.failure_reason && (
+                                    {pay.review_flagged && pay.flagged_reason && (
+                                      <p className="text-orange-300">
+                                        Flagged: {pay.flagged_reason}
+                                      </p>
+                                    )}
+                                    {(pay.rejection_reason || pay.failure_reason) && (
                                       <p className="text-red-300">
-                                        Provider Reason: {pay.failure_reason}
+                                        Reason: {pay.rejection_reason || pay.failure_reason}
                                       </p>
                                     )}
                                     {pay.verification_notes && (

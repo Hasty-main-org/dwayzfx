@@ -1,5 +1,10 @@
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseConfig';
 import {
+  inspectUgandaPhoneInput,
+  ManualMobileMoneyNetwork,
+  normalizeManualTransactionId,
+} from '../lib/manualPaymentValidation';
+import {
   AdminChatMessageRow,
   AdminChatRoomRow,
   AdminCourseRow,
@@ -9,6 +14,9 @@ import {
   AdminModuleRow,
   AdminResourceRow,
 } from './adminService';
+
+export type { ManualMobileMoneyNetwork };
+export { inspectUgandaPhoneInput, normalizeManualTransactionId };
 
 export type OfficialPackageCode = 'free_pool' | 'full_course' | 'psychological_course';
 
@@ -23,6 +31,7 @@ export type MembershipSource =
   | 'approval_default'
   | 'admin_assigned'
   | 'upgrade_approved'
+  | 'manual_payment'
   | 'kawrie_payment'
   | 'downgrade'
   | 'restored'
@@ -41,6 +50,7 @@ export type PaymentVerificationStatus =
   | 'pending'
   | 'verified'
   | 'rejected'
+  | 'cancelled'
   | 'failed'
   | 'reversed';
 
@@ -108,7 +118,6 @@ export const OFFICIAL_COURSE_CATALOG: OfficialCourseProductMeta[] = [
 export const PAYMENT_METHOD_OPTIONS: { value: PaymentMethodDb; label: string }[] = [
   { value: 'mtn_momo', label: 'MTN Mobile Money' },
   { value: 'airtel_money', label: 'Airtel Money' },
-  { value: 'kawrie_pay', label: 'Kawrie Pay Mobile Money' },
   { value: 'bank_transfer', label: 'Bank Transfer' },
   { value: 'cash', label: 'Cash Receipt' },
   { value: 'waiver', label: 'Authorized Waiver' },
@@ -176,6 +185,15 @@ export interface PaymentRecordRow {
   provider_status?: string;
   failure_reason?: string;
   reversed_at?: string | null;
+  review_flagged?: boolean;
+  flagged_reason?: string;
+  flagged_by?: string | null;
+  flagged_at?: string | null;
+  rejection_reason?: string;
+  rejected_by?: string | null;
+  rejected_at?: string | null;
+  learner_note?: string;
+  cancelled_at?: string | null;
   payer_name: string;
   payer_phone: string;
   paid_at: string;
@@ -186,6 +204,59 @@ export interface PaymentRecordRow {
   recorded_by: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface PaymentMerchantSettingRow {
+  id: string;
+  network: ManualMobileMoneyNetwork;
+  display_name: string;
+  merchant_code: string;
+  merchant_account_name: string;
+  instructions: string;
+  is_active: boolean;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type MemberNotificationEventType =
+  | 'payment_submitted'
+  | 'payment_verified'
+  | 'payment_rejected'
+  | 'payment_flagged'
+  | 'payment_cancelled'
+  | 'membership_activated';
+
+export interface MemberNotificationRow {
+  id: string;
+  user_id: string;
+  category: 'payment' | 'membership' | 'account';
+  event_type: MemberNotificationEventType;
+  title: string;
+  body: string;
+  related_payment_id: string | null;
+  related_package_id: string | null;
+  is_read: boolean;
+  read_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SubmitManualPaymentResult {
+  ok: true;
+  payment_record_id: string;
+  upgrade_request_id: string;
+  payment_reference: string;
+  transaction_id: string;
+  amount_ugx: number;
+  currency: 'UGX';
+  package_id: string;
+  package_code: string;
+  package_name: string;
+  payment_method: ManualMobileMoneyNetwork;
+  merchant_code: string;
+  merchant_account_name: string;
+  verification_status: 'pending';
 }
 
 export interface UpgradeRequestRow {
@@ -238,6 +309,7 @@ export interface AdminMembershipSnapshot {
   paymentRecords: PaymentRecordRow[];
   upgradeRequests: UpgradeRequestRow[];
   history: MembershipHistoryRow[];
+  merchantSettings: PaymentMerchantSettingRow[];
 }
 
 export interface RoomParticipantInfo {
@@ -258,6 +330,8 @@ export interface LearnerPortalSnapshot {
   memberships: MemberMembershipRow[];
   paymentRecords: PaymentRecordRow[];
   upgradeRequests: UpgradeRequestRow[];
+  merchantSettings: PaymentMerchantSettingRow[];
+  notifications: MemberNotificationRow[];
   courses: AdminCourseRow[];
   modules: AdminModuleRow[];
   lessons: AdminLessonRow[];
@@ -276,6 +350,7 @@ export const EMPTY_ADMIN_MEMBERSHIP_SNAPSHOT: AdminMembershipSnapshot = {
   paymentRecords: [],
   upgradeRequests: [],
   history: [],
+  merchantSettings: [],
 };
 
 function requireClient() {
@@ -343,6 +418,11 @@ function mapMembershipDbError(
     if (msg.includes('uq_upgrade_requests_one_open_per_user')) {
       return new Error('An open upgrade request already exists for this learner.');
     }
+    if (msg.includes('uq_payment_records_manual_network_txid')) {
+      return new Error(
+        'This Transaction ID has already been submitted or verified on the selected mobile money network.'
+      );
+    }
     return new Error(`Duplicate record conflict: ${msg}`);
   }
   if (error.code === '23514') {
@@ -357,6 +437,7 @@ export function formatPackagePriceUgx(amount: number): string {
 }
 
 export function formatPaymentMethodLabel(method: string): string {
+  if (method === 'kawrie_pay') return 'Kawrie Pay (Historical)';
   return (
     PAYMENT_METHOD_OPTIONS.find((opt) => opt.value === method)?.label ??
     method.replace(/_/g, ' ')
@@ -389,6 +470,7 @@ export async function fetchAdminMembershipSnapshot(): Promise<AdminMembershipLoa
     requestsRes,
     historyRes,
     roomColumnProbeRes,
+    merchantSettingsRes,
   ] = await Promise.all([
     client
       .from('membership_packages')
@@ -409,7 +491,7 @@ export async function fetchAdminMembershipSnapshot(): Promise<AdminMembershipLoa
     client
       .from('payment_records')
       .select(
-        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, kawrie_reference, provider_status, failure_reason, reversed_at, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, provider_status, failure_reason, reversed_at, review_flagged, flagged_reason, flagged_by, flagged_at, rejection_reason, rejected_by, rejected_at, learner_note, cancelled_at, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
       )
       .order('created_at', { ascending: false }),
     client
@@ -426,6 +508,12 @@ export async function fetchAdminMembershipSnapshot(): Promise<AdminMembershipLoa
       .order('created_at', { ascending: false })
       .limit(500),
     client.from('chat_rooms').select('id, package_id').limit(1),
+    client
+      .from('payment_merchant_settings')
+      .select(
+        'id, network, display_name, merchant_code, merchant_account_name, instructions, is_active, updated_by, created_at, updated_at'
+      )
+      .order('network', { ascending: true }),
   ]);
 
   let paymentRowsData: PaymentRecordRow[] = (paymentsRes.data ?? []) as PaymentRecordRow[];
@@ -441,6 +529,10 @@ export async function fetchAdminMembershipSnapshot(): Promise<AdminMembershipLoa
     paymentRowsError = fallbackPaymentsRes.error;
   }
 
+  const manualMigrationPending =
+    isMissingRelationError(merchantSettingsRes.error) ||
+    isMissingColumnError(paymentsRes.error);
+
   const firstMissing = [
     packagesRes.error,
     packageCoursesRes.error,
@@ -455,7 +547,7 @@ export async function fetchAdminMembershipSnapshot(): Promise<AdminMembershipLoa
       snapshot: null,
       supportsMultiMembership: false,
       schemaWarning:
-        'Membership & payment tables are not yet provisioned in Supabase. Apply migrations 0003_membership_packages_and_payments.sql and 0005_independent_course_memberships.sql to activate membership and payment management.',
+        'Membership & payment tables are not yet provisioned in Supabase. Apply migrations 0003 through 0009 to activate membership and manual mobile money management.',
     };
   }
 
@@ -472,7 +564,23 @@ export async function fetchAdminMembershipSnapshot(): Promise<AdminMembershipLoa
     throw mapMembershipDbError(firstFatal, 'Failed to load membership and payment records.');
   }
 
+  if (merchantSettingsRes.error && !isMissingRelationError(merchantSettingsRes.error)) {
+    throw mapMembershipDbError(
+      merchantSettingsRes.error,
+      'Failed to load merchant payment settings.'
+    );
+  }
+
   const hasPackageRoomSupport = !isMissingColumnError(roomColumnProbeRes.error);
+
+  let schemaWarning: string | null = null;
+  if (!hasPackageRoomSupport) {
+    schemaWarning =
+      'Migrations 0004/0005 for package-bound chat rooms and Realtime participant lookup are pending on the database.';
+  } else if (manualMigrationPending) {
+    schemaWarning =
+      'Migration 0009_manual_mobile_money_payments.sql is pending on Supabase. Apply it before accepting or verifying MTN/Airtel merchant payments.';
+  }
 
   return {
     snapshot: {
@@ -482,11 +590,12 @@ export async function fetchAdminMembershipSnapshot(): Promise<AdminMembershipLoa
       paymentRecords: paymentRowsData,
       upgradeRequests: (requestsRes.data ?? []) as UpgradeRequestRow[],
       history: (historyRes.data ?? []) as MembershipHistoryRow[],
+      merchantSettings: isMissingRelationError(merchantSettingsRes.error)
+        ? []
+        : ((merchantSettingsRes.data ?? []) as PaymentMerchantSettingRow[]),
     },
     supportsMultiMembership: hasPackageRoomSupport,
-    schemaWarning: hasPackageRoomSupport
-      ? null
-      : 'Migrations 0004/0005 for package-bound chat rooms and Realtime participant lookup are pending on the database.',
+    schemaWarning,
   };
 }
 
@@ -671,8 +780,16 @@ export async function verifyExistingPaymentAndActivate(input: {
   verificationNotes?: string;
   expiresAt?: string | null;
 }): Promise<MemberMembershipRow> {
+  return adminApproveManualPayment(input);
+}
+
+export async function adminApproveManualPayment(input: {
+  paymentRecordId: string;
+  verificationNotes?: string;
+  expiresAt?: string | null;
+}): Promise<MemberMembershipRow> {
   const client = requireClient();
-  const { data, error } = await client.rpc('admin_verify_existing_payment_and_activate', {
+  const { data, error } = await client.rpc('admin_approve_manual_payment', {
     p_payment_record_id: input.paymentRecordId,
     p_verification_notes: input.verificationNotes?.trim() ?? '',
     p_expires_at: input.expiresAt ? new Date(input.expiresAt).toISOString() : null,
@@ -681,40 +798,107 @@ export async function verifyExistingPaymentAndActivate(input: {
   if (error) {
     if (isMissingRpcError(error)) {
       throw new Error(
-        'Apply migration 0005_independent_course_memberships.sql to verify pending payment rows directly.'
+        'Apply migration 0009_manual_mobile_money_payments.sql to approve manual mobile money payments.'
       );
     }
-    throw mapMembershipDbError(error, 'Failed to verify pending payment.');
+    throw mapMembershipDbError(error, 'Failed to verify and approve payment.');
   }
   return data as MemberMembershipRow;
 }
 
-export async function rejectPaymentRecord(input: {
+export async function adminRejectManualPayment(input: {
   paymentRecordId: string;
   reason: string;
 }): Promise<PaymentRecordRow> {
   const client = requireClient();
   const cleanReason = input.reason.trim();
   if (!cleanReason) {
-    throw new Error('A rejection note is required when rejecting a payment record.');
+    throw new Error('A clear rejection reason is required.');
   }
 
-  const { data, error } = await client
-    .from('payment_records')
-    .update({
-      verification_status: 'rejected',
-      verification_notes: cleanReason,
-    })
-    .eq('id', input.paymentRecordId)
-    .select(
-      'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
-    )
-    .single();
+  const { data, error } = await client.rpc('admin_reject_manual_payment', {
+    p_payment_record_id: input.paymentRecordId,
+    p_reason: cleanReason,
+  });
 
   if (error) {
+    if (isMissingRpcError(error)) {
+      throw new Error(
+        'Apply migration 0009_manual_mobile_money_payments.sql to reject manual mobile money payments.'
+      );
+    }
     throw mapMembershipDbError(error, 'Failed to reject payment record.');
   }
   return data as PaymentRecordRow;
+}
+
+export async function adminFlagManualPayment(input: {
+  paymentRecordId: string;
+  reason: string;
+}): Promise<PaymentRecordRow> {
+  const client = requireClient();
+  const cleanReason = input.reason.trim();
+  if (!cleanReason) {
+    throw new Error('Provide an explanation before flagging this payment for review.');
+  }
+
+  const { data, error } = await client.rpc('admin_flag_manual_payment', {
+    p_payment_record_id: input.paymentRecordId,
+    p_reason: cleanReason,
+  });
+
+  if (error) {
+    if (isMissingRpcError(error)) {
+      throw new Error(
+        'Apply migration 0009_manual_mobile_money_payments.sql to flag payments for review.'
+      );
+    }
+    throw mapMembershipDbError(error, 'Failed to flag payment for review.');
+  }
+  return data as PaymentRecordRow;
+}
+
+export async function adminUpsertMerchantSetting(input: {
+  network: ManualMobileMoneyNetwork;
+  displayName: string;
+  merchantCode: string;
+  merchantAccountName: string;
+  instructions: string;
+  isActive: boolean;
+}): Promise<PaymentMerchantSettingRow> {
+  const client = requireClient();
+  const codeClean = input.merchantCode.trim();
+  if (input.isActive && codeClean.length < 3) {
+    throw new Error(
+      `Enter your official ${input.displayName} merchant code (at least 3 characters) before activating.`
+    );
+  }
+
+  const { data, error } = await client.rpc('admin_upsert_merchant_payment_setting', {
+    p_network: input.network,
+    p_display_name: input.displayName.trim(),
+    p_merchant_code: codeClean,
+    p_merchant_account_name: input.merchantAccountName.trim() || 'DWAYZ Forex Academy',
+    p_instructions: input.instructions.trim(),
+    p_is_active: input.isActive,
+  });
+
+  if (error) {
+    if (isMissingRpcError(error)) {
+      throw new Error(
+        'Apply migration 0009_manual_mobile_money_payments.sql to configure MTN/Airtel merchant codes.'
+      );
+    }
+    throw mapMembershipDbError(error, 'Failed to update merchant payment configuration.');
+  }
+  return data as PaymentMerchantSettingRow;
+}
+
+export async function rejectPaymentRecord(input: {
+  paymentRecordId: string;
+  reason: string;
+}): Promise<PaymentRecordRow> {
+  return adminRejectManualPayment(input);
 }
 
 export async function setIndividualMembershipStatus(input: {
@@ -789,6 +973,8 @@ export async function fetchLearnerPortalSnapshot(
     membershipsRes,
     paymentsRes,
     requestsRes,
+    merchantSettingsRes,
+    notificationsRes,
   ] = await Promise.all([
     client
       .from('courses')
@@ -848,7 +1034,7 @@ export async function fetchLearnerPortalSnapshot(
     client
       .from('payment_records')
       .select(
-        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, kawrie_reference, provider_status, failure_reason, reversed_at, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, provider_status, failure_reason, reversed_at, review_flagged, flagged_reason, flagged_by, flagged_at, rejection_reason, rejected_by, rejected_at, learner_note, cancelled_at, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
       )
       .eq('user_id', userId)
       .order('created_at', { ascending: false }),
@@ -859,6 +1045,20 @@ export async function fetchLearnerPortalSnapshot(
       )
       .eq('user_id', userId)
       .order('created_at', { ascending: false }),
+    client
+      .from('payment_merchant_settings')
+      .select(
+        'id, network, display_name, merchant_code, merchant_account_name, instructions, is_active, updated_by, created_at, updated_at'
+      )
+      .order('network', { ascending: true }),
+    client
+      .from('member_notifications')
+      .select(
+        'id, user_id, category, event_type, title, body, related_payment_id, related_package_id, is_read, read_at, created_at, updated_at'
+      )
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(30),
   ]);
 
   if (coursesRes.error) throw mapMembershipDbError(coursesRes.error, 'Failed to load courses.');
@@ -932,6 +1132,24 @@ export async function fetchLearnerPortalSnapshot(
     requestsRes.error,
   ].some((e) => isMissingRelationError(e));
 
+  const manualPaymentSchemaPending =
+    isMissingRelationError(merchantSettingsRes.error) ||
+    isMissingRelationError(notificationsRes.error) ||
+    isMissingColumnError(paymentsRes.error);
+
+  if (merchantSettingsRes.error && !isMissingRelationError(merchantSettingsRes.error)) {
+    throw mapMembershipDbError(
+      merchantSettingsRes.error,
+      'Failed to load mobile money merchant settings.'
+    );
+  }
+  if (notificationsRes.error && !isMissingRelationError(notificationsRes.error)) {
+    throw mapMembershipDbError(
+      notificationsRes.error,
+      'Failed to load payment notifications.'
+    );
+  }
+
   let schemaWarning: string | null = null;
   if (membershipMissing) {
     schemaWarning =
@@ -950,6 +1168,9 @@ export async function fetchLearnerPortalSnapshot(
     if (!supportsMultiMembership) {
       schemaWarning =
         'Database migrations 0004/0005 for package-bound chat rooms and live participant names are pending.';
+    } else if (manualPaymentSchemaPending) {
+      schemaWarning =
+        'Migration 0009_manual_mobile_money_payments.sql is pending on Supabase. Manual merchant codes and submission alerts will unlock once applied.';
     }
   }
 
@@ -961,6 +1182,12 @@ export async function fetchLearnerPortalSnapshot(
     memberships: membershipMissing ? [] : ((membershipsRes.data ?? []) as MemberMembershipRow[]),
     paymentRecords: membershipMissing ? [] : learnerPaymentsData,
     upgradeRequests: membershipMissing ? [] : ((requestsRes.data ?? []) as UpgradeRequestRow[]),
+    merchantSettings: isMissingRelationError(merchantSettingsRes.error)
+      ? []
+      : ((merchantSettingsRes.data ?? []) as PaymentMerchantSettingRow[]),
+    notifications: isMissingRelationError(notificationsRes.error)
+      ? []
+      : ((notificationsRes.data ?? []) as MemberNotificationRow[]),
     courses: (coursesRes.data ?? []) as AdminCourseRow[],
     modules: (modulesRes.data ?? []) as AdminModuleRow[],
     lessons: (lessonsRes.data ?? []) as AdminLessonRow[],
@@ -1162,158 +1389,90 @@ export async function resolveProtectedMediaUrl(input: {
   return data.signedUrl;
 }
 
-export interface KawrieInitiatePaymentResponse {
-  ok: true;
-  paymentRecordId: string;
-  upgradeRequestId: string;
+export async function submitManualMobileMoneyPayment(input: {
   packageId: string;
-  packageCode: string;
-  packageName: string;
-  amountUgx: number;
-  currency: 'UGX';
-  phone: string;
-  paymentMethod: PaymentMethodDb;
-  merchantReference: string;
-  kawrieReference: string;
-  status: string;
-  providerStatus: string;
-}
-
-export interface KawriePaymentStatusResponse {
-  ok: true;
-  verificationStatus: PaymentVerificationStatus;
-  providerStatus: string;
-  membershipActivated: boolean;
-  failureReason: string | null;
-  lookupDeferred?: boolean;
-  lookupError?: string;
-  paymentRecord: PaymentRecordRow;
-}
-
-export function inspectUgandaPhoneInput(rawPhone: string): {
-  valid: boolean;
-  normalized: string;
-  carrierLabel: string | null;
-  error: string | null;
-} {
-  const compact = String(rawPhone ?? '').replace(/[\s\-()]/g, '').trim();
-  if (!compact) {
-    return {
-      valid: false,
-      normalized: '',
-      carrierLabel: null,
-      error: 'Enter your MTN or Airtel Uganda mobile money number.',
-    };
-  }
-
-  let normalized = compact;
-  if (compact.startsWith('07') && compact.length === 10) {
-    normalized = `+256${compact.slice(1)}`;
-  } else if (compact.startsWith('2567') && compact.length === 12) {
-    normalized = `+${compact}`;
-  } else if (compact.startsWith('+25607') && compact.length === 14) {
-    normalized = `+256${compact.slice(5)}`;
-  }
-
-  if (!/^\+2567\d{8}$/.test(normalized)) {
-    return {
-      valid: false,
-      normalized,
-      carrierLabel: null,
-      error: 'Use a valid Ugandan mobile money number (+2567XXXXXXXX or 07XXXXXXXX).',
-    };
-  }
-
-  const prefix = normalized.slice(4, 6);
-  const carrierLabel = ['76', '77', '78', '79'].includes(prefix)
-    ? 'MTN Mobile Money'
-    : ['70', '74', '75'].includes(prefix)
-      ? 'Airtel Money'
-      : 'Mobile Money (UG)';
-
-  return { valid: true, normalized, carrierLabel, error: null };
-}
-
-async function extractEdgeFunctionErrorMessage(
-  error: unknown,
-  fallback: string
-): Promise<string> {
-  if (error && typeof error === 'object') {
-    const errObj = error as { context?: unknown; message?: string };
-    const ctx = errObj.context;
-    if (ctx && typeof ctx === 'object' && 'json' in ctx && typeof (ctx as Response).json === 'function') {
-      try {
-        const cloned = (ctx as Response).clone();
-        const body = (await cloned.json()) as { error?: string; message?: string };
-        if (body?.error) return body.error;
-        if (body?.message) return body.message;
-      } catch {
-        // Fallback to standard error message below
-      }
-    }
-    if (typeof errObj.message === 'string' && errObj.message.trim()) {
-      return errObj.message;
-    }
-  }
-  return fallback;
-}
-
-export async function initiateKawriePackagePayment(input: {
-  packageId: string;
-  phone: string;
-}): Promise<KawrieInitiatePaymentResponse> {
+  paymentMethod: ManualMobileMoneyNetwork;
+  transactionId: string;
+  payerPhone: string;
+  learnerNote?: string;
+}): Promise<SubmitManualPaymentResult> {
   const client = requireClient();
-  const phoneCheck = inspectUgandaPhoneInput(input.phone);
+  const txCheck = normalizeManualTransactionId(input.transactionId);
+  if (!txCheck.valid) {
+    throw new Error(txCheck.error || 'Enter a valid Transaction ID.');
+  }
+
+  const phoneCheck = inspectUgandaPhoneInput(input.payerPhone);
   if (!phoneCheck.valid) {
-    throw new Error(phoneCheck.error || 'Invalid Ugandan mobile money number.');
+    throw new Error(phoneCheck.error || 'Enter a valid Ugandan mobile money number.');
   }
 
-  const { data, error } = await client.functions.invoke('kawrie-initiate-payment', {
-    body: {
-      packageId: input.packageId,
-      phone: phoneCheck.normalized,
-    },
+  const { data, error } = await client.rpc('submit_manual_mobile_money_payment', {
+    p_package_id: input.packageId,
+    p_payment_method: input.paymentMethod,
+    p_transaction_id: txCheck.normalized,
+    p_payer_phone: phoneCheck.normalized,
+    p_learner_note: input.learnerNote?.trim() ?? '',
   });
 
   if (error) {
-    const msg = await extractEdgeFunctionErrorMessage(
-      error,
-      'Unable to initiate Kawrie Pay Mobile Money prompt.'
-    );
-    throw new Error(msg);
+    if (isMissingRpcError(error)) {
+      throw new Error(
+        'Apply migration 0009_manual_mobile_money_payments.sql to submit manual MTN & Airtel merchant payments.'
+      );
+    }
+    throw mapMembershipDbError(error, 'Unable to submit mobile money payment.');
   }
 
-  const res = data as Partial<KawrieInitiatePaymentResponse> & { error?: string };
-  if (!res?.ok || !res.paymentRecordId || !res.kawrieReference) {
-    throw new Error(res?.error || 'Payment initiation did not return a Kawrie reference.');
+  const result = data as Partial<SubmitManualPaymentResult> | null;
+  if (!result?.ok || !result.payment_record_id || !result.payment_reference) {
+    throw new Error('Payment submission did not return a confirmation reference.');
   }
-
-  return res as KawrieInitiatePaymentResponse;
+  return result as SubmitManualPaymentResult;
 }
 
-export async function checkKawriePaymentStatus(input: {
-  paymentRecordId?: string;
-  kawrieReference?: string;
-  merchantReference?: string;
-}): Promise<KawriePaymentStatusResponse> {
+export async function cancelOwnPendingPayment(
+  paymentRecordId: string
+): Promise<PaymentRecordRow> {
   const client = requireClient();
-
-  const { data, error } = await client.functions.invoke('kawrie-payment-status', {
-    body: input,
+  const { data, error } = await client.rpc('cancel_own_pending_payment', {
+    p_payment_record_id: paymentRecordId,
   });
 
   if (error) {
-    const msg = await extractEdgeFunctionErrorMessage(
-      error,
-      'Unable to verify payment status with backend.'
-    );
-    throw new Error(msg);
+    if (isMissingRpcError(error)) {
+      throw new Error(
+        'Apply migration 0009_manual_mobile_money_payments.sql to cancel pending payments.'
+      );
+    }
+    throw mapMembershipDbError(error, 'Failed to cancel pending payment.');
   }
+  return data as PaymentRecordRow;
+}
 
-  const res = data as Partial<KawriePaymentStatusResponse> & { error?: string };
-  if (!res?.ok || !res.verificationStatus) {
-    throw new Error(res?.error || 'Unable to inspect payment status.');
+export async function markMemberNotificationRead(
+  notificationId: string
+): Promise<void> {
+  const client = requireClient();
+  const { error } = await client
+    .from('member_notifications')
+    .update({ is_read: true, read_at: new Date().toISOString() })
+    .eq('id', notificationId);
+
+  if (error && !isMissingRelationError(error)) {
+    throw mapMembershipDbError(error, 'Failed to mark notification as read.');
   }
+}
 
-  return res as KawriePaymentStatusResponse;
+export async function markAllMemberNotificationsRead(userId: string): Promise<void> {
+  const client = requireClient();
+  const { error } = await client
+    .from('member_notifications')
+    .update({ is_read: true, read_at: new Date().toISOString() })
+    .eq('user_id', userId)
+    .eq('is_read', false);
+
+  if (error && !isMissingRelationError(error)) {
+    throw mapMembershipDbError(error, 'Failed to mark notifications as read.');
+  }
 }

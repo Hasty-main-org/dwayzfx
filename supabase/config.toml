@@ -1,4 +1,6 @@
 # DWAYZ Forex Academy - Supabase Edge Functions Configuration
+# Automated Kawrie Pay integration has been retired in favor of
+# manual MTN Mobile Money & Airtel Money merchant payment verification.
 
 [functions.kawrie-initiate-payment]
 verify_jwt = true
@@ -6,7 +8,5 @@ verify_jwt = true
 [functions.kawrie-payment-status]
 verify_jwt = true
 
-# Kawrie webhook calls come server-to-server from Kawrie without a Supabase user JWT
-# and are authenticated strictly via HMAC-SHA256 `Kawrie-Signature` verification.
 [functions.kawrie-webhook]
 verify_jwt = false

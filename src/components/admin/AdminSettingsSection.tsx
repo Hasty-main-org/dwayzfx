@@ -1,20 +1,23 @@
 import React, { useState } from 'react';
 import {
   CheckCircle2,
+  CreditCard,
   KeyRound,
   LogOut,
   UserCheck,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { PageId } from '../../types';
+import { AdminSectionId, PageId } from '../../types';
 import { AdminSectionHeader, formatAdminDateTime } from './AdminUiPrimitives';
 
 interface AdminSettingsSectionProps {
   onNavigate: (page: PageId) => void;
+  onNavigateSection?: (section: AdminSectionId) => void;
 }
 
 export const AdminSettingsSection: React.FC<AdminSettingsSectionProps> = ({
   onNavigate,
+  onNavigateSection,
 }) => {
   const { profile, user, requestPasswordReset, signOut } = useAuth();
   const [resetFeedback, setResetFeedback] = useState<{
@@ -134,6 +137,35 @@ export const AdminSettingsSection: React.FC<AdminSettingsSectionProps> = ({
             </button>
           </div>
         </section>
+
+        {/* Merchant Payment Configuration Shortcut */}
+        {onNavigateSection && (
+          <section className="xl:col-span-4 rounded-xl border border-white/10 bg-[#07152B] p-5 sm:p-6 space-y-4 self-start">
+            <div className="flex items-start gap-3 border-b border-white/10 pb-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#F4BE2C]/40 bg-[#030B1C] text-[#F4BE2C]">
+                <CreditCard className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-white">Merchant Payment Codes</h2>
+                <p className="text-xs text-[#94A3B8]">
+                  Manage MTN Mobile Money &amp; Airtel Money merchant numbers.
+                </p>
+              </div>
+            </div>
+            <p className="text-xs leading-relaxed text-[#CBD5E1]">
+              Configure DWAYZ&apos;s official merchant codes, account names, and payment
+              instructions shown to learners on their package upgrade flow.
+            </p>
+            <button
+              type="button"
+              onClick={() => onNavigateSection('payment-verification')}
+              className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-4 py-2 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] cursor-pointer"
+            >
+              <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Open Payments &amp; Merchant</span>
+            </button>
+          </section>
+        )}
       </div>
     </div>
   );

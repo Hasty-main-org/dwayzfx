@@ -4,6 +4,7 @@ import {
   BarChart3,
   BookOpen,
   Clock,
+  CreditCard,
   FolderLock,
   MessageSquareWarning,
   RefreshCw,
@@ -14,6 +15,7 @@ import {
   AdminPortalSnapshot,
   AdminProfileRow,
 } from '../../services/adminService';
+import { AdminMembershipSnapshot } from '../../services/membershipService';
 import { AdminSectionId } from '../../types';
 import {
   AdminEmptyState,
@@ -25,6 +27,7 @@ import {
 
 interface AdminOverviewSectionProps {
   snapshot: AdminPortalSnapshot | null;
+  membershipSnapshot?: AdminMembershipSnapshot | null;
   isLoading: boolean;
   error: string | null;
   onRefresh: () => void;
@@ -41,6 +44,7 @@ interface ActivityEntry {
 
 export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
   snapshot,
+  membershipSnapshot,
   isLoading,
   error,
   onRefresh,
@@ -48,6 +52,9 @@ export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
 }) => {
   const learners = snapshot?.learners ?? [];
   const pendingLearners = snapshot?.pendingLearners ?? [];
+  const pendingPayments = (membershipSnapshot?.paymentRecords ?? []).filter(
+    (p) => p.verification_status === 'pending'
+  );
   const approvedLearners = learners.filter((l) => l.approval_status === 'approved');
   const rejectedLearners = learners.filter((l) => l.approval_status === 'rejected');
   const suspendedLearners = learners.filter((l) => l.approval_status === 'suspended');
@@ -143,6 +150,13 @@ export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
       value: courses.length,
       note: `${courses.filter((c) => c.is_archived).length} archived`,
       section: 'course-management' as AdminSectionId,
+    },
+    {
+      label: 'Pending Mobile Money',
+      value: pendingPayments.length,
+      note: pendingPayments.length > 0 ? 'Awaiting merchant check' : 'Queue clear',
+      highlight: pendingPayments.length > 0,
+      section: 'payment-verification' as AdminSectionId,
     },
     {
       label: 'Published Courses',
@@ -289,6 +303,12 @@ export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
                       title: 'Pending Registrations Queue',
                       meta: `${pendingLearners.length} waiting review`,
                       icon: UserCheck,
+                    },
+                    {
+                      section: 'payment-verification' as AdminSectionId,
+                      title: 'Verify MTN & Airtel Payments',
+                      meta: `${pendingPayments.length} pending verification`,
+                      icon: CreditCard,
                     },
                     {
                       section: 'learner-management' as AdminSectionId,
