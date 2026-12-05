@@ -495,17 +495,6 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
       .on(
         'postgres_changes',
         {
-          event: '*',
-          schema: 'public',
-          table: 'payment_merchant_settings',
-        },
-        () => {
-          void loadWorkspace();
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
           event: 'UPDATE',
           schema: 'public',
           table: 'chat_rooms',
@@ -1838,7 +1827,9 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                               TX ID: {p.external_reference}
                               {p.merchant_reference ? ` · Ref: ${p.merchant_reference}` : ''} ·{' '}
                               {formatPaymentMethodLabel(p.payment_method)} ·{' '}
-                              {formatShortDate(p.paid_at)}
+                              {p.paid_at
+                                ? `Paid ${formatShortDate(p.paid_at)}`
+                                : `Submitted ${formatShortDate(p.created_at)}`}
                             </p>
                             {p.review_flagged && p.flagged_reason && (
                               <p className="text-[11px] text-orange-800">

@@ -196,7 +196,7 @@ export interface PaymentRecordRow {
   cancelled_at?: string | null;
   payer_name: string;
   payer_phone: string;
-  paid_at: string;
+  paid_at: string | null;
   verification_status: PaymentVerificationStatus;
   verified_by: string | null;
   verified_at: string | null;
@@ -254,7 +254,6 @@ export interface SubmitManualPaymentResult {
   package_code: string;
   package_name: string;
   payment_method: ManualMobileMoneyNetwork;
-  merchant_code: string;
   merchant_account_name: string;
   verification_status: 'pending';
 }
@@ -707,7 +706,7 @@ export async function recordPendingPayment(input: {
       external_reference: ref,
       payer_name: input.payerName?.trim() ?? '',
       payer_phone: input.payerPhone?.trim() ?? '',
-      paid_at: input.paidAt ? new Date(input.paidAt).toISOString() : new Date().toISOString(),
+      paid_at: input.paidAt ? new Date(input.paidAt).toISOString() : null,
       verification_status: 'pending',
       verification_notes: input.verificationNotes?.trim() ?? '',
     })
@@ -780,7 +779,25 @@ export async function verifyExistingPaymentAndActivate(input: {
   verificationNotes?: string;
   expiresAt?: string | null;
 }): Promise<MemberMembershipRow> {
-  return adminApproveManualPayment(input);
+  const client = requireClient();
+  const { data, error } = await client.rpc(
+    'admin_verify_existing_payment_and_activate',
+    {
+      p_payment_record_id: input.paymentRecordId,
+      p_verification_notes: input.verificationNotes?.trim() ?? '',
+      p_expires_at: input.expiresAt ? new Date(input.expiresAt).toISOString() : null,
+    }
+  );
+
+  if (error) {
+    if (isMissingRpcError(error)) {
+      throw new Error(
+        'Apply migration 0010_harden_manual_payments.sql to verify existing pending payments.'
+      );
+    }
+    throw mapMembershipDbError(error, 'Failed to verify existing payment and activate package.');
+  }
+  return data as MemberMembershipRow;
 }
 
 export async function adminApproveManualPayment(input: {
@@ -798,7 +815,7 @@ export async function adminApproveManualPayment(input: {
   if (error) {
     if (isMissingRpcError(error)) {
       throw new Error(
-        'Apply migration 0009_manual_mobile_money_payments.sql to approve manual mobile money payments.'
+        'Apply migrations 0009 and 0010 (0010_harden_manual_payments.sql) to approve manual mobile money payments.'
       );
     }
     throw mapMembershipDbError(error, 'Failed to verify and approve payment.');
@@ -1045,12 +1062,7 @@ export async function fetchLearnerPortalSnapshot(
       )
       .eq('user_id', userId)
       .order('created_at', { ascending: false }),
-    client
-      .from('payment_merchant_settings')
-      .select(
-        'id, network, display_name, merchant_code, merchant_account_name, instructions, is_active, updated_by, created_at, updated_at'
-      )
-      .order('network', { ascending: true }),
+    client.rpc('get_active_manual_payment_instructions'),
     client
       .from('member_notifications')
       .select(
@@ -1132,17 +1144,42 @@ export async function fetchLearnerPortalSnapshot(
     requestsRes.error,
   ].some((e) => isMissingRelationError(e));
 
+  if (merchantSettingsRes.error) {
+    if (isMissingRpcError(merchantSettingsRes.error)) {
+      throw new Error(
+        'Mobile money payment instructions RPC (get_active_manual_payment_instructions) is missing or unavailable. Ensure migration 0010_harden_manual_payments.sql has been applied.'
+      );
+    }
+    throw mapMembershipDbError(
+      merchantSettingsRes.error,
+      'Failed to load mobile money payment instructions.'
+    );
+  }
+
+  const rawInstructions = (merchantSettingsRes.data ?? []) as Array<{
+    network: ManualMobileMoneyNetwork;
+    display_name: string;
+    merchant_code: string;
+    merchant_account_name: string;
+    instructions: string;
+  }>;
+  const activeMerchantInstructions: PaymentMerchantSettingRow[] = rawInstructions.map((row) => ({
+    id: row.network,
+    network: row.network,
+    display_name: row.display_name,
+    merchant_code: row.merchant_code,
+    merchant_account_name: row.merchant_account_name,
+    instructions: row.instructions,
+    is_active: true,
+    updated_by: null,
+    created_at: '',
+    updated_at: '',
+  }));
+
   const manualPaymentSchemaPending =
-    isMissingRelationError(merchantSettingsRes.error) ||
     isMissingRelationError(notificationsRes.error) ||
     isMissingColumnError(paymentsRes.error);
 
-  if (merchantSettingsRes.error && !isMissingRelationError(merchantSettingsRes.error)) {
-    throw mapMembershipDbError(
-      merchantSettingsRes.error,
-      'Failed to load mobile money merchant settings.'
-    );
-  }
   if (notificationsRes.error && !isMissingRelationError(notificationsRes.error)) {
     throw mapMembershipDbError(
       notificationsRes.error,
@@ -1170,7 +1207,7 @@ export async function fetchLearnerPortalSnapshot(
         'Database migrations 0004/0005 for package-bound chat rooms and live participant names are pending.';
     } else if (manualPaymentSchemaPending) {
       schemaWarning =
-        'Migration 0009_manual_mobile_money_payments.sql is pending on Supabase. Manual merchant codes and submission alerts will unlock once applied.';
+        'Migrations 0009/0010 for manual mobile money payments and alerts are pending on Supabase.';
     }
   }
 
@@ -1182,9 +1219,7 @@ export async function fetchLearnerPortalSnapshot(
     memberships: membershipMissing ? [] : ((membershipsRes.data ?? []) as MemberMembershipRow[]),
     paymentRecords: membershipMissing ? [] : learnerPaymentsData,
     upgradeRequests: membershipMissing ? [] : ((requestsRes.data ?? []) as UpgradeRequestRow[]),
-    merchantSettings: isMissingRelationError(merchantSettingsRes.error)
-      ? []
-      : ((merchantSettingsRes.data ?? []) as PaymentMerchantSettingRow[]),
+    merchantSettings: activeMerchantInstructions,
     notifications: isMissingRelationError(notificationsRes.error)
       ? []
       : ((notificationsRes.data ?? []) as MemberNotificationRow[]),
