@@ -1,9 +1,31 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowDown, ArrowRight, Check, MessageCircle } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowDown,
+  ArrowRight,
+  Check,
+  Clock,
+  Lock,
+  MessageCircle,
+  RefreshCw,
+  Smartphone,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { ASSETS, BRAND, COURSE_TIERS, COURSES } from '../data/academyData';
-import { CourseItem, CourseLevel, PageId } from '../types';
+import { CourseItem, CourseLevel, CourseTier, PageId } from '../types';
 import { CourseCard } from '../components/CourseCard';
+import { ManualPaymentModal } from '../components/ManualPaymentModal';
+import { useAuth } from '../contexts/AuthContext';
+import {
+  fetchLearnerCourseTierAccess,
+  isMembershipCurrentlyActive,
+  LearnerCourseTierAccessSummary,
+  MembershipPackageRow,
+  OfficialPackageCode,
+  PaymentRecordRow,
+} from '../services/membershipService';
 
 interface CoursesPageProps {
   onSelectCourse: (course: CourseItem) => void;
@@ -17,13 +39,174 @@ const FILTER_OPTIONS: ('All' | CourseLevel)[] = [
   'Execution & Mindset',
 ];
 
+const TIER_TO_PACKAGE_CODE: Record<string, OfficialPackageCode> = {
+  'free-course': 'free_pool',
+  'psychological-part': 'psychological_course',
+  'full-course': 'full_course',
+};
+
+type TierPromptState =
+  | { kind: 'auth_required'; tier: CourseTier }
+  | { kind: 'approval_required'; tier: CourseTier }
+  | { kind: 'load_error'; tier: CourseTier; message: string };
+
 export const CoursesPage: React.FC<CoursesPageProps> = ({
   onSelectCourse,
   onNavigate,
 }) => {
+  const { accessState, isLoading: authLoading, user, profile } = useAuth();
   const [activeFilter, setActiveFilter] = useState<'All' | CourseLevel>('All');
   const [imgError, setImgError] = useState(false);
   const modulesSectionRef = useRef<HTMLElement | null>(null);
+
+  const [tierSummary, setTierSummary] =
+    useState<LearnerCourseTierAccessSummary | null>(null);
+  const [isLoadingTierAccess, setIsLoadingTierAccess] = useState(false);
+  const [tierLoadError, setTierLoadError] = useState<string | null>(null);
+
+  const [manualPayPkg, setManualPayPkg] = useState<MembershipPackageRow | null>(null);
+  const [manualInspectPayment, setManualInspectPayment] =
+    useState<PaymentRecordRow | null>(null);
+  const [promptState, setPromptState] = useState<TierPromptState | null>(null);
+
+  const loadTierAccess = useCallback(async () => {
+    if (accessState !== 'approved_learner' || !user?.id) {
+      setTierSummary(null);
+      setTierLoadError(null);
+      setIsLoadingTierAccess(false);
+      return;
+    }
+    setIsLoadingTierAccess(true);
+    setTierLoadError(null);
+    try {
+      const summary = await fetchLearnerCourseTierAccess(user.id);
+      setTierSummary(summary);
+    } catch (err) {
+      setTierLoadError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to verify your package & payment status right now.'
+      );
+    } finally {
+      setIsLoadingTierAccess(false);
+    }
+  }, [accessState, user?.id]);
+
+  useEffect(() => {
+    void loadTierAccess();
+  }, [loadTierAccess]);
+
+  const activeMembership = useMemo(
+    () =>
+      tierSummary?.memberships.find((m) => isMembershipCurrentlyActive(m)) ?? null,
+    [tierSummary?.memberships]
+  );
+
+  const activePackage = useMemo(
+    () =>
+      activeMembership
+        ? tierSummary?.packages.find((p) => p.id === activeMembership.package_id) ??
+          null
+        : null,
+    [activeMembership, tierSummary?.packages]
+  );
+
+  const resolveTierStatus = useCallback(
+    (tier: CourseTier) => {
+      const packageCode = TIER_TO_PACKAGE_CODE[tier.id];
+      const dbPkg =
+        (packageCode
+          ? tierSummary?.packages.find((p) => p.code === packageCode)
+          : undefined) ?? null;
+      const isFreeTier = tier.id === 'free-course' || (dbPkg?.price_ugx ?? -1) === 0;
+      const isActivePackage = Boolean(dbPkg && activePackage?.id === dbPkg.id);
+      const hasPaidAccess =
+        accessState === 'approved_learner' && (isFreeTier || isActivePackage);
+
+      const latestPayment = dbPkg
+        ? tierSummary?.paymentRecords.find((p) => p.package_id === dbPkg.id) ?? null
+        : null;
+      const pendingPayment = dbPkg
+        ? tierSummary?.paymentRecords.find(
+            (p) => p.package_id === dbPkg.id && p.verification_status === 'pending'
+          ) ?? null
+        : null;
+      const rejectedPayment =
+        !pendingPayment && latestPayment?.verification_status === 'rejected'
+          ? latestPayment
+          : null;
+
+      return {
+        dbPkg,
+        isFreeTier,
+        isActivePackage,
+        hasPaidAccess,
+        pendingPayment,
+        rejectedPayment,
+      };
+    },
+    [accessState, activePackage?.id, tierSummary?.packages, tierSummary?.paymentRecords]
+  );
+
+  const handleTierActionClick = (tier: CourseTier) => {
+    if (authLoading || (accessState === 'approved_learner' && isLoadingTierAccess)) {
+      return;
+    }
+
+    if (accessState === 'admin') {
+      onNavigate?.('admin');
+      return;
+    }
+
+    if (
+      accessState === 'pending_learner' ||
+      accessState === 'rejected' ||
+      accessState === 'suspended' ||
+      accessState === 'profile_unavailable'
+    ) {
+      setPromptState({ kind: 'approval_required', tier });
+      return;
+    }
+
+    if (accessState === 'anonymous') {
+      setPromptState({ kind: 'auth_required', tier });
+      return;
+    }
+
+    // Approved learner flow
+    const {
+      dbPkg,
+      hasPaidAccess,
+      pendingPayment,
+      rejectedPayment,
+    } = resolveTierStatus(tier);
+
+    if (hasPaidAccess) {
+      onNavigate?.('dashboard');
+      return;
+    }
+
+    if (tierLoadError || !dbPkg) {
+      setPromptState({
+        kind: 'load_error',
+        tier,
+        message:
+          tierLoadError ||
+          'Package payment details are temporarily unavailable. Please retry or open your Learning Portal.',
+      });
+      return;
+    }
+
+    if (pendingPayment) {
+      setManualInspectPayment(pendingPayment);
+      setManualPayPkg(dbPkg);
+      return;
+    }
+
+    // Not paid (or previous submission rejected) -> prompt manual MTN / Airtel payment
+    setManualInspectPayment(rejectedPayment);
+    setManualPayPkg(dbPkg);
+  };
 
   const filteredCourses =
     activeFilter === 'All'
@@ -106,6 +289,51 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
           <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
             {COURSE_TIERS.map((tier) => {
               const isHighlighted = Boolean(tier.recommended);
+              const {
+                hasPaidAccess,
+                pendingPayment,
+                rejectedPayment,
+              } = resolveTierStatus(tier);
+              const isChecking =
+                authLoading ||
+                (accessState === 'approved_learner' && isLoadingTierAccess);
+
+              let buttonLabel =
+                tier.id === 'free-course'
+                  ? 'Access Free Track'
+                  : `Enroll & Pay (${tier.priceLabel})`;
+              let ButtonIcon: React.ComponentType<{ className?: string }> = ArrowRight;
+
+              if (isChecking) {
+                buttonLabel = 'Checking Access...';
+                ButtonIcon = RefreshCw;
+              } else if (accessState === 'admin') {
+                buttonLabel = 'Open Administrator Portal';
+                ButtonIcon = ArrowRight;
+              } else if (
+                accessState === 'pending_learner' ||
+                accessState === 'rejected' ||
+                accessState === 'suspended' ||
+                accessState === 'profile_unavailable'
+              ) {
+                buttonLabel = 'View Account Approval Status';
+                ButtonIcon = Clock;
+              } else if (accessState === 'approved_learner') {
+                if (hasPaidAccess) {
+                  buttonLabel = 'Go to Learning Portal';
+                  ButtonIcon = ArrowRight;
+                } else if (pendingPayment) {
+                  buttonLabel = 'Payment Pending · View Status';
+                  ButtonIcon = Clock;
+                } else if (rejectedPayment) {
+                  buttonLabel = 'Resubmit Mobile Money Payment';
+                  ButtonIcon = Smartphone;
+                } else {
+                  buttonLabel = `Pay via MTN / Airtel (${tier.priceLabel})`;
+                  ButtonIcon = Smartphone;
+                }
+              }
+
               return (
                 <motion.article
                   key={tier.id}
@@ -175,20 +403,21 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                   </div>
 
                   <div className="mt-7 pt-2 flex flex-col gap-2.5">
-                    {onNavigate && (
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('signup')}
-                        className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold transition-colors cursor-pointer ${
-                          isHighlighted
-                            ? 'bg-[#F4BE2C] text-[#030B1C] hover:bg-[#D99B13]'
-                            : 'bg-[#030B1C] text-white hover:bg-[#07152B]'
-                        }`}
-                      >
-                        <span>Get Started (Learner Sign Up)</span>
-                        <ArrowRight className="h-4 w-4" />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      disabled={isChecking}
+                      onClick={() => handleTierActionClick(tier)}
+                      className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold transition-colors disabled:opacity-65 cursor-pointer ${
+                        isHighlighted
+                          ? 'bg-[#F4BE2C] text-[#030B1C] hover:bg-[#D99B13]'
+                          : 'bg-[#030B1C] text-white hover:bg-[#07152B]'
+                      }`}
+                    >
+                      <span>{buttonLabel}</span>
+                      <ButtonIcon
+                        className={`h-4 w-4 ${isChecking ? 'animate-spin' : ''}`}
+                      />
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleExploreTierModules(tier.filterLevel)}
@@ -257,6 +486,168 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
           ))}
         </div>
       </section>
+
+      {/* Prompt Modal for Unauthenticated / Pending / Error States */}
+      {promptState && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#030B1C]/80 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="course-access-prompt-title"
+          onClick={() => setPromptState(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-[#07152B]/20 bg-white p-6 text-[#030B1C] shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#07152B]/10 pb-3.5">
+              <div>
+                <p className="text-[11px] font-semibold tracking-wider text-[#D99B13] uppercase">
+                  {promptState.tier.name} · {promptState.tier.priceLabel}
+                </p>
+                <h2
+                  id="course-access-prompt-title"
+                  className="mt-1 font-display text-lg font-bold"
+                >
+                  {promptState.kind === 'auth_required'
+                    ? promptState.tier.id === 'free-course'
+                      ? 'Sign In or Register for Free Access'
+                      : 'Sign In to Pay or Enter Learning Portal'
+                    : promptState.kind === 'approval_required'
+                      ? 'Learner Account Approval Required'
+                      : 'Unable to Open Payment Instructions'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPromptState(null)}
+                aria-label="Close prompt"
+                className="rounded-lg p-1.5 text-[#64748B] hover:text-[#030B1C] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {promptState.kind === 'auth_required' && (
+              <div className="mt-4 space-y-4 text-xs leading-relaxed text-[#334155]">
+                <div className="flex items-start gap-2.5 rounded-xl border border-[#07152B]/10 bg-[#F8FAFC] p-3.5">
+                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#D99B13]" />
+                  <p>
+                    {promptState.tier.id === 'free-course'
+                      ? 'Already have an approved learner account? Sign in to go straight to your Learning Portal, or register a new account to begin.'
+                      : `Already paid for ${promptState.tier.name}? Sign in to enter your Learning Portal. If you have not paid yet, sign in to submit your MTN Mobile Money or Airtel Money payment (${promptState.tier.priceLabel}).`}
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPromptState(null);
+                      onNavigate?.('login');
+                    }}
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#030B1C] px-4 py-2.5 text-sm font-bold text-[#F4BE2C] hover:bg-[#0B1B36] cursor-pointer"
+                  >
+                    <span>
+                      {promptState.tier.id === 'free-course'
+                        ? 'Sign In to Learning Portal'
+                        : 'Sign In (Pay or Open Portal)'}
+                    </span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPromptState(null);
+                      onNavigate?.('signup');
+                    }}
+                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-[#07152B]/20 bg-white px-4 py-2 text-xs font-semibold text-[#030B1C] hover:border-[#D99B13] cursor-pointer"
+                  >
+                    <UserPlus className="h-3.5 w-3.5 text-[#D99B13]" />
+                    <span>New Learner? Create Account</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {promptState.kind === 'approval_required' && (
+              <div className="mt-4 space-y-4 text-xs leading-relaxed text-[#334155]">
+                <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-amber-950">
+                  <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                  <p>
+                    {profile?.approvalStatus === 'rejected' ||
+                    profile?.approvalStatus === 'suspended'
+                      ? 'Your learner account is not currently approved for course access or mobile money submissions. Review your account status for details.'
+                      : 'Your learner registration is currently pending administrator approval. Once approved, you can enter the Learning Portal or submit MTN / Airtel Mobile Money payment for paid packages.'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPromptState(null);
+                    onNavigate?.('pending-approval');
+                  }}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#030B1C] px-4 py-2.5 text-sm font-bold text-[#F4BE2C] hover:bg-[#0B1B36] cursor-pointer"
+                >
+                  <span>View Approval Status</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
+            {promptState.kind === 'load_error' && (
+              <div className="mt-4 space-y-4 text-xs leading-relaxed text-[#334155]">
+                <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-red-900">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                  <p>{promptState.message}</p>
+                </div>
+
+                <div className="flex flex-col gap-2.5 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPromptState(null);
+                      void loadTierAccess();
+                    }}
+                    className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-lg border border-[#07152B]/20 px-4 py-2 text-xs font-semibold text-[#030B1C] hover:border-[#D99B13] cursor-pointer"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Retry</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPromptState(null);
+                      onNavigate?.('dashboard');
+                    }}
+                    className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-lg bg-[#030B1C] px-4 py-2 text-xs font-bold text-[#F4BE2C] hover:bg-[#0B1B36] cursor-pointer"
+                  >
+                    <span>Open Learning Portal</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Amended Manual MTN & Airtel Merchant Payment Modal */}
+      <ManualPaymentModal
+        targetPackage={manualPayPkg}
+        activePackageName={activePackage?.name ?? null}
+        merchantSettings={tierSummary?.merchantSettings ?? []}
+        existingPayment={manualInspectPayment}
+        onClose={() => {
+          setManualPayPkg(null);
+          setManualInspectPayment(null);
+        }}
+        onRefreshWorkspace={loadTierAccess}
+        onOpenPackageChat={() => onNavigate?.('dashboard')}
+      />
     </div>
   );
 };
+

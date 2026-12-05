@@ -1235,6 +1235,118 @@ export async function fetchLearnerPortalSnapshot(
   };
 }
 
+export interface LearnerCourseTierAccessSummary {
+  packages: MembershipPackageRow[];
+  memberships: MemberMembershipRow[];
+  paymentRecords: PaymentRecordRow[];
+  merchantSettings: PaymentMerchantSettingRow[];
+}
+
+export async function fetchLearnerCourseTierAccess(
+  userId: string
+): Promise<LearnerCourseTierAccessSummary> {
+  if (!isSupabaseConfigured) {
+    throw new Error('Supabase environment variables are not configured.');
+  }
+  const client = requireClient();
+
+  const [packagesRes, membershipsRes, paymentsRes, merchantInstructionsRes] =
+    await Promise.all([
+      client
+        .from('membership_packages')
+        .select(
+          'id, code, slug, name, tagline, description, price_ugx, currency, badge_label, features, payment_instructions, is_default_on_approval, is_system_package, is_active, is_featured, sort_order, created_at, updated_at'
+        )
+        .eq('is_active', true)
+        .order('sort_order', { ascending: true }),
+      client
+        .from('member_memberships')
+        .select(
+          'id, user_id, package_id, status, source, assigned_by, payment_record_id, upgrade_request_id, notes, started_at, ended_at, expires_at, created_at, updated_at'
+        )
+        .eq('user_id', userId)
+        .order('started_at', { ascending: false }),
+      client
+        .from('payment_records')
+        .select(
+          'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, provider_status, failure_reason, reversed_at, review_flagged, flagged_reason, flagged_by, flagged_at, rejection_reason, rejected_by, rejected_at, learner_note, cancelled_at, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+        )
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false }),
+      client.rpc('get_active_manual_payment_instructions'),
+    ]);
+
+  if (packagesRes.error) {
+    if (isMissingRelationError(packagesRes.error)) {
+      throw new Error('Membership packages are not yet provisioned on Supabase.');
+    }
+    throw mapMembershipDbError(packagesRes.error, 'Failed to load membership packages.');
+  }
+
+  if (membershipsRes.error && !isMissingRelationError(membershipsRes.error)) {
+    throw mapMembershipDbError(membershipsRes.error, 'Failed to load active memberships.');
+  }
+
+  let paymentsData: PaymentRecordRow[] = (paymentsRes.data ?? []) as PaymentRecordRow[];
+  if (paymentsRes.error && isMissingColumnError(paymentsRes.error)) {
+    const fallbackPayments = await client
+      .from('payment_records')
+      .select(
+        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+      )
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+    if (fallbackPayments.error && !isMissingRelationError(fallbackPayments.error)) {
+      throw mapMembershipDbError(fallbackPayments.error, 'Failed to load payment records.');
+    }
+    paymentsData = (fallbackPayments.data ?? []) as PaymentRecordRow[];
+  } else if (paymentsRes.error && !isMissingRelationError(paymentsRes.error)) {
+    throw mapMembershipDbError(paymentsRes.error, 'Failed to load payment records.');
+  }
+
+  if (merchantInstructionsRes.error) {
+    if (isMissingRpcError(merchantInstructionsRes.error)) {
+      throw new Error(
+        'Mobile money payment instructions RPC (get_active_manual_payment_instructions) is missing or unavailable. Ensure migration 0010_harden_manual_payments.sql has been applied.'
+      );
+    }
+    throw mapMembershipDbError(
+      merchantInstructionsRes.error,
+      'Failed to load mobile money payment instructions.'
+    );
+  }
+
+  const rawInstructions = (merchantInstructionsRes.data ?? []) as Array<{
+    network: ManualMobileMoneyNetwork;
+    display_name: string;
+    merchant_code: string;
+    merchant_account_name: string;
+    instructions: string;
+  }>;
+
+  const merchantSettings: PaymentMerchantSettingRow[] = rawInstructions.map((row) => ({
+    id: row.network,
+    network: row.network,
+    display_name: row.display_name,
+    merchant_code: row.merchant_code,
+    merchant_account_name: row.merchant_account_name,
+    instructions: row.instructions,
+    is_active: true,
+    updated_by: null,
+    created_at: '',
+    updated_at: '',
+  }));
+
+  return {
+    packages: (packagesRes.data ?? []) as MembershipPackageRow[],
+    memberships: isMissingRelationError(membershipsRes.error)
+      ? []
+      : ((membershipsRes.data ?? []) as MemberMembershipRow[]),
+    paymentRecords: paymentsData,
+    merchantSettings,
+  };
+}
+
 export async function submitIndependentCourseRequest(input: {
   userId: string;
   requestedPackageId: string;
