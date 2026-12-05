@@ -1918,6 +1918,10 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
         activePackageName={activePackage?.name ?? null}
         merchantSettings={snapshot?.merchantSettings ?? []}
         existingPayment={manualInspectPayment}
+        defaultPayerPhone={
+          (snapshot?.paymentRecords ?? []).find((p) => p.payer_phone)?.payer_phone ??
+          null
+        }
         onClose={() => {
           setManualPayPkg(null);
           setManualInspectPayment(null);

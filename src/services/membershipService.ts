@@ -1,5 +1,6 @@
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseConfig';
 import {
+  extractMobileMoneySmsDetails,
   inspectUgandaPhoneInput,
   ManualMobileMoneyNetwork,
   normalizeManualTransactionId,
@@ -16,7 +17,11 @@ import {
 } from './adminService';
 
 export type { ManualMobileMoneyNetwork };
-export { inspectUgandaPhoneInput, normalizeManualTransactionId };
+export {
+  extractMobileMoneySmsDetails,
+  inspectUgandaPhoneInput,
+  normalizeManualTransactionId,
+};
 
 export type OfficialPackageCode = 'free_pool' | 'full_course' | 'psychological_course';
 

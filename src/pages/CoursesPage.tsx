@@ -640,6 +640,10 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
         activePackageName={activePackage?.name ?? null}
         merchantSettings={tierSummary?.merchantSettings ?? []}
         existingPayment={manualInspectPayment}
+        defaultPayerPhone={
+          (tierSummary?.paymentRecords ?? []).find((p) => p.payer_phone)?.payer_phone ??
+          null
+        }
         onClose={() => {
           setManualPayPkg(null);
           setManualInspectPayment(null);
