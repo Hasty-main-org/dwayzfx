@@ -23,7 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { LearnerLiveTradingChatWorkspace } from '../components/LearnerLiveTradingChatWorkspace';
-import { ManualPaymentModal } from '../components/ManualPaymentModal';
+import { PackageCheckoutModal } from '../components/PackageCheckoutModal';
 import { ResourceViewerModal } from '../components/ResourceViewerModal';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -39,6 +39,7 @@ import {
   fetchRoomParticipants,
   formatPackagePriceUgx,
   formatPaymentMethodLabel,
+  formatPaymentProviderLabel,
   isMembershipCurrentlyActive,
   LearnerPortalSnapshot,
   markAllMemberNotificationsRead,
@@ -1062,8 +1063,9 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                     View My Courses
                   </p>
                   <p className="mt-1 text-xs text-[#475569]">
-                    Inspect your current active package curriculum or submit a manual payment
-                    request to switch to Psychological Course or Full Course.
+                    Inspect your current active package curriculum or pay with MTN / Airtel Mobile
+                    Money (instant prompt or manual fallback) to unlock Psychological Course or Full
+                    Course.
                   </p>
                 </button>
 
@@ -1235,13 +1237,13 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                         Available Package Tiers
                       </h2>
                       <p className="mt-1 text-xs text-[#475569]">
-                        Pay directly via DWAYZ&apos;s official MTN Mobile Money or Airtel Money
-                        merchant code and submit your Transaction ID. Switching packages replaces
-                        your active tier once verified by an administrator.
+                        Pay instantly via MTN Mobile Money or Airtel Money (automated prompt) or
+                        use DWAYZ&apos;s manual merchant code transfer as a fallback. Switching
+                        packages activates your new tier as soon as payment is confirmed.
                       </p>
                     </div>
                     <span className="font-mono-tabular text-[11px] font-semibold text-[#64748B]">
-                      {activeMerchantCount} active merchant channel
+                      Instant LworxPay + {activeMerchantCount} manual channel
                       {activeMerchantCount === 1 ? '' : 's'}
                     </span>
                   </div>
@@ -1256,10 +1258,15 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                         latestPkgPayment?.verification_status === 'pending'
                           ? latestPkgPayment
                           : null;
-                      const rejectedPay =
-                        !pendingPay && latestPkgPayment?.verification_status === 'rejected'
+                      const retryPay =
+                        !pendingPay &&
+                        latestPkgPayment &&
+                        (latestPkgPayment.verification_status === 'rejected' ||
+                          latestPkgPayment.verification_status === 'failed' ||
+                          latestPkgPayment.verification_status === 'reversed')
                           ? latestPkgPayment
                           : null;
+                      const isPendingLworxPay = pendingPay?.provider === 'lworxpay';
 
                       return (
                         <div
@@ -1296,32 +1303,47 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                                   <span>
                                     {pendingPay.review_flagged
                                       ? 'Flagged for Additional Review'
-                                      : 'Pending Administrator Verification'}
+                                      : isPendingLworxPay
+                                        ? 'Awaiting Mobile Money PIN Confirmation'
+                                        : 'Pending Administrator Verification'}
                                   </span>
                                 </p>
                                 <p className="font-mono-tabular">
-                                  TX ID: {pendingPay.external_reference}
-                                  {pendingPay.merchant_reference
-                                    ? ` · Ref: ${pendingPay.merchant_reference}`
-                                    : ''}
+                                  {isPendingLworxPay
+                                    ? `Ref: ${
+                                        pendingPay.merchant_reference ||
+                                        pendingPay.lworxpay_reference ||
+                                        pendingPay.external_reference
+                                      }`
+                                    : `TX ID: ${pendingPay.external_reference}${
+                                        pendingPay.merchant_reference
+                                          ? ` · Ref: ${pendingPay.merchant_reference}`
+                                          : ''
+                                      }`}
                                 </p>
                                 {pendingPay.review_flagged && pendingPay.flagged_reason ? (
                                   <p>{pendingPay.flagged_reason}</p>
                                 ) : (
-                                  <p>Access unlocks immediately once verified.</p>
+                                  <p>
+                                    {isPendingLworxPay
+                                      ? 'Approve the prompt on your handset or click Check Status to confirm.'
+                                      : 'Access unlocks immediately once verified.'}
+                                  </p>
                                 )}
                               </div>
                             )}
 
-                            {rejectedPay && (
+                            {retryPay && (
                               <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-900 space-y-1">
-                                <p className="font-bold">
-                                  Last submission rejected (TX ID: {rejectedPay.external_reference})
+                                <p className="font-bold capitalize">
+                                  Last payment {retryPay.verification_status} (
+                                  {retryPay.merchant_reference || retryPay.external_reference})
                                 </p>
                                 <p>
-                                  {rejectedPay.rejection_reason ||
-                                    rejectedPay.verification_notes ||
-                                    'Please verify your Transaction ID and resubmit.'}
+                                  {retryPay.rejection_reason ||
+                                    retryPay.failure_reason ||
+                                    retryPay.verification_notes ||
+                                    'Please retry your mobile money payment.'}
                                 </p>
                               </div>
                             )}
@@ -1340,7 +1362,11 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                                     className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-2 rounded-lg bg-[#030B1C] px-4 py-2 text-xs font-bold text-[#F4BE2C] transition-colors hover:bg-[#0B1B36] cursor-pointer"
                                   >
                                     <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                                    <span>View Submission Status</span>
+                                    <span>
+                                      {isPendingLworxPay
+                                        ? 'Check Status / Resume'
+                                        : 'View Submission Status'}
+                                    </span>
                                   </button>
                                   <button
                                     type="button"
@@ -1366,9 +1392,9 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                                 >
                                   <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
                                   <span>
-                                    {rejectedPay
-                                      ? 'Resubmit via MTN / Airtel Merchant'
-                                      : 'Pay via MTN / Airtel Merchant'}
+                                    {retryPay
+                                      ? 'Retry Mobile Money Payment'
+                                      : 'Pay with Mobile Money'}
                                   </span>
                                 </button>
                               )
@@ -1810,23 +1836,35 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                     {snapshot.paymentRecords.map((p) => {
                       const pkg = packageById.get(p.package_id);
                       const isPending = p.verification_status === 'pending';
-                      const isRejected = p.verification_status === 'rejected';
+                      const isRetryable =
+                        p.verification_status === 'rejected' ||
+                        p.verification_status === 'failed' ||
+                        p.verification_status === 'reversed';
+                      const isLworx = p.provider === 'lworxpay';
                       return (
                         <div
                           key={p.id}
                           className="flex flex-col gap-2 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
                         >
                           <div className="space-y-0.5">
-                            <p className="font-semibold text-[#030B1C]">
-                              {pkg?.name ?? 'Course Package'} ·{' '}
-                              <span className="font-mono-tabular">
-                                {formatPackagePriceUgx(p.amount_ugx)}
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-semibold text-[#030B1C]">
+                                {pkg?.name ?? 'Course Package'} ·{' '}
+                                <span className="font-mono-tabular">
+                                  {formatPackagePriceUgx(p.amount_ugx)}
+                                </span>
+                              </p>
+                              <span className="rounded border border-[#07152B]/15 bg-[#F8FAFC] px-2 py-0.5 text-[10px] font-semibold text-[#475569]">
+                                {formatPaymentProviderLabel(p.provider)}
                               </span>
-                            </p>
+                            </div>
                             <p className="font-mono-tabular text-[#64748B]">
-                              TX ID: {p.external_reference}
-                              {p.merchant_reference ? ` · Ref: ${p.merchant_reference}` : ''} ·{' '}
-                              {formatPaymentMethodLabel(p.payment_method)} ·{' '}
+                              {isLworx
+                                ? `Ref: ${p.merchant_reference || p.lworxpay_reference || p.external_reference}`
+                                : `TX ID: ${p.external_reference}${
+                                    p.merchant_reference ? ` · Ref: ${p.merchant_reference}` : ''
+                                  }`}{' '}
+                              · {formatPaymentMethodLabel(p.payment_method)} ·{' '}
                               {p.paid_at
                                 ? `Paid ${formatShortDate(p.paid_at)}`
                                 : `Submitted ${formatShortDate(p.created_at)}`}
@@ -1853,7 +1891,7 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                                   }}
                                   className="rounded-lg border border-[#030B1C]/20 bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-[#030B1C] hover:border-[#D99B13] cursor-pointer"
                                 >
-                                  Inspect
+                                  {isLworx ? 'Check Status' : 'Inspect'}
                                 </button>
                                 <button
                                   type="button"
@@ -1870,16 +1908,16 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                                 </button>
                               </>
                             )}
-                            {isRejected && pkg && (
+                            {isRetryable && pkg && (
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setManualInspectPayment(p);
+                                  setManualInspectPayment(p.provider === 'lworxpay' ? null : p);
                                   setManualPayPkg(pkg);
                                 }}
                                 className="rounded-lg border border-[#030B1C]/20 bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-[#030B1C] hover:border-[#D99B13] cursor-pointer"
                               >
-                                Resubmit
+                                {isLworx ? 'Retry Payment' : 'Resubmit'}
                               </button>
                             )}
                             <span
@@ -1913,7 +1951,7 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
         </div>
       </div>
 
-      <ManualPaymentModal
+      <PackageCheckoutModal
         targetPackage={manualPayPkg}
         activePackageName={activePackage?.name ?? null}
         merchantSettings={snapshot?.merchantSettings ?? []}

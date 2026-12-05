@@ -37,6 +37,7 @@ export type MembershipSource =
   | 'admin_assigned'
   | 'upgrade_approved'
   | 'manual_payment'
+  | 'lworxpay_payment'
   | 'kawrie_payment'
   | 'downgrade'
   | 'restored'
@@ -45,6 +46,7 @@ export type MembershipSource =
 export type PaymentMethodDb =
   | 'mtn_momo'
   | 'airtel_money'
+  | 'lworxpay'
   | 'kawrie_pay'
   | 'bank_transfer'
   | 'cash'
@@ -184,9 +186,11 @@ export interface PaymentRecordRow {
   currency: string;
   payment_method: PaymentMethodDb;
   external_reference: string;
-  provider?: 'manual' | 'kawrie';
+  provider?: 'manual' | 'lworxpay' | 'kawrie';
   merchant_reference?: string | null;
+  lworxpay_reference?: string | null;
   kawrie_reference?: string | null;
+  idempotency_key?: string | null;
   provider_status?: string;
   failure_reason?: string;
   reversed_at?: string | null;
@@ -230,6 +234,8 @@ export type MemberNotificationEventType =
   | 'payment_rejected'
   | 'payment_flagged'
   | 'payment_cancelled'
+  | 'payment_failed'
+  | 'payment_reversed'
   | 'membership_activated';
 
 export interface MemberNotificationRow {
@@ -441,11 +447,18 @@ export function formatPackagePriceUgx(amount: number): string {
 }
 
 export function formatPaymentMethodLabel(method: string): string {
+  if (method === 'lworxpay') return 'LworxPay Mobile Money';
   if (method === 'kawrie_pay') return 'Kawrie Pay (Historical)';
   return (
     PAYMENT_METHOD_OPTIONS.find((opt) => opt.value === method)?.label ??
     method.replace(/_/g, ' ')
   );
+}
+
+export function formatPaymentProviderLabel(provider?: string): string {
+  if (provider === 'lworxpay') return 'Automated (LworxPay)';
+  if (provider === 'kawrie') return 'Kawrie Pay (Historical)';
+  return 'Manual Merchant';
 }
 
 export function isMembershipCurrentlyActive(m: MemberMembershipRow): boolean {
@@ -495,7 +508,7 @@ export async function fetchAdminMembershipSnapshot(): Promise<AdminMembershipLoa
     client
       .from('payment_records')
       .select(
-        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, provider_status, failure_reason, reversed_at, review_flagged, flagged_reason, flagged_by, flagged_at, rejection_reason, rejected_by, rejected_at, learner_note, cancelled_at, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, lworxpay_reference, idempotency_key, provider_status, failure_reason, reversed_at, review_flagged, flagged_reason, flagged_by, flagged_at, rejection_reason, rejected_by, rejected_at, learner_note, cancelled_at, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
       )
       .order('created_at', { ascending: false }),
     client
@@ -1056,7 +1069,7 @@ export async function fetchLearnerPortalSnapshot(
     client
       .from('payment_records')
       .select(
-        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, provider_status, failure_reason, reversed_at, review_flagged, flagged_reason, flagged_by, flagged_at, rejection_reason, rejected_by, rejected_at, learner_note, cancelled_at, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, lworxpay_reference, idempotency_key, provider_status, failure_reason, reversed_at, review_flagged, flagged_reason, flagged_by, flagged_at, rejection_reason, rejected_by, rejected_at, learner_note, cancelled_at, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
       )
       .eq('user_id', userId)
       .order('created_at', { ascending: false }),
@@ -1274,7 +1287,7 @@ export async function fetchLearnerCourseTierAccess(
       client
         .from('payment_records')
         .select(
-          'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, provider_status, failure_reason, reversed_at, review_flagged, flagged_reason, flagged_by, flagged_at, rejection_reason, rejected_by, rejected_at, learner_note, cancelled_at, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+          'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, lworxpay_reference, idempotency_key, provider_status, failure_reason, reversed_at, review_flagged, flagged_reason, flagged_by, flagged_at, rejection_reason, rejected_by, rejected_at, learner_note, cancelled_at, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
         )
         .eq('user_id', userId)
         .order('created_at', { ascending: false }),
@@ -1626,5 +1639,277 @@ export async function markAllMemberNotificationsRead(userId: string): Promise<vo
 
   if (error && !isMissingRelationError(error)) {
     throw mapMembershipDbError(error, 'Failed to mark notifications as read.');
+  }
+}
+
+export interface LworxPayInitiateResult {
+  ok: true;
+  idempotent_replay?: boolean;
+  payment_record_id: string;
+  upgrade_request_id: string | null;
+  package_id: string;
+  package_code?: string;
+  package_name?: string;
+  amount_ugx: number;
+  currency: string;
+  payment_method: ManualMobileMoneyNetwork;
+  payer_phone: string;
+  merchant_reference: string;
+  lworxpay_reference: string;
+  verification_status: PaymentVerificationStatus;
+  provider_status: string;
+  message?: string;
+}
+
+export interface LworxPayStatusResult {
+  ok: true;
+  payment: {
+    id: string;
+    package_id: string;
+    upgrade_request_id: string | null;
+    amount_ugx: number;
+    currency: string;
+    payment_method: PaymentMethodDb;
+    merchant_reference: string | null;
+    lworxpay_reference: string | null;
+    verification_status: PaymentVerificationStatus;
+    provider_status: string;
+    failure_reason: string | null;
+    paid_at: string | null;
+    verified_at: string | null;
+  };
+}
+
+async function extractEdgeFunctionErrorMessage(
+  error: unknown,
+  fallback: string
+): Promise<{ message: string; code?: string }> {
+  if (error && typeof error === 'object') {
+    const errRecord = error as { message?: string; context?: unknown };
+    if (errRecord.context && typeof (errRecord.context as Response).json === 'function') {
+      try {
+        const parsed = (await (errRecord.context as Response).clone().json()) as {
+          error?: unknown;
+          message?: unknown;
+          code?: unknown;
+        };
+        const msg =
+          (typeof parsed?.error === 'string' && parsed.error.trim()) ||
+          (typeof parsed?.message === 'string' && parsed.message.trim()) ||
+          '';
+        const code = typeof parsed?.code === 'string' ? parsed.code.trim() : undefined;
+        if (msg) return { message: msg, code };
+      } catch {
+        // Ignore JSON parse errors on non-JSON responses
+      }
+    }
+    if (typeof errRecord.message === 'string' && errRecord.message.trim()) {
+      return { message: errRecord.message.trim() };
+    }
+  }
+  return { message: fallback };
+}
+
+export async function initiateLworxPayPayment(input: {
+  packageId: string;
+  paymentMethod: ManualMobileMoneyNetwork;
+  phone: string;
+  idempotencyKey?: string;
+}): Promise<LworxPayInitiateResult> {
+  const client = requireClient();
+  const phoneCheck = inspectUgandaPhoneInput(input.phone);
+  if (!phoneCheck.valid) {
+    throw new Error(phoneCheck.error || 'Enter a valid Ugandan mobile money number.');
+  }
+
+  const { data, error } = await client.functions.invoke('lworxpay-initiate-payment', {
+    body: {
+      packageId: input.packageId,
+      paymentMethod: input.paymentMethod,
+      phone: phoneCheck.normalized,
+      idempotencyKey: input.idempotencyKey,
+    },
+  });
+
+  if (error) {
+    const extracted = await extractEdgeFunctionErrorMessage(
+      error,
+      'Unable to send automated mobile money prompt. Try again or use manual MTN/Airtel transfer.'
+    );
+    const wrapped = new Error(extracted.message) as Error & { code?: string };
+    if (extracted.code) wrapped.code = extracted.code;
+    throw wrapped;
+  }
+
+  const payload = data as Partial<LworxPayInitiateResult & { error?: string }> | null;
+  if (!payload?.ok || !payload.payment_record_id) {
+    throw new Error(
+      payload?.error ||
+        'LworxPay payment initiation did not return a pending payment reference.'
+    );
+  }
+  return payload as LworxPayInitiateResult;
+}
+
+export async function checkLworxPayPaymentStatus(
+  paymentRecordId: string
+): Promise<LworxPayStatusResult> {
+  const client = requireClient();
+  const { data, error } = await client.functions.invoke('lworxpay-payment-status', {
+    body: { paymentRecordId },
+  });
+
+  if (error) {
+    const extracted = await extractEdgeFunctionErrorMessage(
+      error,
+      'Unable to check LworxPay payment status right now.'
+    );
+    throw new Error(extracted.message);
+  }
+
+  const payload = data as Partial<LworxPayStatusResult & { error?: string }> | null;
+  if (!payload?.ok || !payload.payment) {
+    throw new Error(payload?.error || 'Payment status response was invalid.');
+  }
+  return payload as LworxPayStatusResult;
+}
+
+export async function adminUpdateMembershipPackage(
+  packageId: string,
+  patch: Partial<
+    Pick<
+      MembershipPackageRow,
+      | 'name'
+      | 'tagline'
+      | 'description'
+      | 'price_ugx'
+      | 'badge_label'
+      | 'features'
+      | 'payment_instructions'
+      | 'is_active'
+      | 'is_featured'
+      | 'sort_order'
+    >
+  >
+): Promise<MembershipPackageRow> {
+  const client = requireClient();
+  const cleanPatch: Record<string, unknown> = {};
+  if (patch.name !== undefined) cleanPatch.name = patch.name.trim();
+  if (patch.tagline !== undefined) cleanPatch.tagline = patch.tagline.trim();
+  if (patch.description !== undefined) cleanPatch.description = patch.description.trim();
+  if (patch.price_ugx !== undefined) {
+    cleanPatch.price_ugx = Math.max(0, Math.round(patch.price_ugx));
+  }
+  if (patch.badge_label !== undefined) cleanPatch.badge_label = patch.badge_label.trim();
+  if (patch.features !== undefined) {
+    cleanPatch.features = patch.features.map((f) => f.trim()).filter(Boolean);
+  }
+  if (patch.payment_instructions !== undefined) {
+    cleanPatch.payment_instructions = patch.payment_instructions.trim();
+  }
+  if (patch.is_active !== undefined) cleanPatch.is_active = patch.is_active;
+  if (patch.is_featured !== undefined) cleanPatch.is_featured = patch.is_featured;
+  if (patch.sort_order !== undefined) {
+    cleanPatch.sort_order = Math.max(0, Math.round(patch.sort_order));
+  }
+
+  const { data, error } = await client
+    .from('membership_packages')
+    .update(cleanPatch)
+    .eq('id', packageId)
+    .select(
+      'id, code, slug, name, tagline, description, price_ugx, currency, badge_label, features, payment_instructions, is_default_on_approval, is_system_package, is_active, is_featured, sort_order, created_at, updated_at'
+    )
+    .single();
+
+  if (error) {
+    throw mapMembershipDbError(error, 'Failed to update membership package.');
+  }
+  return data as MembershipPackageRow;
+}
+
+export async function adminCreateMembershipPackage(input: {
+  code: string;
+  slug: string;
+  name: string;
+  tagline: string;
+  description: string;
+  price_ugx: number;
+  badge_label: string;
+  features: string[];
+  payment_instructions: string;
+  is_active: boolean;
+  is_featured: boolean;
+  sort_order: number;
+}): Promise<MembershipPackageRow> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('membership_packages')
+    .insert({
+      code: input.code.trim().toLowerCase(),
+      slug: input.slug.trim().toLowerCase(),
+      name: input.name.trim(),
+      tagline: input.tagline.trim(),
+      description: input.description.trim(),
+      price_ugx: Math.max(0, Math.round(input.price_ugx)),
+      currency: 'UGX',
+      badge_label: input.badge_label.trim() || input.name.trim().toUpperCase(),
+      features: input.features.map((f) => f.trim()).filter(Boolean),
+      payment_instructions: input.payment_instructions.trim(),
+      is_default_on_approval: false,
+      is_system_package: false,
+      is_active: input.is_active,
+      is_featured: input.is_featured,
+      sort_order: Math.max(0, Math.round(input.sort_order)),
+    })
+    .select(
+      'id, code, slug, name, tagline, description, price_ugx, currency, badge_label, features, payment_instructions, is_default_on_approval, is_system_package, is_active, is_featured, sort_order, created_at, updated_at'
+    )
+    .single();
+
+  if (error) {
+    throw mapMembershipDbError(error, 'Failed to create membership package.');
+  }
+  return data as MembershipPackageRow;
+}
+
+export async function adminAssignCourseToPackage(
+  packageId: string,
+  courseId: string,
+  sortOrder = 1
+): Promise<PackageCourseRow> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('package_courses')
+    .upsert(
+      {
+        package_id: packageId,
+        course_id: courseId,
+        sort_order: Math.max(0, Math.round(sortOrder)),
+      },
+      { onConflict: 'package_id,course_id' }
+    )
+    .select('id, package_id, course_id, sort_order, created_at')
+    .single();
+
+  if (error) {
+    throw mapMembershipDbError(error, 'Failed to assign course to package.');
+  }
+  return data as PackageCourseRow;
+}
+
+export async function adminRemoveCourseFromPackage(
+  packageId: string,
+  courseId: string
+): Promise<void> {
+  const client = requireClient();
+  const { error } = await client
+    .from('package_courses')
+    .delete()
+    .eq('package_id', packageId)
+    .eq('course_id', courseId);
+
+  if (error) {
+    throw mapMembershipDbError(error, 'Failed to remove course from package.');
   }
 }

@@ -81,6 +81,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
     payload.customer_reference,
     data.merchant_reference,
     payload.merchant_reference,
+    data.merchant_ref,
+    payload.merchant_ref,
+    data.client_reference,
+    payload.client_reference,
     data.external_reference,
     payload.external_reference
   );
@@ -95,6 +99,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
     data.transaction_id,
     payload.transaction_id
   );
+
+  const resolvedMerchantRef =
+    merchantReference ||
+    (lworxpayReference.startsWith('DWAYZ-LWX-') ? lworxpayReference : '') ||
+    null;
 
   const primaryRef = lworxpayReference || merchantReference;
   if (primaryRef.length < 2) {
@@ -201,7 +210,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           p_provider_status: 'completed',
           p_provider_payload: payload,
           p_event_source: 'webhook',
-          p_merchant_reference: merchantReference || null,
+          p_merchant_reference: resolvedMerchantRef,
         }
       );
 
@@ -243,7 +252,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           p_provider_status: classification.providerStatus,
           p_failure_reason: failureReason,
           p_provider_payload: payload,
-          p_merchant_reference: merchantReference || null,
+          p_merchant_reference: resolvedMerchantRef,
         }
       );
 
@@ -276,7 +285,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         p_provider_status: classification.providerStatus,
         p_reversal_reason: reversalReason,
         p_provider_payload: payload,
-        p_merchant_reference: merchantReference || null,
+        p_merchant_reference: resolvedMerchantRef,
       }
     );
 

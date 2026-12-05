@@ -95,12 +95,20 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   // If still pending and LworxPay API key is available, perform an authoritative backend status check
   if (payment.verification_status === 'pending' && lworxApiKey) {
-    const lookupRef = payment.lworxpay_reference || payment.merchant_reference;
-    if (lookupRef) {
-      const candidateUrls = [
-        `${lworxBaseUrl}/status?reference=${encodeURIComponent(lookupRef)}`,
-        `${lworxBaseUrl}/transactions/${encodeURIComponent(lookupRef)}`,
-      ];
+    const lookupRefs = Array.from(
+      new Set(
+        [payment.lworxpay_reference, payment.merchant_reference].filter(
+          (val): val is string => typeof val === 'string' && val.trim().length > 0
+        )
+      )
+    );
+    const lookupRef = lookupRefs[0] ?? '';
+    if (lookupRefs.length > 0) {
+      const candidateUrls = lookupRefs.flatMap((ref) => [
+        `${lworxBaseUrl}/status?reference=${encodeURIComponent(ref)}`,
+        `${lworxBaseUrl}/collect-relworx/status?reference=${encodeURIComponent(ref)}`,
+        `${lworxBaseUrl}/transactions/${encodeURIComponent(ref)}`,
+      ]);
 
       for (const statusUrl of candidateUrls) {
         try {

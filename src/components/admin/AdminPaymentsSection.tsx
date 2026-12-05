@@ -23,6 +23,7 @@ import {
   adminUpsertMerchantSetting,
   formatPackagePriceUgx,
   formatPaymentMethodLabel,
+  formatPaymentProviderLabel,
   ManualMobileMoneyNetwork,
   PaymentMerchantSettingRow,
   PaymentRecordRow,
@@ -54,11 +55,14 @@ type PaymentQueueFilter =
   | 'pending'
   | 'flagged'
   | 'verified'
+  | 'failed'
+  | 'reversed'
   | 'rejected'
   | 'cancelled'
   | 'all';
 
 type NetworkFilter = 'all' | 'mtn_momo' | 'airtel_money';
+type ProviderFilter = 'all' | 'lworxpay' | 'manual' | 'kawrie';
 
 interface MerchantDraftState {
   displayName: string;
@@ -145,6 +149,7 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
   const [activeTab, setActiveTab] = useState<'queue' | 'merchants'>('queue');
   const [statusFilter, setStatusFilter] = useState<PaymentQueueFilter>('pending');
   const [networkFilter, setNetworkFilter] = useState<NetworkFilter>('all');
+  const [providerFilter, setProviderFilter] = useState<ProviderFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null);
   const [copiedTxId, setCopiedTxId] = useState<string | null>(null);
@@ -219,6 +224,12 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
       if (statusFilter === 'verified' && p.verification_status !== 'verified') {
         return false;
       }
+      if (statusFilter === 'failed' && p.verification_status !== 'failed') {
+        return false;
+      }
+      if (statusFilter === 'reversed' && p.verification_status !== 'reversed') {
+        return false;
+      }
       if (statusFilter === 'rejected' && p.verification_status !== 'rejected') {
         return false;
       }
@@ -227,6 +238,11 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
       }
 
       if (networkFilter !== 'all' && p.payment_method !== networkFilter) {
+        return false;
+      }
+
+      const normalizedProvider = p.provider || 'manual';
+      if (providerFilter !== 'all' && normalizedProvider !== providerFilter) {
         return false;
       }
 
@@ -240,6 +256,8 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
         pkg?.name ?? '',
         p.external_reference,
         p.merchant_reference ?? '',
+        p.lworxpay_reference ?? '',
+        p.provider ?? '',
         p.payer_phone,
         p.payer_name,
       ]
@@ -247,7 +265,7 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [payments, statusFilter, networkFilter, searchQuery, learnerMap, packageMap]);
+  }, [payments, statusFilter, networkFilter, providerFilter, searchQuery, learnerMap, packageMap]);
 
   const selectedPayment = useMemo(
     () =>
@@ -394,8 +412,8 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
     <div className="space-y-6">
       <AdminSectionHeader
         eyebrow="Finance & Merchant Operations"
-        title="Manual Mobile Money Payments"
-        description="Verify incoming MTN Mobile Money and Airtel Money merchant transfers submitted by learners, flag discrepancies, and configure DWAYZ's official merchant codes."
+        title="Mobile Money & LworxPay Payments"
+        description="Monitor automated LworxPay mobile money checkouts, verify manual MTN/Airtel merchant transfers, flag discrepancies, and configure DWAYZ's official merchant codes."
         actions={
           <>
             <button
@@ -462,7 +480,7 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
         </div>
 
         <div className="rounded-xl border border-white/10 bg-[#07152B] p-5">
-          <p className="text-xs font-medium text-[#94A3B8]">Rejected &amp; Cancelled</p>
+          <p className="text-xs font-medium text-[#94A3B8]">Failed, Rejected &amp; Reversed</p>
           <p className="mt-2 font-mono-tabular text-3xl font-bold text-white">
             {counts.rejectedOrCancelled}
           </p>
@@ -523,6 +541,8 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                   { id: 'pending', label: `Pending (${counts.pending})` },
                   { id: 'flagged', label: `Flagged (${counts.flagged})` },
                   { id: 'verified', label: `Verified (${counts.verified})` },
+                  { id: 'failed', label: 'Failed' },
+                  { id: 'reversed', label: 'Reversed' },
                   { id: 'rejected', label: 'Rejected' },
                   { id: 'cancelled', label: 'Cancelled' },
                   { id: 'all', label: 'All' },
@@ -545,6 +565,18 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
 
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <select
+                value={providerFilter}
+                onChange={(e) => setProviderFilter(e.target.value as ProviderFilter)}
+                aria-label="Filter by payment provider"
+                className="h-10 rounded-xl border border-white/15 bg-[#07152B] px-3 text-xs text-white focus:border-[#F4BE2C] focus:outline-none"
+              >
+                <option value="all">All Providers</option>
+                <option value="lworxpay">Automated (LworxPay)</option>
+                <option value="manual">Manual Merchant</option>
+                <option value="kawrie">Kawrie (Historical)</option>
+              </select>
+
+              <select
                 value={networkFilter}
                 onChange={(e) => setNetworkFilter(e.target.value as NetworkFilter)}
                 aria-label="Filter by mobile money network"
@@ -555,7 +587,7 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                 <option value="airtel_money">Airtel Money</option>
               </select>
 
-              <div className="relative w-full sm:w-72">
+              <div className="relative w-full sm:w-64">
                 <Search
                   className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#64748B]"
                   aria-hidden="true"
@@ -565,7 +597,7 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search learner, TX ID, ref, phone..."
-                  aria-label="Search manual payments"
+                  aria-label="Search payments"
                   className="h-10 w-full rounded-xl border border-white/15 bg-[#07152B] pr-4 pl-10 text-xs text-white placeholder:text-[#64748B] focus:border-[#F4BE2C] focus:outline-none"
                 />
               </div>
@@ -611,11 +643,12 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                               {learner?.full_name ?? pay.payer_name ?? 'Learner'}
                             </p>
                             <p className="mt-0.5 font-mono-tabular text-[11px] text-[#F4BE2C]">
-                              {pay.external_reference}
+                              {pay.merchant_reference || pay.external_reference}
                             </p>
                             <p className="mt-0.5 text-[11px] text-[#94A3B8]">
                               {pkg?.name ?? 'Course'} ·{' '}
-                              {formatPaymentMethodLabel(pay.payment_method)}
+                              {formatPaymentMethodLabel(pay.payment_method)} ·{' '}
+                              {formatPaymentProviderLabel(pay.provider)}
                             </p>
                           </td>
                           <td className="px-4 py-3 font-mono-tabular font-semibold text-white whitespace-nowrap">
@@ -658,10 +691,15 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                     <div className="rounded-xl border border-white/10 bg-[#07152B] p-5 sm:p-6 space-y-5">
                       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-4">
                         <div className="min-w-0">
-                          <p className="font-mono-tabular text-[11px] font-semibold text-[#F4BE2C] uppercase">
-                            {selectedPayment.merchant_reference ||
-                              `Payment #${selectedPayment.id.slice(0, 8)}`}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-mono-tabular text-[11px] font-semibold text-[#F4BE2C] uppercase">
+                              {selectedPayment.merchant_reference ||
+                                `Payment #${selectedPayment.id.slice(0, 8)}`}
+                            </p>
+                            <span className="rounded border border-white/15 bg-[#030B1C] px-2 py-0.5 text-[10px] font-semibold text-[#CBD5E1]">
+                              {formatPaymentProviderLabel(selectedPayment.provider)}
+                            </span>
+                          </div>
                           <h2 className="mt-1 text-lg font-bold text-white">
                             {learner?.full_name ?? selectedPayment.payer_name ?? 'Learner'}
                           </h2>
@@ -711,35 +749,48 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                         </div>
 
                         <div>
-                          <dt className="text-[#94A3B8]">Submitted Amount</dt>
+                          <dt className="text-[#94A3B8]">Payment Amount</dt>
                           <dd className="mt-1 font-mono-tabular text-base font-bold text-[#F4BE2C]">
                             {formatPackagePriceUgx(selectedPayment.amount_ugx)}
                           </dd>
                         </div>
 
                         <div>
-                          <dt className="text-[#94A3B8]">Mobile Money Network</dt>
+                          <dt className="text-[#94A3B8]">Channel &amp; Provider</dt>
                           <dd className="mt-1 font-semibold text-white">
-                            {formatPaymentMethodLabel(selectedPayment.payment_method)}
+                            {formatPaymentMethodLabel(selectedPayment.payment_method)} ·{' '}
+                            <span className="text-[#F4BE2C]">
+                              {formatPaymentProviderLabel(selectedPayment.provider)}
+                            </span>
                           </dd>
                         </div>
 
                         <div>
-                          <dt className="text-[#94A3B8]">Transaction ID (From SMS)</dt>
+                          <dt className="text-[#94A3B8]">
+                            {selectedPayment.provider === 'lworxpay'
+                              ? 'Gateway / External Reference'
+                              : 'Transaction ID (From SMS)'}
+                          </dt>
                           <dd className="mt-1 flex items-center gap-2">
-                            <span className="font-mono-tabular font-bold text-white">
-                              {selectedPayment.external_reference}
+                            <span className="font-mono-tabular font-bold text-white break-all">
+                              {selectedPayment.lworxpay_reference ||
+                                selectedPayment.external_reference}
                             </span>
                             <button
                               type="button"
                               onClick={() =>
-                                void handleCopyText(selectedPayment.external_reference)
+                                void handleCopyText(
+                                  selectedPayment.lworxpay_reference ||
+                                    selectedPayment.external_reference
+                                )
                               }
-                              className="inline-flex items-center gap-1 rounded border border-white/15 px-2 py-0.5 text-[10px] text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white cursor-pointer"
+                              className="inline-flex shrink-0 items-center gap-1 rounded border border-white/15 px-2 py-0.5 text-[10px] text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white cursor-pointer"
                             >
                               <Copy className="h-3 w-3" />
                               <span>
-                                {copiedTxId === selectedPayment.external_reference
+                                {copiedTxId ===
+                                (selectedPayment.lworxpay_reference ||
+                                  selectedPayment.external_reference)
                                   ? 'Copied'
                                   : 'Copy'}
                               </span>
@@ -755,11 +806,20 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                         </div>
 
                         <div>
-                          <dt className="text-[#94A3B8]">Submitted On</dt>
+                          <dt className="text-[#94A3B8]">Initiated / Submitted On</dt>
                           <dd className="mt-1 font-mono-tabular text-[#CBD5E1]">
                             {formatAdminDateTime(selectedPayment.created_at)}
                           </dd>
                         </div>
+
+                        {selectedPayment.provider_status && (
+                          <div>
+                            <dt className="text-[#94A3B8]">Gateway Provider Status</dt>
+                            <dd className="mt-1 font-mono-tabular font-semibold text-white uppercase">
+                              {selectedPayment.provider_status}
+                            </dd>
+                          </div>
+                        )}
 
                         {selectedPayment.learner_note && (
                           <div className="sm:col-span-2 border-t border-white/10 pt-3">
@@ -771,7 +831,7 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                         )}
                       </dl>
 
-                      {/* Audit / Flag / Rejection Notes */}
+                      {/* Audit / Flag / Rejection / Failure Notes */}
                       {selectedPayment.review_flagged && selectedPayment.flagged_reason && (
                         <div className="rounded-xl border border-orange-400/35 bg-orange-950/35 p-3.5 text-xs text-orange-100 space-y-1">
                           <p className="font-bold text-orange-200">
@@ -781,22 +841,29 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                         </div>
                       )}
 
-                      {selectedPayment.verification_status === 'rejected' &&
+                      {(selectedPayment.verification_status === 'rejected' ||
+                        selectedPayment.verification_status === 'failed' ||
+                        selectedPayment.verification_status === 'reversed') &&
                         (selectedPayment.rejection_reason ||
+                          selectedPayment.failure_reason ||
                           selectedPayment.verification_notes) && (
                           <div className="rounded-xl border border-red-400/35 bg-red-950/35 p-3.5 text-xs text-red-100 space-y-1">
-                            <p className="font-bold text-red-200">
-                              Rejected{rejectorName ? ` by ${rejectorName}` : ''}:
+                            <p className="font-bold text-red-200 capitalize">
+                              {selectedPayment.verification_status}
+                              {rejectorName ? ` by ${rejectorName}` : ''}:
                             </p>
                             <p>
                               {selectedPayment.rejection_reason ||
+                                selectedPayment.failure_reason ||
                                 selectedPayment.verification_notes}
                             </p>
                           </div>
                         )}
 
                       {selectedPayment.verification_notes &&
-                        selectedPayment.verification_status !== 'rejected' && (
+                        selectedPayment.verification_status !== 'rejected' &&
+                        selectedPayment.verification_status !== 'failed' &&
+                        selectedPayment.verification_status !== 'reversed' && (
                           <div className="rounded-xl border border-white/10 bg-[#030B1C] p-3.5 text-xs text-[#CBD5E1] space-y-1">
                             <p className="font-semibold text-[#94A3B8]">Audit Trail</p>
                             <p>{selectedPayment.verification_notes}</p>
@@ -809,40 +876,53 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                           </div>
                         )}
 
-                      {/* Action Controls */}
-                      {selectedPayment.verification_status === 'pending' && (
-                        <div className="flex flex-wrap items-center gap-2.5 border-t border-white/10 pt-4">
-                          <button
-                            type="button"
-                            disabled={isSelfPayment || Boolean(learnerNotApproved)}
-                            onClick={() => handleApprovePayment(selectedPayment)}
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#F4BE2C] px-4 py-2 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] disabled:opacity-45 cursor-pointer"
-                          >
-                            <Check className="h-4 w-4" aria-hidden="true" />
-                            <span>Approve &amp; Activate Package</span>
-                          </button>
+                      {/* Action Controls: Strictly restricted to Manual Merchant payments */}
+                      {selectedPayment.verification_status === 'pending' &&
+                        (selectedPayment.provider === 'lworxpay' ||
+                        selectedPayment.provider === 'kawrie' ? (
+                          <div className="rounded-xl border border-[#F4BE2C]/30 bg-[#030B1C] p-3.5 text-xs text-[#CBD5E1]">
+                            <p className="font-semibold text-[#F4BE2C]">
+                              Automated Gateway Settlement ({formatPaymentProviderLabel(selectedPayment.provider)})
+                            </p>
+                            <p className="mt-1">
+                              Automated gateway payments settle exclusively via signed webhooks or
+                              provider status verification and cannot be manually approved as a
+                              merchant SMS transfer.
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2.5 border-t border-white/10 pt-4">
+                            <button
+                              type="button"
+                              disabled={isSelfPayment || Boolean(learnerNotApproved)}
+                              onClick={() => handleApprovePayment(selectedPayment)}
+                              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#F4BE2C] px-4 py-2 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] disabled:opacity-45 cursor-pointer"
+                            >
+                              <Check className="h-4 w-4" aria-hidden="true" />
+                              <span>Approve &amp; Activate Package</span>
+                            </button>
 
-                          <button
-                            type="button"
-                            disabled={isSelfPayment}
-                            onClick={() => handleFlagPayment(selectedPayment)}
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-orange-400/40 bg-orange-950/40 px-4 py-2 text-xs font-semibold text-orange-200 hover:bg-orange-500 hover:text-white disabled:opacity-45 cursor-pointer"
-                          >
-                            <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Flag for Review</span>
-                          </button>
+                            <button
+                              type="button"
+                              disabled={isSelfPayment}
+                              onClick={() => handleFlagPayment(selectedPayment)}
+                              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-orange-400/40 bg-orange-950/40 px-4 py-2 text-xs font-semibold text-orange-200 hover:bg-orange-500 hover:text-white disabled:opacity-45 cursor-pointer"
+                            >
+                              <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Flag for Review</span>
+                            </button>
 
-                          <button
-                            type="button"
-                            disabled={isSelfPayment}
-                            onClick={() => handleRejectPayment(selectedPayment)}
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-400/40 bg-red-950/40 px-4 py-2 text-xs font-semibold text-red-200 hover:bg-red-500 hover:text-white disabled:opacity-45 cursor-pointer"
-                          >
-                            <X className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Reject Payment</span>
-                          </button>
-                        </div>
-                      )}
+                            <button
+                              type="button"
+                              disabled={isSelfPayment}
+                              onClick={() => handleRejectPayment(selectedPayment)}
+                              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-400/40 bg-red-950/40 px-4 py-2 text-xs font-semibold text-red-200 hover:bg-red-500 hover:text-white disabled:opacity-45 cursor-pointer"
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Reject Payment</span>
+                            </button>
+                          </div>
+                        ))}
                     </div>
                   );
                 })()}

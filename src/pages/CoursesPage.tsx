@@ -16,10 +16,12 @@ import {
 import { ASSETS, BRAND, COURSE_TIERS, COURSES } from '../data/academyData';
 import { CourseItem, CourseLevel, CourseTier, PageId } from '../types';
 import { CourseCard } from '../components/CourseCard';
-import { ManualPaymentModal } from '../components/ManualPaymentModal';
+import { PackageCheckoutModal } from '../components/PackageCheckoutModal';
 import { useAuth } from '../contexts/AuthContext';
+import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseConfig';
 import {
   fetchLearnerCourseTierAccess,
+  formatPackagePriceUgx,
   isMembershipCurrentlyActive,
   LearnerCourseTierAccessSummary,
   MembershipPackageRow,
@@ -59,6 +61,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
   const [imgError, setImgError] = useState(false);
   const modulesSectionRef = useRef<HTMLElement | null>(null);
 
+  const [publicPackages, setPublicPackages] = useState<MembershipPackageRow[]>([]);
   const [tierSummary, setTierSummary] =
     useState<LearnerCourseTierAccessSummary | null>(null);
   const [isLoadingTierAccess, setIsLoadingTierAccess] = useState(false);
@@ -68,6 +71,28 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
   const [manualInspectPayment, setManualInspectPayment] =
     useState<PaymentRecordRow | null>(null);
   const [promptState, setPromptState] = useState<TierPromptState | null>(null);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    const client = getSupabaseClient();
+    if (!client) return;
+    let active = true;
+    void client
+      .from('membership_packages')
+      .select(
+        'id, code, slug, name, tagline, description, price_ugx, currency, badge_label, features, payment_instructions, is_default_on_approval, is_system_package, is_active, is_featured, sort_order, created_at, updated_at'
+      )
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true })
+      .then(({ data }) => {
+        if (active && Array.isArray(data)) {
+          setPublicPackages(data as MembershipPackageRow[]);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const loadTierAccess = useCallback(async () => {
     if (accessState !== 'approved_learner' || !user?.id) {
@@ -102,13 +127,15 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
     [tierSummary?.memberships]
   );
 
+  const availablePackages = tierSummary?.packages ?? publicPackages;
+
   const activePackage = useMemo(
     () =>
       activeMembership
-        ? tierSummary?.packages.find((p) => p.id === activeMembership.package_id) ??
+        ? availablePackages.find((p) => p.id === activeMembership.package_id) ??
           null
         : null,
-    [activeMembership, tierSummary?.packages]
+    [activeMembership, availablePackages]
   );
 
   const resolveTierStatus = useCallback(
@@ -116,7 +143,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
       const packageCode = TIER_TO_PACKAGE_CODE[tier.id];
       const dbPkg =
         (packageCode
-          ? tierSummary?.packages.find((p) => p.code === packageCode)
+          ? availablePackages.find((p) => p.code === packageCode)
           : undefined) ?? null;
       const isFreeTier = tier.id === 'free-course' || (dbPkg?.price_ugx ?? -1) === 0;
       const isActivePackage = Boolean(dbPkg && activePackage?.id === dbPkg.id);
@@ -131,8 +158,12 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
             (p) => p.package_id === dbPkg.id && p.verification_status === 'pending'
           ) ?? null
         : null;
-      const rejectedPayment =
-        !pendingPayment && latestPayment?.verification_status === 'rejected'
+      const retryablePayment =
+        !pendingPayment &&
+        latestPayment &&
+        (latestPayment.verification_status === 'rejected' ||
+          latestPayment.verification_status === 'failed' ||
+          latestPayment.verification_status === 'reversed')
           ? latestPayment
           : null;
 
@@ -142,10 +173,10 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
         isActivePackage,
         hasPaidAccess,
         pendingPayment,
-        rejectedPayment,
+        rejectedPayment: retryablePayment,
       };
     },
-    [accessState, activePackage?.id, tierSummary?.packages, tierSummary?.paymentRecords]
+    [accessState, activePackage?.id, availablePackages, tierSummary?.paymentRecords]
   );
 
   const handleTierActionClick = (tier: CourseTier) => {
@@ -290,10 +321,20 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
             {COURSE_TIERS.map((tier) => {
               const isHighlighted = Boolean(tier.recommended);
               const {
+                dbPkg,
                 hasPaidAccess,
                 pendingPayment,
                 rejectedPayment,
               } = resolveTierStatus(tier);
+              const displayName = dbPkg?.name || tier.name;
+              const displayPrice = dbPkg
+                ? formatPackagePriceUgx(dbPkg.price_ugx)
+                : tier.priceLabel;
+              const displaySummary = dbPkg?.description || tier.summary;
+              const displayFeatures =
+                dbPkg?.features && dbPkg.features.length > 0
+                  ? dbPkg.features
+                  : tier.includes;
               const isChecking =
                 authLoading ||
                 (accessState === 'approved_learner' && isLoadingTierAccess);
@@ -301,7 +342,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
               let buttonLabel =
                 tier.id === 'free-course'
                   ? 'Access Free Track'
-                  : `Enroll & Pay (${tier.priceLabel})`;
+                  : `Enroll & Pay (${displayPrice})`;
               let ButtonIcon: React.ComponentType<{ className?: string }> = ArrowRight;
 
               if (isChecking) {
@@ -323,13 +364,16 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                   buttonLabel = 'Go to Learning Portal';
                   ButtonIcon = ArrowRight;
                 } else if (pendingPayment) {
-                  buttonLabel = 'Payment Pending · View Status';
+                  buttonLabel =
+                    pendingPayment.provider === 'lworxpay'
+                      ? 'Awaiting Mobile Money PIN · Check Status'
+                      : 'Payment Pending · View Status';
                   ButtonIcon = Clock;
                 } else if (rejectedPayment) {
-                  buttonLabel = 'Resubmit Mobile Money Payment';
+                  buttonLabel = 'Retry Mobile Money Payment';
                   ButtonIcon = Smartphone;
                 } else {
-                  buttonLabel = `Pay via MTN / Airtel (${tier.priceLabel})`;
+                  buttonLabel = `Pay with Mobile Money (${displayPrice})`;
                   ButtonIcon = Smartphone;
                 }
               }
@@ -352,7 +396,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                           isHighlighted ? 'text-[#F4BE2C]' : 'text-[#D99B13]'
                         }`}
                       >
-                        {tier.categoryLabel}
+                        {dbPkg?.badge_label || tier.categoryLabel}
                       </span>
                       {isHighlighted && (
                         <span className="font-mono-tabular text-[11px] font-semibold text-[#F4BE2C] uppercase">
@@ -362,12 +406,12 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                     </div>
 
                     <h3 className="mt-3 font-display text-2xl font-bold">
-                      {tier.name}
+                      {displayName}
                     </h3>
 
                     <div className="mt-4 flex items-baseline gap-2.5 border-b border-current/10 pb-4">
                       <span className="font-mono-tabular text-3xl font-bold tracking-tight">
-                        {tier.priceLabel}
+                        {displayPrice}
                       </span>
                       <span
                         className={`text-xs ${
@@ -383,11 +427,11 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                         isHighlighted ? 'text-[#B8C2D2]' : 'text-[#334155]'
                       }`}
                     >
-                      {tier.summary}
+                      {displaySummary}
                     </p>
 
                     <ul className="mt-5 space-y-2.5">
-                      {tier.includes.map((item) => (
+                      {displayFeatures.map((item) => (
                         <li key={item} className="flex items-start gap-2.5 text-sm">
                           <Check
                             className={`mt-0.5 h-4 w-4 shrink-0 ${
@@ -634,8 +678,8 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
         </div>
       )}
 
-      {/* Amended Manual MTN & Airtel Merchant Payment Modal */}
-      <ManualPaymentModal
+      {/* Unified Instant LworxPay & Manual Merchant Fallback Checkout */}
+      <PackageCheckoutModal
         targetPackage={manualPayPkg}
         activePackageName={activePackage?.name ?? null}
         merchantSettings={tierSummary?.merchantSettings ?? []}

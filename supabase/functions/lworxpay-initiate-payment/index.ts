@@ -10,7 +10,7 @@
  *   - Creates authoritative pending payment record using migration 0012's
  *     `lworxpay_create_pending_payment()` RPC (amount sourced exclusively from
  *     `membership_packages.price_ugx`, never from client input).
- *   - Calls LworxPay `/collect` server-to-server using `LWORXPAY_API_KEY`.
+ *   - Calls LworxPay `/collect-relworx` server-to-server using `LWORXPAY_API_KEY`.
  *   - Persists returned provider reference via `lworxpay_attach_reference()`, or
  *     records failure via `lworxpay_mark_payment_failed()`.
  */
@@ -181,7 +181,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   let lworxRawText = '';
 
   try {
-    lworxResponse = await fetch(`${lworxBaseUrl}/collect`, {
+    lworxResponse = await fetch(`${lworxBaseUrl}/collect-relworx`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${lworxApiKey}`,

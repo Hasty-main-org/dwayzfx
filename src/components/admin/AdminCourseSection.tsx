@@ -3,9 +3,11 @@ import {
   Archive,
   ArchiveRestore,
   BookOpen,
+  Check,
   Edit3,
   Eye,
   EyeOff,
+  Layers,
   Plus,
   RefreshCw,
   Search,
@@ -21,6 +23,15 @@ import {
   slugifyValue,
   updateCourse,
 } from '../../services/adminService';
+import {
+  adminAssignCourseToPackage,
+  adminCreateMembershipPackage,
+  AdminMembershipSnapshot,
+  adminRemoveCourseFromPackage,
+  adminUpdateMembershipPackage,
+  formatPackagePriceUgx,
+  MembershipPackageRow,
+} from '../../services/membershipService';
 import { AdminConfirmConfig } from './AdminConfirmDialog';
 import {
   AdminEmptyState,
@@ -37,6 +48,7 @@ interface AdminCourseSectionProps {
   modules: AdminModuleRow[];
   lessons: AdminLessonRow[];
   enrollments: AdminEnrollmentRow[];
+  membershipSnapshot?: AdminMembershipSnapshot | null;
   isLoading: boolean;
   error: string | null;
   onRefresh: () => Promise<void>;
@@ -66,18 +78,50 @@ const EMPTY_FORM: CourseFormState = {
   isPublished: false,
 };
 
+interface PackageFormState {
+  name: string;
+  code: string;
+  slug: string;
+  tagline: string;
+  description: string;
+  priceUgx: string;
+  badgeLabel: string;
+  featuresText: string;
+  paymentInstructions: string;
+  sortOrder: string;
+  isActive: boolean;
+  isFeatured: boolean;
+}
+
+const EMPTY_PACKAGE_FORM: PackageFormState = {
+  name: '',
+  code: '',
+  slug: '',
+  tagline: '',
+  description: '',
+  priceUgx: '0',
+  badgeLabel: '',
+  featuresText: '',
+  paymentInstructions: '',
+  sortOrder: '4',
+  isActive: true,
+  isFeatured: false,
+};
+
 export const AdminCourseSection: React.FC<AdminCourseSectionProps> = ({
   currentAdminId,
   courses,
   modules,
   lessons,
   enrollments,
+  membershipSnapshot,
   isLoading,
   error,
   onRefresh,
   onNotify,
   onRequestConfirm,
 }) => {
+  const [activeTab, setActiveTab] = useState<'courses' | 'packages'>('courses');
   const [searchQuery, setSearchQuery] = useState('');
   const [showArchived, setShowArchived] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -86,6 +130,16 @@ export const AdminCourseSection: React.FC<AdminCourseSectionProps> = ({
   const [form, setForm] = useState<CourseFormState>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  const [pkgEditorOpen, setPkgEditorOpen] = useState(false);
+  const [editingPkg, setEditingPkg] = useState<MembershipPackageRow | null>(null);
+  const [pkgForm, setPkgForm] = useState<PackageFormState>(EMPTY_PACKAGE_FORM);
+  const [pkgFormError, setPkgFormError] = useState<string | null>(null);
+  const [isSavingPkg, setIsSavingPkg] = useState(false);
+  const [togglingMappingKey, setTogglingMappingKey] = useState<string | null>(null);
+
+  const packages = membershipSnapshot?.packages ?? [];
+  const packageCourses = membershipSnapshot?.packageCourses ?? [];
 
   const filteredCourses = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -241,12 +295,147 @@ export const AdminCourseSection: React.FC<AdminCourseSectionProps> = ({
     });
   };
 
+  const openCreatePackageModal = () => {
+    setEditingPkg(null);
+    setPkgForm({
+      ...EMPTY_PACKAGE_FORM,
+      sortOrder: String(packages.length + 1),
+    });
+    setPkgFormError(null);
+    setPkgEditorOpen(true);
+  };
+
+  const openEditPackageModal = (pkg: MembershipPackageRow) => {
+    setEditingPkg(pkg);
+    setPkgForm({
+      name: pkg.name,
+      code: pkg.code,
+      slug: pkg.slug,
+      tagline: pkg.tagline,
+      description: pkg.description,
+      priceUgx: String(pkg.price_ugx),
+      badgeLabel: pkg.badge_label,
+      featuresText: (pkg.features ?? []).join('\n'),
+      paymentInstructions: pkg.payment_instructions,
+      sortOrder: String(pkg.sort_order),
+      isActive: pkg.is_active,
+      isFeatured: pkg.is_featured,
+    });
+    setPkgFormError(null);
+    setPkgEditorOpen(true);
+  };
+
+  const handleSavePackage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSavingPkg) return;
+
+    const cleanName = pkgForm.name.trim();
+    const parsedPrice = Number(pkgForm.priceUgx);
+    const parsedOrder = Number(pkgForm.sortOrder);
+    if (!cleanName) {
+      setPkgFormError('Package name is required.');
+      return;
+    }
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      setPkgFormError('Package price (UGX) must be 0 or greater.');
+      return;
+    }
+    if (!Number.isFinite(parsedOrder) || parsedOrder < 0) {
+      setPkgFormError('Sort order must be 0 or higher.');
+      return;
+    }
+
+    const features = pkgForm.featuresText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    setPkgFormError(null);
+    setIsSavingPkg(true);
+    try {
+      if (editingPkg) {
+        const updated = await adminUpdateMembershipPackage(editingPkg.id, {
+          name: cleanName,
+          tagline: pkgForm.tagline,
+          description: pkgForm.description,
+          price_ugx: parsedPrice,
+          badge_label: pkgForm.badgeLabel,
+          features,
+          payment_instructions: pkgForm.paymentInstructions,
+          is_active: pkgForm.isActive,
+          is_featured: pkgForm.isFeatured,
+          sort_order: parsedOrder,
+        });
+        await onRefresh();
+        onNotify('success', `Updated membership package "${updated.name}".`);
+      } else {
+        const cleanSlug = slugifyValue(pkgForm.slug || cleanName);
+        const cleanCode = (pkgForm.code || cleanSlug).replace(/-/g, '_').toLowerCase();
+        if (!cleanCode || !cleanSlug) {
+          setPkgFormError('Valid code and slug are required for new packages.');
+          setIsSavingPkg(false);
+          return;
+        }
+        const created = await adminCreateMembershipPackage({
+          code: cleanCode,
+          slug: cleanSlug,
+          name: cleanName,
+          tagline: pkgForm.tagline,
+          description: pkgForm.description,
+          price_ugx: parsedPrice,
+          badge_label: pkgForm.badgeLabel || cleanName.toUpperCase(),
+          features,
+          payment_instructions: pkgForm.paymentInstructions,
+          is_active: pkgForm.isActive,
+          is_featured: pkgForm.isFeatured,
+          sort_order: parsedOrder,
+        });
+        await onRefresh();
+        onNotify('success', `Created membership package "${created.name}".`);
+      }
+      setPkgEditorOpen(false);
+    } catch (err) {
+      setPkgFormError(
+        err instanceof Error ? err.message : 'Unable to save membership package.'
+      );
+    } finally {
+      setIsSavingPkg(false);
+    }
+  };
+
+  const handleToggleCourseInPackage = async (
+    pkg: MembershipPackageRow,
+    course: AdminCourseRow,
+    isCurrentlyIncluded: boolean
+  ) => {
+    const key = `${pkg.id}:${course.id}`;
+    if (togglingMappingKey) return;
+    setTogglingMappingKey(key);
+    try {
+      if (isCurrentlyIncluded) {
+        await adminRemoveCourseFromPackage(pkg.id, course.id);
+        onNotify('success', `Removed "${course.title}" from ${pkg.name}.`);
+      } else {
+        await adminAssignCourseToPackage(pkg.id, course.id, course.sort_order || 1);
+        onNotify('success', `Added "${course.title}" to ${pkg.name}.`);
+      }
+      await onRefresh();
+    } catch (err) {
+      onNotify(
+        'error',
+        err instanceof Error ? err.message : 'Failed to update package course mapping.'
+      );
+    } finally {
+      setTogglingMappingKey(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <AdminSectionHeader
-        eyebrow="Curriculum Catalog"
-        title="Course Management"
-        description="Create, edit, publish, and safely archive DWAYZ Forex Academy courses. Archiving hides a course from active enrollment without erasing learner records."
+        eyebrow="Curriculum & Package Catalog"
+        title="Courses & Membership Packages"
+        description="Manage DWAYZ Forex Academy courses and configure membership package tiers, pricing (UGX), and included course entitlements."
         actions={
           <>
             <button
@@ -260,46 +449,87 @@ export const AdminCourseSection: React.FC<AdminCourseSectionProps> = ({
               />
               <span>Refresh</span>
             </button>
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#F4BE2C] px-4 py-2 text-xs font-bold text-[#030B1C] transition-colors hover:bg-[#D99B13] whitespace-nowrap cursor-pointer"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>New Course</span>
-            </button>
+            {activeTab === 'courses' ? (
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#F4BE2C] px-4 py-2 text-xs font-bold text-[#030B1C] transition-colors hover:bg-[#D99B13] whitespace-nowrap cursor-pointer"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>New Course</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={openCreatePackageModal}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#F4BE2C] px-4 py-2 text-xs font-bold text-[#030B1C] transition-colors hover:bg-[#D99B13] whitespace-nowrap cursor-pointer"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>New Package</span>
+              </button>
+            )}
           </>
         }
       />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <label className="inline-flex items-center gap-2.5 text-xs font-semibold text-[#CBD5E1] cursor-pointer">
-          <input
-            type="checkbox"
-            checked={showArchived}
-            onChange={(e) => setShowArchived(e.target.checked)}
-            className="h-4 w-4 rounded border-white/25 bg-[#030B1C] accent-[#F4BE2C]"
-          />
-          <span>
-            Show archived courses ({courses.filter((c) => c.is_archived).length})
-          </span>
-        </label>
-
-        <div className="relative w-full sm:w-72">
-          <Search
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search courses or slug..."
-            aria-label="Search courses"
-            className="h-11 w-full rounded-xl border border-white/15 bg-[#07152B] pl-10 pr-4 text-sm text-white placeholder:text-[#64748B] focus:border-[#F4BE2C] focus:outline-none"
-          />
-        </div>
+      {/* Mode Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab('courses')}
+          className={`inline-flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-1.5 text-xs font-bold cursor-pointer ${
+            activeTab === 'courses'
+              ? 'bg-[#F4BE2C] text-[#030B1C]'
+              : 'border border-white/15 bg-[#07152B] text-[#CBD5E1] hover:text-white'
+          }`}
+        >
+          <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Courses Catalog ({courses.filter((c) => !c.is_archived).length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('packages')}
+          className={`inline-flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-1.5 text-xs font-bold cursor-pointer ${
+            activeTab === 'packages'
+              ? 'bg-[#F4BE2C] text-[#030B1C]'
+              : 'border border-white/15 bg-[#07152B] text-[#CBD5E1] hover:text-white'
+          }`}
+        >
+          <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Packages &amp; Pricing ({packages.length})</span>
+        </button>
       </div>
+
+      {activeTab === 'courses' && (
+        <>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <label className="inline-flex items-center gap-2.5 text-xs font-semibold text-[#CBD5E1] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showArchived}
+                onChange={(e) => setShowArchived(e.target.checked)}
+                className="h-4 w-4 rounded border-white/25 bg-[#030B1C] accent-[#F4BE2C]"
+              />
+              <span>
+                Show archived courses ({courses.filter((c) => c.is_archived).length})
+              </span>
+            </label>
+
+            <div className="relative w-full sm:w-72">
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search courses or slug..."
+                aria-label="Search courses"
+                className="h-11 w-full rounded-xl border border-white/15 bg-[#07152B] pl-10 pr-4 text-sm text-white placeholder:text-[#64748B] focus:border-[#F4BE2C] focus:outline-none"
+              />
+            </div>
+          </div>
 
       {error && <AdminErrorBanner message={error} onRetry={() => void onRefresh()} />}
 
@@ -451,6 +681,117 @@ export const AdminCourseSection: React.FC<AdminCourseSectionProps> = ({
               </article>
             );
           })}
+        </div>
+      )}
+        </>
+      )}
+
+      {/* TAB 2: MEMBERSHIP PACKAGES & COURSE ENTITLEMENTS */}
+      {activeTab === 'packages' && (
+        <div className="space-y-5">
+          {packages.length === 0 ? (
+            <AdminEmptyState
+              title="No Membership Packages Loaded"
+              description="Membership packages will appear here once provisioned in public.membership_packages."
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              {packages.map((pkg) => {
+                const includedCourseIds = new Set(
+                  packageCourses
+                    .filter((pc) => pc.package_id === pkg.id)
+                    .map((pc) => pc.course_id)
+                );
+                const activeCoursesList = courses.filter((c) => !c.is_archived);
+
+                return (
+                  <article
+                    key={pkg.id}
+                    className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#07152B] p-5 space-y-4"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-tabular">
+                            <span className="rounded bg-[#030B1C] border border-[#F4BE2C]/35 px-2 py-0.5 font-bold text-[#F4BE2C]">
+                              {pkg.badge_label || pkg.code}
+                            </span>
+                            <span
+                              className={`rounded border px-2 py-0.5 font-semibold ${
+                                pkg.is_active
+                                  ? 'border-emerald-400/35 bg-emerald-950/50 text-emerald-200'
+                                  : 'border-white/15 bg-white/5 text-[#94A3B8]'
+                              }`}
+                            >
+                              {pkg.is_active ? 'Active' : 'Inactive'}
+                            </span>
+                            {pkg.is_system_package && (
+                              <span className="text-[#94A3B8]">System Tier</span>
+                            )}
+                          </div>
+                          <h2 className="mt-2 text-lg font-bold text-white">{pkg.name}</h2>
+                          <p className="mt-0.5 font-mono-tabular text-sm font-bold text-[#F4BE2C]">
+                            {formatPackagePriceUgx(pkg.price_ugx)}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => openEditPackageModal(pkg)}
+                          className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-white/15 bg-[#030B1C] px-3 py-1.5 text-xs font-semibold text-white hover:border-[#F4BE2C] hover:text-[#F4BE2C] cursor-pointer"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Edit Package</span>
+                        </button>
+                      </div>
+
+                      {pkg.description && (
+                        <p className="text-xs leading-relaxed text-[#CBD5E1]">
+                          {pkg.description}
+                        </p>
+                      )}
+
+                      <div className="border-t border-white/10 pt-3 space-y-2">
+                        <p className="text-[11px] font-semibold tracking-wider text-[#94A3B8] uppercase">
+                          Included Courses ({includedCourseIds.size})
+                        </p>
+                        {activeCoursesList.length === 0 ? (
+                          <p className="text-xs text-[#64748B]">
+                            No active courses available to assign.
+                          </p>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5">
+                            {activeCoursesList.map((c) => {
+                              const included = includedCourseIds.has(c.id);
+                              const busy = togglingMappingKey === `${pkg.id}:${c.id}`;
+                              return (
+                                <button
+                                  key={c.id}
+                                  type="button"
+                                  disabled={Boolean(togglingMappingKey)}
+                                  onClick={() =>
+                                    void handleToggleCourseInPackage(pkg, c, included)
+                                  }
+                                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
+                                    included
+                                      ? 'border-[#F4BE2C]/60 bg-[#F4BE2C]/15 text-[#F4BE2C]'
+                                      : 'border-white/15 bg-[#030B1C] text-[#94A3B8] hover:border-white/35 hover:text-white'
+                                  }`}
+                                >
+                                  {included && <Check className="h-3 w-3" />}
+                                  <span>{busy ? 'Updating...' : c.title}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -665,6 +1006,237 @@ export const AdminCourseSection: React.FC<AdminCourseSectionProps> = ({
                   : editingCourse
                     ? 'Save Changes'
                     : 'Create Course'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Create / Edit Membership Package Modal */}
+      {pkgEditorOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#030B1C]/80 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="package-editor-title"
+          onClick={() => {
+            if (!isSavingPkg) setPkgEditorOpen(false);
+          }}
+        >
+          <form
+            onSubmit={(e) => void handleSavePackage(e)}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/15 bg-[#07152B] p-6 text-white shadow-[0_24px_60px_-16px_rgba(0,0,0,0.85)]"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#F4BE2C]/35 bg-[#030B1C] text-[#F4BE2C]">
+                  <Layers className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2 id="package-editor-title" className="text-lg font-bold text-white">
+                    {editingPkg ? `Edit Package: ${editingPkg.name}` : 'Create Membership Package'}
+                  </h2>
+                  <p className="text-xs text-[#94A3B8]">
+                    Persisted directly to public.membership_packages
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isSavingPkg}
+                onClick={() => setPkgEditorOpen(false)}
+                aria-label="Close package editor"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 text-[#94A3B8] hover:border-[#F4BE2C] hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="pkg-name" className="block text-xs font-semibold text-[#CBD5E1]">
+                    Package Name
+                  </label>
+                  <input
+                    id="pkg-name"
+                    type="text"
+                    required
+                    value={pkgForm.name}
+                    onChange={(e) =>
+                      setPkgForm((prev) => ({ ...prev, name: e.target.value }))
+                    }
+                    className="mt-1.5 h-11 w-full rounded-xl border border-white/15 bg-[#030B1C] px-3.5 text-sm text-white focus:border-[#F4BE2C] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pkg-price" className="block text-xs font-semibold text-[#CBD5E1]">
+                    Price (UGX)
+                  </label>
+                  <input
+                    id="pkg-price"
+                    type="number"
+                    min={0}
+                    step={1000}
+                    required
+                    value={pkgForm.priceUgx}
+                    onChange={(e) =>
+                      setPkgForm((prev) => ({ ...prev, priceUgx: e.target.value }))
+                    }
+                    className="mt-1.5 h-11 w-full rounded-xl border border-white/15 bg-[#030B1C] px-3.5 font-mono-tabular text-sm text-white focus:border-[#F4BE2C] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {!editingPkg && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="pkg-code" className="block text-xs font-semibold text-[#CBD5E1]">
+                      Package Code
+                    </label>
+                    <input
+                      id="pkg-code"
+                      type="text"
+                      value={pkgForm.code}
+                      onChange={(e) =>
+                        setPkgForm((prev) => ({ ...prev, code: e.target.value }))
+                      }
+                      placeholder="e.g. mentorship_vip"
+                      className="mt-1.5 h-11 w-full rounded-xl border border-white/15 bg-[#030B1C] px-3.5 font-mono-tabular text-xs text-white focus:border-[#F4BE2C] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="pkg-slug" className="block text-xs font-semibold text-[#CBD5E1]">
+                      URL Slug
+                    </label>
+                    <input
+                      id="pkg-slug"
+                      type="text"
+                      value={pkgForm.slug}
+                      onChange={(e) =>
+                        setPkgForm((prev) => ({ ...prev, slug: e.target.value }))
+                      }
+                      placeholder="mentorship-vip"
+                      className="mt-1.5 h-11 w-full rounded-xl border border-white/15 bg-[#030B1C] px-3.5 font-mono-tabular text-xs text-white focus:border-[#F4BE2C] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="pkg-badge" className="block text-xs font-semibold text-[#CBD5E1]">
+                    Badge Label
+                  </label>
+                  <input
+                    id="pkg-badge"
+                    type="text"
+                    value={pkgForm.badgeLabel}
+                    onChange={(e) =>
+                      setPkgForm((prev) => ({ ...prev, badgeLabel: e.target.value }))
+                    }
+                    className="mt-1.5 h-11 w-full rounded-xl border border-white/15 bg-[#030B1C] px-3.5 text-xs text-white focus:border-[#F4BE2C] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pkg-order" className="block text-xs font-semibold text-[#CBD5E1]">
+                    Sort Order
+                  </label>
+                  <input
+                    id="pkg-order"
+                    type="number"
+                    min={0}
+                    value={pkgForm.sortOrder}
+                    onChange={(e) =>
+                      setPkgForm((prev) => ({ ...prev, sortOrder: e.target.value }))
+                    }
+                    className="mt-1.5 h-11 w-full rounded-xl border border-white/15 bg-[#030B1C] px-3.5 font-mono-tabular text-sm text-white focus:border-[#F4BE2C] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="pkg-desc" className="block text-xs font-semibold text-[#CBD5E1]">
+                  Description
+                </label>
+                <textarea
+                  id="pkg-desc"
+                  rows={2}
+                  value={pkgForm.description}
+                  onChange={(e) =>
+                    setPkgForm((prev) => ({ ...prev, description: e.target.value }))
+                  }
+                  className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#030B1C] px-3.5 py-2 text-xs text-white focus:border-[#F4BE2C] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="pkg-features" className="block text-xs font-semibold text-[#CBD5E1]">
+                  Included Highlights (One per line)
+                </label>
+                <textarea
+                  id="pkg-features"
+                  rows={4}
+                  value={pkgForm.featuresText}
+                  onChange={(e) =>
+                    setPkgForm((prev) => ({ ...prev, featuresText: e.target.value }))
+                  }
+                  className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#030B1C] px-3.5 py-2 text-xs text-white focus:border-[#F4BE2C] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-5 pt-1 text-xs font-semibold text-[#CBD5E1]">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={pkgForm.isActive}
+                    onChange={(e) =>
+                      setPkgForm((prev) => ({ ...prev, isActive: e.target.checked }))
+                    }
+                    className="h-4 w-4 accent-[#F4BE2C]"
+                  />
+                  <span>Active (Visible for purchase)</span>
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={pkgForm.isFeatured}
+                    onChange={(e) =>
+                      setPkgForm((prev) => ({ ...prev, isFeatured: e.target.checked }))
+                    }
+                    className="h-4 w-4 accent-[#F4BE2C]"
+                  />
+                  <span>Featured Tier</span>
+                </label>
+              </div>
+
+              {pkgFormError && (
+                <p role="alert" className="rounded-lg border border-red-400/35 bg-red-950/60 px-3.5 py-2.5 text-xs text-red-100">
+                  {pkgFormError}
+                </p>
+              )}
+            </div>
+
+            <div className="mt-6 flex flex-col-reverse gap-2.5 border-t border-white/10 pt-4 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={isSavingPkg}
+                onClick={() => setPkgEditorOpen(false)}
+                className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-white/20 bg-[#030B1C] px-5 py-2 text-sm font-semibold text-white hover:border-white/40 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingPkg}
+                className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-[#F4BE2C] px-5 py-2 text-sm font-bold text-[#030B1C] hover:bg-[#D99B13] disabled:opacity-60 cursor-pointer"
+              >
+                {isSavingPkg
+                  ? 'Saving...'
+                  : editingPkg
+                    ? 'Save Package'
+                    : 'Create Package'}
               </button>
             </div>
           </form>

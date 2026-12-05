@@ -594,6 +594,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               modules={snapshot?.modules ?? []}
               lessons={snapshot?.lessons ?? []}
               enrollments={snapshot?.enrollments ?? []}
+              membershipSnapshot={membershipSnapshot}
               isLoading={isLoading}
               error={loadError}
               onRefresh={loadSnapshot}

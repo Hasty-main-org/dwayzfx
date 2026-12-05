@@ -32,6 +32,7 @@ import {
   AdminMembershipSnapshot,
   formatPackagePriceUgx,
   formatPaymentMethodLabel,
+  formatPaymentProviderLabel,
   isMembershipCurrentlyActive,
   MemberMembershipRow,
   MembershipPackageRow,
@@ -1530,7 +1531,7 @@ export const AdminLearnerDirectorySection: React.FC<
                         </div>
                         {selectedPayments.length === 0 ? (
                           <p className="text-xs text-[#94A3B8]">
-                            No manual payment records recorded for this learner.
+                            No payment records recorded for this learner.
                           </p>
                         ) : (
                           <div className="divide-y divide-white/10">
@@ -1540,6 +1541,8 @@ export const AdminLearnerDirectorySection: React.FC<
                               const verifierName = pay.verified_by
                                 ? adminNameMap.get(pay.verified_by) ?? 'Administrator'
                                 : null;
+                              const isAutomatedGateway =
+                                pay.provider === 'lworxpay' || pay.provider === 'kawrie';
                               return (
                                 <div
                                   key={pay.id}
@@ -1553,6 +1556,9 @@ export const AdminLearnerDirectorySection: React.FC<
                                       <span className="font-mono-tabular font-semibold text-[#F4BE2C]">
                                         {formatPackagePriceUgx(pay.amount_ugx)}
                                       </span>
+                                      <span className="rounded border border-white/15 bg-[#07152B] px-1.5 py-0.5 text-[10px] font-semibold text-[#CBD5E1]">
+                                        {formatPaymentProviderLabel(pay.provider)}
+                                      </span>
                                       <span
                                         className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold capitalize ${formatVerificationStatusBadge(
                                           pay.verification_status
@@ -1562,11 +1568,14 @@ export const AdminLearnerDirectorySection: React.FC<
                                       </span>
                                     </div>
                                     <p className="font-mono-tabular text-[#94A3B8]">
-                                      TX ID: {pay.external_reference}
+                                      {pay.provider === 'lworxpay'
+                                        ? `Ref: ${pay.lworxpay_reference || pay.external_reference}`
+                                        : `TX ID: ${pay.external_reference}`}
                                       {pay.merchant_reference
-                                        ? ` · Ref: ${pay.merchant_reference}`
+                                        ? ` · Merchant Ref: ${pay.merchant_reference}`
                                         : ''}{' '}
-                                      · {formatPaymentMethodLabel(pay.payment_method)} · Paid{' '}
+                                      · {formatPaymentMethodLabel(pay.payment_method)}
+                                      {pay.provider_status ? ` (${pay.provider_status})` : ''} · Paid{' '}
                                       {formatAdminDateTime(pay.paid_at)}
                                     </p>
                                     {verifierName && (
@@ -1592,7 +1601,7 @@ export const AdminLearnerDirectorySection: React.FC<
                                     )}
                                   </div>
 
-                                  {pay.verification_status === 'pending' && (
+                                  {pay.verification_status === 'pending' && !isAutomatedGateway && (
                                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                                       <button
                                         type="button"
