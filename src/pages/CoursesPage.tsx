@@ -275,18 +275,74 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
             </div>
 
             <div className="lg:col-span-5">
-              <div className="overflow-hidden rounded-2xl border border-[#F4BE2C]/25 bg-[#07152B]">
+              <div className="relative overflow-hidden rounded-2xl border border-[#F4BE2C]/35 bg-[#07152B] shadow-[0_20px_50px_-12px_rgba(0,0,0,0.65),0_8px_24px_-6px_rgba(244,190,44,0.22)]">
                 {!imgError ? (
-                  <img
+                  <motion.img
                     src={ASSETS.coursesVisual}
-                    alt="Minimalist brass dividers and geometric grid illustrating technical Forex education"
+                    alt="DWAYZ Forex Academy trading workstation with candlestick charts, Fibonacci structure lines, and study journal"
                     referrerPolicy="no-referrer"
                     onError={() => setImgError(true)}
-                    className="aspect-[16/10] w-full object-cover"
+                    animate={{
+                      scale: [1, 1.07, 1.03, 1],
+                      x: ['0%', '-1.5%', '1.2%', '0%'],
+                      y: ['0%', '-1%', '0.8%', '0%'],
+                    }}
+                    transition={{
+                      duration: 18,
+                      repeat: Infinity,
+                      ease: 'easeInOut',
+                    }}
+                    className="aspect-[16/10] w-full object-cover will-change-transform"
                   />
                 ) : (
                   <div className="aspect-[16/10] w-full bg-[#07152B]" />
                 )}
+
+                {/* Subtle looping golden chart light-sweep for living video feel */}
+                <motion.div
+                  aria-hidden="true"
+                  animate={{ x: ['-120%', '140%'] }}
+                  transition={{
+                    duration: 7.5,
+                    repeat: Infinity,
+                    repeatDelay: 2.5,
+                    ease: 'easeInOut',
+                  }}
+                  className="pointer-events-none absolute inset-y-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-[#F4BE2C]/14 to-transparent"
+                />
+
+                {/* Soft bottom vignette + animated subtle gold market-wave line */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#030B1C]/75 via-transparent to-[#030B1C]/15"
+                />
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 400 44"
+                  preserveAspectRatio="none"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-11 w-full opacity-80"
+                >
+                  <motion.path
+                    d="M0 32 Q45 24 85 28 T165 18 T245 22 T325 11 T400 14"
+                    fill="none"
+                    stroke="#F4BE2C"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    initial={{ pathLength: 0.15, opacity: 0.45 }}
+                    animate={{ pathLength: [0.2, 1, 0.2], opacity: [0.45, 0.95, 0.45] }}
+                    transition={{ duration: 6.5, repeat: Infinity, ease: 'easeInOut' }}
+                  />
+                  <motion.circle
+                    r="3.2"
+                    fill="#F4BE2C"
+                    animate={{
+                      cx: [20, 120, 220, 325, 390],
+                      cy: [28, 25, 19, 11, 14],
+                      opacity: [0.4, 1, 0.95, 1, 0.4],
+                    }}
+                    transition={{ duration: 6.5, repeat: Infinity, ease: 'easeInOut' }}
+                  />
+                </svg>
               </div>
             </div>
           </div>

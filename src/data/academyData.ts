@@ -25,7 +25,7 @@ export const ASSETS = {
   heroBg: '/assets/aistudio/herogb_ef9f5d11.jpg',
   aboutDesk: '/src/assets/images/about_academy_desk_1796200376787.jpg',
   blogFeatured: '/src/assets/images/blog_featured_study_1796200377877.jpg',
-  coursesVisual: '/src/assets/images/courses_overview_visual_1796200376975.jpg',
+  coursesVisual: '/src/assets/images/forex_courses_hero_1796552186640.jpg',
 } as const;
 
 export const HERO_FEATURES = [
