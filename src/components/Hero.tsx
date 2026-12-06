@@ -12,6 +12,7 @@ const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
 
 export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
   const [imgError, setImgError] = useState(false);
+  const [logoError, setLogoError] = useState(false);
 
   return (
     <section
@@ -29,7 +30,7 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
       />
 
       <div className="relative mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 items-center gap-10 py-14 sm:py-20 lg:grid-cols-12 lg:gap-12 lg:py-24">
+        <div className="relative z-10 grid grid-cols-1 items-center gap-10 py-14 sm:py-20 lg:grid-cols-12 lg:gap-12 lg:py-24">
           {/* Left Focal Copy & Conversion Actions */}
           <motion.div
             initial={{ opacity: 0, y: 12 }}
@@ -38,6 +39,17 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
             className="relative z-10 lg:col-span-6"
           >
             <div className="max-w-xl">
+              {!logoError && (
+                <div className="mb-6 inline-flex items-center rounded-2xl border border-[#F4BE2C]/30 bg-black p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
+                  <img
+                    src={ASSETS.logo}
+                    alt="DWAYZ Forex Academy Logo"
+                    onError={() => setLogoError(true)}
+                    className="h-20 w-20 sm:h-24 sm:w-24 rounded-xl object-contain"
+                  />
+                </div>
+              )}
+
               <h1 className="font-sans text-[clamp(2.35rem,5.2vw,3.9rem)] font-extrabold tracking-tight text-white leading-[1.04] text-balance">
                 DWAYZ FOREX <span className="text-[#F4BE2C]">Academy</span>
               </h1>
@@ -106,6 +118,71 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
               />
             </div>
           </motion.div>
+        </div>
+
+        {/* Sparse, transparent trading candlestick background */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 overflow-hidden opacity-[0.16]"
+          style={{
+            WebkitMaskImage:
+              'linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%)',
+            maskImage:
+              'linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%)',
+          }}
+        >
+          <svg
+            viewBox="0 0 1200 520"
+            preserveAspectRatio="xMidYMid slice"
+            className="h-full w-full"
+          >
+            <path
+              d="M0 390 Q260 330 520 295 T960 185 T1200 120"
+              stroke="#F4BE2C"
+              strokeWidth="2"
+              strokeOpacity="0.45"
+              fill="none"
+            />
+            {[
+              { x: 90, wickTop: 315, wickBottom: 430, bodyTop: 345, bodyHeight: 55, bullish: true },
+              { x: 195, wickTop: 280, wickBottom: 395, bodyTop: 305, bodyHeight: 60, bullish: true },
+              { x: 300, wickTop: 300, wickBottom: 410, bodyTop: 320, bodyHeight: 48, bullish: false },
+              { x: 405, wickTop: 255, wickBottom: 375, bodyTop: 278, bodyHeight: 66, bullish: true },
+              { x: 510, wickTop: 225, wickBottom: 345, bodyTop: 250, bodyHeight: 58, bullish: true },
+              { x: 615, wickTop: 245, wickBottom: 360, bodyTop: 268, bodyHeight: 54, bullish: false },
+              { x: 720, wickTop: 195, wickBottom: 325, bodyTop: 220, bodyHeight: 72, bullish: true },
+              { x: 825, wickTop: 160, wickBottom: 285, bodyTop: 185, bodyHeight: 68, bullish: true },
+              { x: 930, wickTop: 180, wickBottom: 290, bodyTop: 202, bodyHeight: 46, bullish: false },
+              { x: 1035, wickTop: 125, wickBottom: 255, bodyTop: 150, bodyHeight: 74, bullish: true },
+              { x: 1140, wickTop: 95, wickBottom: 215, bodyTop: 118, bodyHeight: 62, bullish: true },
+            ].map((c) => {
+              const color = c.bullish ? '#00A884' : '#EF4444';
+              return (
+                <g key={c.x}>
+                  <line
+                    x1={c.x}
+                    y1={c.wickTop}
+                    x2={c.x}
+                    y2={c.wickBottom}
+                    stroke={color}
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                  />
+                  <rect
+                    x={c.x - 10}
+                    y={c.bodyTop}
+                    width="20"
+                    height={c.bodyHeight}
+                    rx="3"
+                    fill={color}
+                    fillOpacity={c.bullish ? '0.62' : '0.55'}
+                    stroke={color}
+                    strokeWidth="1.5"
+                  />
+                </g>
+              );
+            })}
+          </svg>
         </div>
       </div>
     </section>

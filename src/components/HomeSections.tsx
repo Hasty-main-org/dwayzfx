@@ -51,7 +51,7 @@ export const HomeSections: React.FC<HomeSectionsProps> = () => {
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 0.2 }}
         transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
-        className="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 sm:py-22 lg:px-8 lg:py-24"
+        className="mx-auto my-6 sm:my-10 max-w-[1280px] rounded-3xl border border-[#07152B]/10 bg-gradient-to-br from-[#DCE5F2] via-[#F8FAFC] to-[#FDE68A]/75 px-6 py-14 sm:px-10 sm:py-18 lg:px-12 lg:py-20"
       >
         <div className="max-w-2xl">
           <p className="text-xs font-bold tracking-[0.2em] text-[#9A6700] uppercase">

@@ -383,10 +383,10 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                   key={tier.id}
                   whileHover={{ y: -3 }}
                   transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                  className={`flex flex-col justify-between rounded-2xl border p-6 sm:p-7 ${
+                  className={`flex flex-col justify-between rounded-2xl border p-6 sm:p-7 transition-shadow duration-150 ${
                     isHighlighted
-                      ? 'border-[#F4BE2C] bg-[#030B1C] text-white'
-                      : 'border-[#07152B]/12 bg-[#F8FAFC] text-[#030B1C]'
+                      ? 'border-[#F4BE2C] bg-[#030B1C] text-white shadow-[0_18px_48px_4px_rgba(3,11,28,0.48),0_8px_28px_2px_rgba(244,190,44,0.34)] hover:shadow-[0_24px_60px_6px_rgba(3,11,28,0.58),0_12px_34px_4px_rgba(244,190,44,0.42)]'
+                      : 'border-[#07152B]/12 bg-[#F8FAFC] text-[#030B1C] shadow-[0_16px_44px_4px_rgba(3,11,28,0.20),0_6px_24px_2px_rgba(217,155,19,0.22)] hover:shadow-[0_22px_54px_6px_rgba(3,11,28,0.28),0_10px_30px_4px_rgba(217,155,19,0.28)]'
                   }`}
                 >
                   <div>
@@ -485,7 +485,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
       {/* Filter Bar & Course Grid */}
       <section
         ref={modulesSectionRef}
-        className="mx-auto max-w-[1320px] px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
+        className="w-full bg-gradient-to-br from-[#DCE5F2] via-[#F8FAFC] to-[#FDE68A]/75 px-4 py-12 sm:px-6 sm:py-16 lg:px-[max(2rem,calc(50%-628px))]"
       >
         <div className="flex flex-col justify-between gap-4 border-b border-[#07152B]/15 pb-6 sm:flex-row sm:items-center">
           <div

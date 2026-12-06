@@ -21,10 +21,10 @@ export const CourseCard: React.FC<CourseCardProps> = ({
     <motion.article
       whileHover={{ y: -3 }}
       transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-      className={`group flex flex-col justify-between overflow-hidden rounded-2xl border transition-colors duration-150 ${
+      className={`group flex flex-col justify-between overflow-hidden rounded-2xl border transition-[border-color,box-shadow] duration-150 ${
         isDark
-          ? 'border-[#F4BE2C]/25 bg-[#07152B] hover:border-[#F4BE2C]/70'
-          : 'border-[#07152B]/12 bg-white hover:border-[#D99B13]'
+          ? 'border-[#F4BE2C]/25 bg-[#07152B] shadow-[0_18px_46px_4px_rgba(0,0,0,0.58),0_6px_26px_2px_rgba(244,190,44,0.20)] hover:border-[#F4BE2C]/70 hover:shadow-[0_24px_56px_6px_rgba(0,0,0,0.68),0_10px_32px_4px_rgba(244,190,44,0.28)]'
+          : 'border-[#07152B]/12 bg-white shadow-[0_16px_44px_4px_rgba(3,11,28,0.20),0_6px_24px_2px_rgba(217,155,19,0.20)] hover:border-[#D99B13] hover:shadow-[0_22px_54px_6px_rgba(3,11,28,0.28),0_10px_30px_4px_rgba(217,155,19,0.26)]'
       }`}
     >
       <div>
