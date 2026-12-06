@@ -1,27 +1,24 @@
 /**
- * DWAYZ Forex Academy — Live Classroom Learner Access & Token Edge Function
+ * DWAYZ Forex Academy — Live Classroom Learner Access Edge Function (Google Meet)
  *
  * Security Guarantees:
  *   - Verifies authenticated Supabase user via Bearer JWT.
- *   - Independently resolves caller's approval_status, role, and active,
- *     non-expired package membership from PostgreSQL (never trusts browser packageId).
- *   - Issues short-lived, non-owner Daily meeting tokens with screenshare disabled.
- *   - Never exposes room URLs to learners unless session is live and package matches.
+ *   - Independently resolves caller's approval_status and active, non-expired
+ *     package membership from PostgreSQL (never trusts browser packageId).
+ *   - Never exposes a package's Google Meet URL to unauthorized learners or
+ *     after a session ends or expires.
+ *   - Records application-level DWAYZ join clicks, heartbeats, and leave events.
  */
 
 import { createClient } from '@supabase/supabase-js';
-import { createVideoClassroomProvider } from '../_shared/dailyProvider.ts';
 import {
   asRecord,
   buildClassroomCorsHeaders,
   classroomJsonResponse,
   extractBearerToken,
   isValidUuid,
-  ProviderConfigurationError,
-  ProviderRequestError,
-} from '../_shared/videoProvider.ts';
-
-const LEARNER_TOKEN_DURATION_SECONDS = 2 * 60 * 60; // 2 hours short-lived token
+  validateGoogleMeetUrl,
+} from '../_shared/classroom.ts';
 
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === 'OPTIONS') {
@@ -160,7 +157,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         if (!endpoint || endpoint.expires_at <= nowIso) {
           await adminClient.rpc('live_class_atomic_end_session', {
             p_session_id: liveSession.id,
-            p_reason: 'room_expired',
+            p_reason: 'session_expired',
           });
           liveSession = null;
         }
@@ -169,7 +166,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const { data: recentSessions } = await adminClient
         .from('live_class_sessions')
         .select(
-          'id, package_id, instructor_id, instructor_name, title, description, status, started_at, ended_at, created_at'
+          'id, package_id, instructor_id, instructor_name, title, description, provider, status, started_at, ended_at, created_at'
         )
         .eq('package_id', verifiedPackageId)
         .in('status', ['ended', 'scheduled'])
@@ -204,7 +201,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const { data: session, error: sessionErr } = await adminClient
         .from('live_class_sessions')
         .select(
-          'id, package_id, instructor_id, instructor_name, title, description, provider, provider_room_name, status, tradingview_enabled, tradingview_symbol, started_at'
+          'id, package_id, instructor_id, instructor_name, title, description, provider, status, tradingview_enabled, tradingview_symbol, started_at, created_at'
         )
         .eq('id', body.sessionId.trim())
         .maybeSingle();
@@ -235,48 +232,36 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       const { data: endpoint, error: endpointErr } = await adminClient
         .from('live_class_room_endpoints')
-        .select('room_url, provider_room_name, expires_at')
+        .select('room_url, expires_at')
         .eq('session_id', session.id)
         .maybeSingle();
 
       if (endpointErr || !endpoint) {
         return classroomJsonResponse(req, 404, {
           ok: false,
-          error: 'Classroom stream configuration is not available.',
+          error: 'Google Meet link is not configured for this classroom.',
         });
       }
 
-      const nowEpoch = Math.floor(Date.now() / 1000);
-      const roomExpEpoch = Math.floor(new Date(endpoint.expires_at).getTime() / 1000);
-      if (roomExpEpoch <= nowEpoch) {
+      if (endpoint.expires_at <= nowIso) {
         await adminClient.rpc('live_class_atomic_end_session', {
           p_session_id: session.id,
-          p_reason: 'room_expired',
+          p_reason: 'session_expired',
         });
         return classroomJsonResponse(req, 410, {
           ok: false,
           code: 'session_expired',
-          error: 'This live classroom room has expired.',
+          error: 'This live classroom session has expired.',
         });
       }
 
-      const provider = createVideoClassroomProvider();
-      const tokenExpEpoch = Math.min(
-        nowEpoch + LEARNER_TOKEN_DURATION_SECONDS,
-        roomExpEpoch
-      );
-
-      // Learners strictly receive non-owner tokens with screenshare disabled
-      const tokenResult = await provider.createMeetingToken({
-        roomName: endpoint.provider_room_name,
-        userId: profile.id,
-        userName: profile.full_name || 'DWAYZ Learner',
-        isOwner: false,
-        enableScreenshare: false,
-        startVideoOff: true,
-        startAudioOff: true,
-        expiresAtEpoch: tokenExpEpoch,
-      });
+      const validatedUrl = validateGoogleMeetUrl(endpoint.room_url);
+      if (!validatedUrl.ok) {
+        return classroomJsonResponse(req, 500, {
+          ok: false,
+          error: 'Stored Google Meet link failed validation. Ask your instructor to update it.',
+        });
+      }
 
       const { data: existingAtt } = await adminClient
         .from('live_class_attendance')
@@ -303,21 +288,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       return classroomJsonResponse(req, 200, {
         ok: true,
-        session: {
-          id: session.id,
-          package_id: session.package_id,
-          instructor_id: session.instructor_id,
-          instructor_name: session.instructor_name,
-          title: session.title,
-          description: session.description,
-          status: session.status,
-          tradingview_enabled: session.tradingview_enabled,
-          tradingview_symbol: session.tradingview_symbol,
-          started_at: session.started_at,
-        },
-        roomUrl: endpoint.room_url,
-        token: tokenResult.token,
-        expiresAt: new Date(tokenResult.expiresAtEpoch * 1000).toISOString(),
+        session,
+        meetingUrl: validatedUrl.value.normalizedUrl,
+        expiresAt: endpoint.expires_at,
       });
     }
 
@@ -346,21 +319,20 @@ Deno.serve(async (req: Request): Promise<Response> => {
               .maybeSingle()
           : { data: null };
 
-        const isRoomExpired = Boolean(
-          sessionRow?.status === 'live' &&
-            (!endpoint || endpoint.expires_at <= nowIso)
+        const isSessionExpired = Boolean(
+          sessionRow?.status === 'live' && (!endpoint || endpoint.expires_at <= nowIso)
         );
-        if (isRoomExpired && sessionRow) {
+        if (isSessionExpired && sessionRow) {
           await adminClient.rpc('live_class_atomic_end_session', {
             p_session_id: sessionRow.id,
-            p_reason: 'room_expired',
+            p_reason: 'session_expired',
           });
         }
 
         const isActiveForLearner = Boolean(
           sessionRow &&
             sessionRow.status === 'live' &&
-            !isRoomExpired &&
+            !isSessionExpired &&
             verifiedPackageId &&
             sessionRow.package_id === verifiedPackageId
         );
@@ -416,19 +388,6 @@ Deno.serve(async (req: Request): Promise<Response> => {
       error: 'Unsupported classroom session action.',
     });
   } catch (err) {
-    if (err instanceof ProviderConfigurationError) {
-      return classroomJsonResponse(req, err.status, {
-        ok: false,
-        code: err.code,
-        error: err.message,
-      });
-    }
-    if (err instanceof ProviderRequestError) {
-      return classroomJsonResponse(req, err.status, {
-        ok: false,
-        error: err.message,
-      });
-    }
     return classroomJsonResponse(req, 500, {
       ok: false,
       error:

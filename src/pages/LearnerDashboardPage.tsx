@@ -1105,7 +1105,7 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
             </div>
           )}
 
-          {/* LIVE CLASSROOM (DAILY PREBUILT + PACKAGE ISOLATION) */}
+          {/* LIVE CLASSROOM (GOOGLE MEET + PACKAGE ISOLATION) */}
           {activeSection === 'live-classroom' && (
             <LearnerLiveClassroomSection
               userId={profile?.id ?? ''}

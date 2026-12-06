@@ -1,58 +1,28 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  CandlestickChart,
-  CheckCircle2,
-  Clock,
   ExternalLink,
-  History,
+  Link2,
   Loader2,
-  Monitor,
   Play,
   Radio,
   RefreshCw,
   ShieldAlert,
   Square,
-  Users,
-  Video,
   X,
 } from 'lucide-react';
 import { getSupabaseClient } from '../../lib/supabaseConfig';
 import {
   adminEndLiveClassSession,
-  adminGetLiveClassToken,
   adminStartLiveClassSession,
-  adminUpdateLiveAttendance,
-  adminUpdateLiveClassSession,
   fetchAdminLiveClassroomSnapshot,
-  HEARTBEAT_INTERVAL_MS,
-  isAttendanceHeartbeatFresh,
   LiveClassActionError,
-  LiveClassAttendanceRow,
-  LiveClassJoinCredentials,
   LiveClassSessionRow,
-  sendKeepaliveLeaveSignal,
+  validateGoogleMeetUrl,
 } from '../../services/liveClassroomService';
-import {
-  formatPackagePriceUgx,
-  MembershipPackageRow,
-} from '../../services/membershipService';
-import {
-  CallConnectionState,
-  LiveClassroomCallEmbed,
-  LiveParticipantSummary,
-} from '../LiveClassroomCallEmbed';
+import { MembershipPackageRow } from '../../services/membershipService';
 import { LiveClassroomChatPanel } from '../LiveClassroomChatPanel';
-import {
-  TradingViewChartPanel,
-  WORKSPACE_TRADINGVIEW_INSTRUMENTS,
-} from '../TradingViewChartPanel';
-import {
-  AdminErrorBanner,
-  AdminLoadingRows,
-  AdminSectionHeader,
-  formatAdminDateTime,
-} from './AdminUiPrimitives';
+import { AdminErrorBanner, AdminLoadingRows } from './AdminUiPrimitives';
 
 interface AdminLiveClassroomSectionProps {
   currentAdminId: string;
@@ -62,30 +32,6 @@ interface AdminLiveClassroomSectionProps {
 
 const PACKAGE_DISPLAY_ORDER = ['free_pool', 'full_course', 'psychological_course'];
 
-function formatDurationSeconds(startedAt: string | null, endedAt?: string | null): string {
-  if (!startedAt) return '00:00:00';
-  const startMs = new Date(startedAt).getTime();
-  const endMs = endedAt ? new Date(endedAt).getTime() : Date.now();
-  if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) {
-    return '00:00:00';
-  }
-  const totalSec = Math.floor((endMs - startMs) / 1000);
-  const hrs = Math.floor(totalSec / 3600);
-  const mins = Math.floor((totalSec % 3600) / 60);
-  const secs = totalSec % 60;
-  return [hrs, mins, secs].map((v) => String(v).padStart(2, '0')).join(':');
-}
-
-function formatHeartbeatAge(iso: string): string {
-  const seenMs = new Date(iso).getTime();
-  if (Number.isNaN(seenMs)) return 'unknown';
-  const diffSec = Math.max(0, Math.floor((Date.now() - seenMs) / 1000));
-  if (diffSec < 60) return `${diffSec}s ago`;
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  return `${Math.floor(diffMin / 60)}h ago`;
-}
-
 export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps> = ({
   currentAdminId,
   currentAdminName,
@@ -93,31 +39,17 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
 }) => {
   const [packages, setPackages] = useState<MembershipPackageRow[]>([]);
   const [sessions, setSessions] = useState<LiveClassSessionRow[]>([]);
-  const [attendance, setAttendance] = useState<LiveClassAttendanceRow[]>([]);
+  const [activeMeetingUrl, setActiveMeetingUrl] = useState<string | null>(null);
   const [schemaWarning, setSchemaWarning] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [selectedPackageId, setSelectedPackageId] = useState<string>('');
-  const [titleInput, setTitleInput] = useState('');
-  const [descriptionInput, setDescriptionInput] = useState('');
-  const [tvEnabledInput, setTvEnabledInput] = useState(false);
-  const [tvSymbolInput, setTvSymbolInput] = useState('FX:EURUSD');
-
+  const [meetingUrlInput, setMeetingUrlInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [switchConfirmTarget, setSwitchConfirmTarget] =
     useState<MembershipPackageRow | null>(null);
-
-  const [activeJoinCreds, setActiveJoinCreds] =
-    useState<LiveClassJoinCredentials | null>(null);
-  const [callState, setCallState] = useState<CallConnectionState>('idle');
-  const [sdkParticipants, setSdkParticipants] = useState<LiveParticipantSummary[]>([]);
-  const [rightTab, setRightTab] = useState<'chat' | 'participants'>('chat');
-  const [durationTick, setDurationTick] = useState(0);
-
-  const activeJoinedSessionIdRef = useRef<string | null>(null);
-  activeJoinedSessionIdRef.current = activeJoinCreds?.session.id ?? null;
 
   const orderedPackages = useMemo(() => {
     return [...packages].sort((a, b) => {
@@ -148,9 +80,10 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
     [orderedPackages, selectedPackageId]
   );
 
-  const isViewingLivePackage = Boolean(
-    liveSession && selectedPackage && liveSession.package_id === selectedPackage.id
-  );
+  const meetUrlValidation = useMemo(() => {
+    if (!meetingUrlInput.trim()) return null;
+    return validateGoogleMeetUrl(meetingUrlInput);
+  }, [meetingUrlInput]);
 
   const loadSnapshot = useCallback(async () => {
     setIsLoading(true);
@@ -159,7 +92,7 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
       const snap = await fetchAdminLiveClassroomSnapshot();
       setPackages(snap.packages);
       setSessions(snap.sessions);
-      setAttendance(snap.attendance);
+      setActiveMeetingUrl(snap.activeMeetingUrl);
       setSchemaWarning(snap.schemaWarning);
 
       const currentLive = snap.sessions.find((s) => s.status === 'live');
@@ -172,7 +105,7 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
       setLoadError(
         err instanceof Error
           ? err.message
-          : 'Unable to load live classroom state.'
+          : 'Unable to load live classroom.'
       );
     } finally {
       setIsLoading(false);
@@ -183,22 +116,6 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
     void loadSnapshot();
   }, [loadSnapshot]);
 
-  // Pre-fill default title when package or live session ID changes
-  useEffect(() => {
-    if (!selectedPackage) return;
-    if (liveSession && liveSession.package_id === selectedPackage.id) {
-      setTitleInput(liveSession.title);
-      setDescriptionInput(liveSession.description);
-      setTvEnabledInput(liveSession.tradingview_enabled);
-      setTvSymbolInput(liveSession.tradingview_symbol || 'FX:EURUSD');
-    } else if (!titleInput.trim() || titleInput.endsWith('Live Session')) {
-      setTitleInput(`${selectedPackage.name} Live Session`);
-      setDescriptionInput('');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPackage?.id, liveSession?.id]);
-
-  // Realtime sync for sessions & attendance
   useEffect(() => {
     const client = getSupabaseClient();
     if (!client) return;
@@ -212,13 +129,6 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
           void loadSnapshot();
         }
       )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'live_class_attendance' },
-        () => {
-          void loadSnapshot();
-        }
-      )
       .subscribe();
 
     return () => {
@@ -226,85 +136,15 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
     };
   }, [loadSnapshot]);
 
-  // Live elapsed clock ticker while a session is live
-  useEffect(() => {
-    if (!liveSession) return;
-    const id = window.setInterval(() => {
-      setDurationTick((t) => t + 1);
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [liveSession?.id]);
-
-  // Clear local call credentials if active session ends or changes
-  useEffect(() => {
-    if (!liveSession) {
-      setActiveJoinCreds(null);
-      setSdkParticipants([]);
-      setCallState('idle');
-    } else if (
-      activeJoinCreds &&
-      activeJoinCreds.session.id !== liveSession.id
-    ) {
-      setActiveJoinCreds(null);
-      setSdkParticipants([]);
-    }
-  }, [liveSession, activeJoinCreds]);
-
-  // Instructor attendance heartbeat (30s) & keepalive leave signal
-  useEffect(() => {
-    const sessionId = activeJoinCreds?.session.id;
-    if (!sessionId) return;
-
-    const sendBeat = () => {
-      void adminUpdateLiveAttendance(sessionId, 'heartbeat')
-        .then((res) => {
-          if (res.sessionEnded && activeJoinedSessionIdRef.current === sessionId) {
-            setActiveJoinCreds(null);
-            setSdkParticipants([]);
-            setCallState('idle');
-            void loadSnapshot();
-          }
-        })
-        .catch(() => undefined);
-    };
-
-    if (callState === 'joined') {
-      sendBeat();
-    }
-
-    const interval = window.setInterval(sendBeat, HEARTBEAT_INTERVAL_MS);
-
-    const handlePageHide = () => {
-      void sendKeepaliveLeaveSignal('instructor', sessionId);
-    };
-    window.addEventListener('pagehide', handlePageHide);
-
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener('pagehide', handlePageHide);
-    };
-  }, [activeJoinCreds?.session.id, callState, loadSnapshot]);
-
-  // Mark instructor absent if navigating away while connected
-  useEffect(() => {
-    return () => {
-      const activeId = activeJoinedSessionIdRef.current;
-      if (activeId) {
-        void adminUpdateLiveAttendance(activeId, 'leave_session').catch(
-          () => undefined
-        );
-      }
-    };
-  }, []);
-
   const executeStartSession = async (
     targetPkg: MembershipPackageRow,
     confirmSwitch: boolean
   ) => {
-    const cleanTitle =
-      titleInput.trim().length >= 2
-        ? titleInput.trim()
-        : `${targetPkg.name} Live Session`;
+    const validatedUrl = validateGoogleMeetUrl(meetingUrlInput);
+    if (!validatedUrl.ok) {
+      setActionError(validatedUrl.error);
+      return;
+    }
 
     setIsSubmitting(true);
     setActionError(null);
@@ -312,17 +152,16 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
     try {
       const creds = await adminStartLiveClassSession({
         packageId: targetPkg.id,
-        title: cleanTitle,
-        description: descriptionInput.trim(),
+        title: `${targetPkg.name} Live Class`,
+        meetingUrl: validatedUrl.normalizedUrl,
         confirmSwitch,
-        tradingviewEnabled: tvEnabledInput,
-        tradingviewSymbol: tvSymbolInput,
       });
 
       setSelectedPackageId(targetPkg.id);
-      setActiveJoinCreds(creds);
+      setActiveMeetingUrl(creds.meetingUrl);
+      setMeetingUrlInput('');
       setSwitchConfirmTarget(null);
-      onNotify('success', `${targetPkg.name} classroom is now live.`);
+      onNotify('success', `${targetPkg.name} live class started.`);
       await loadSnapshot();
     } catch (err) {
       if (
@@ -334,7 +173,7 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
         const msg =
           err instanceof Error
             ? err.message
-            : 'Unable to start the live classroom.';
+            : 'Unable to start live class.';
         setActionError(msg);
         onNotify('error', msg);
       }
@@ -343,150 +182,76 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
     }
   };
 
-  const handleRequestStartOrSwitch = (targetPkg: MembershipPackageRow) => {
-    if (liveSession && liveSession.package_id !== targetPkg.id) {
-      setSwitchConfirmTarget(targetPkg);
+  const handleStartLiveClass = () => {
+    if (!selectedPackage || isSubmitting) return;
+    const validatedUrl = validateGoogleMeetUrl(meetingUrlInput);
+    if (!validatedUrl.ok) {
+      setActionError(validatedUrl.error);
       return;
     }
-    if (liveSession && liveSession.package_id === targetPkg.id) {
+
+    if (liveSession && liveSession.package_id !== selectedPackage.id) {
+      setSwitchConfirmTarget(selectedPackage);
       return;
     }
-    void executeStartSession(targetPkg, false);
+
+    if (liveSession && liveSession.package_id === selectedPackage.id) {
+      setActionError('This package already has an active live class.');
+      return;
+    }
+
+    void executeStartSession(selectedPackage, false);
   };
 
-  const handleEndActiveSession = async () => {
-    if (!liveSession) return;
+  const handleEndLiveClass = async () => {
+    if (!liveSession || isSubmitting) return;
     setIsSubmitting(true);
     setActionError(null);
     try {
       await adminEndLiveClassSession(liveSession.id, 'ended_by_admin');
-      setActiveJoinCreds(null);
-      setSdkParticipants([]);
-      onNotify('success', 'Live classroom ended and room access closed.');
+      setActiveMeetingUrl(null);
+      onNotify('success', 'Live class ended.');
       await loadSnapshot();
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Unable to end live session.';
+        err instanceof Error ? err.message : 'Unable to end live class.';
       setActionError(msg);
       onNotify('error', msg);
     } finally {
       setIsSubmitting(false);
     }
   };
-
-  const handleReconnectInstructorVideo = async () => {
-    if (!liveSession) return;
-    setIsSubmitting(true);
-    setActionError(null);
-    try {
-      const creds = await adminGetLiveClassToken(liveSession.id);
-      setActiveJoinCreds(creds);
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Unable to connect to classroom video.';
-      setActionError(msg);
-      onNotify('error', msg);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleToggleTradingViewOverlay = async (nextEnabled: boolean) => {
-    setTvEnabledInput(nextEnabled);
-    if (!liveSession || !isViewingLivePackage) return;
-    try {
-      await adminUpdateLiveClassSession({
-        sessionId: liveSession.id,
-        tradingviewEnabled: nextEnabled,
-        tradingviewSymbol: tvSymbolInput,
-      });
-      await loadSnapshot();
-    } catch (err) {
-      onNotify(
-        'error',
-        err instanceof Error ? err.message : 'Unable to update TradingView overlay.'
-      );
-    }
-  };
-
-  const handleChangeTradingViewSymbol = async (nextSymbol: string) => {
-    setTvSymbolInput(nextSymbol);
-    if (!liveSession || !isViewingLivePackage) return;
-    try {
-      await adminUpdateLiveClassSession({
-        sessionId: liveSession.id,
-        tradingviewSymbol: nextSymbol,
-      });
-      await loadSnapshot();
-    } catch {
-      // Non-fatal
-    }
-  };
-
-  const liveAttendance = useMemo(() => {
-    if (!liveSession) return [];
-    return attendance.filter((a) => a.session_id === liveSession.id);
-  }, [attendance, liveSession]);
-
-  const freshHeartbeatAttendance = useMemo(
-    () => liveAttendance.filter(isAttendanceHeartbeatFresh),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [liveAttendance, durationTick]
-  );
-
-  const isStageConnected = callState === 'joined' && sdkParticipants.length > 0;
-  const activeParticipantCount = isStageConnected
-    ? sdkParticipants.length
-    : freshHeartbeatAttendance.length;
-
-  const attendanceBySessionCount = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const row of attendance) {
-      map.set(row.session_id, (map.get(row.session_id) ?? 0) + 1);
-    }
-    return map;
-  }, [attendance]);
 
   const livePackage = liveSession ? packageMap.get(liveSession.package_id) : null;
-
-  const selectedTvInstrumentId = useMemo(() => {
-    const found = WORKSPACE_TRADINGVIEW_INSTRUMENTS.find(
-      (i) => i.tvSymbol === tvSymbolInput
-    );
-    return found?.id ?? 'eurusd';
-  }, [tvSymbolInput]);
+  const isSelectedAlreadyLive = Boolean(
+    liveSession && selectedPackage && liveSession.package_id === selectedPackage.id
+  );
 
   return (
     <div className="space-y-6">
-      <AdminSectionHeader
-        eyebrow="Live Teaching Desk"
-        title="Live Classroom Control Room"
-        description="Manage Free Course, Full Course, and Psychological Course live streams from one terminal. Only one classroom may run live globally."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <a
-              href="https://www.tradingview.com/chart/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-sky-400/35 bg-[#07152B] px-3 py-1.5 text-xs font-semibold text-sky-200 hover:border-sky-400 hover:text-white"
-            >
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Open TradingView Tab</span>
-            </a>
-            <button
-              type="button"
-              onClick={() => void loadSnapshot()}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#07152B] px-3 py-1.5 text-xs font-semibold text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white cursor-pointer"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
-                aria-hidden="true"
-              />
-              <span>Refresh</span>
-            </button>
-          </div>
-        }
-      />
+      {/* Minimal Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-white">
+            Live Classroom
+          </h1>
+          <p className="mt-1 text-xs text-[#94A3B8]">
+            Google Meet launcher with package-isolated DWAYZ chat
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void loadSnapshot()}
+          disabled={isLoading}
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#07152B] px-3 py-1.5 text-xs font-semibold text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white cursor-pointer disabled:opacity-50"
+        >
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
+            aria-hidden="true"
+          />
+          <span>Refresh</span>
+        </button>
+      </div>
 
       {loadError && (
         <AdminErrorBanner message={loadError} onRetry={() => void loadSnapshot()} />
@@ -519,178 +284,159 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
         </div>
       )}
 
-      {/* Active Global Live Session Banner */}
-      <div className="rounded-xl border border-white/10 bg-[#07152B] p-4 sm:p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span
-                className={`inline-flex items-center gap-1.5 font-bold ${
-                  liveSession ? 'text-emerald-300' : 'text-[#94A3B8]'
-                }`}
-              >
-                <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                {liveSession ? 'LIVE ON AIR' : 'STANDBY'}
-              </span>
-              {liveSession && livePackage && (
-                <>
-                  <span className="text-[#475569]" aria-hidden="true">
-                    ·
-                  </span>
-                  <span className="font-semibold text-[#F4BE2C]">
-                    {livePackage.name}
-                  </span>
-                  <span className="text-[#475569]" aria-hidden="true">
-                    ·
-                  </span>
-                  <span
-                    key={durationTick}
-                    className="font-mono-tabular text-sky-300"
-                  >
-                    {formatDurationSeconds(liveSession.started_at)}
-                  </span>
-                  <span className="text-[#475569]" aria-hidden="true">
-                    ·
-                  </span>
-                  <span className="font-mono-tabular text-[#CBD5E1]">
-                    {isStageConnected
-                      ? `${sdkParticipants.length} in call (Daily stage)`
-                      : `${freshHeartbeatAttendance.length} recent heartbeat${
-                          freshHeartbeatAttendance.length === 1 ? '' : 's'
-                        } (~90s)`}
-                  </span>
-                </>
-              )}
-            </div>
-            <p className="text-base font-bold text-white">
-              {liveSession
-                ? liveSession.title
-                : 'No classroom is currently broadcasting'}
-            </p>
-            <p className="text-xs text-[#94A3B8]">
-              {liveSession
-                ? 'Only learners with an active, verified membership for this package can join or view chat.'
-                : 'Select a package below, set your session title, and go live.'}
-            </p>
-          </div>
-
+      {/* Main Split: Simple Google Meet Controls + Separate DWAYZ Chat */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <div className="space-y-5 xl:col-span-7">
+          {/* Active Session Card */}
           {liveSession && (
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              {!activeJoinCreds && (
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => void handleReconnectInstructorVideo()}
-                  className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-sky-400/45 bg-sky-500/15 px-3.5 py-2 text-xs font-bold text-sky-200 hover:bg-sky-500/25 cursor-pointer disabled:opacity-50"
-                >
-                  <Video className="h-4 w-4" aria-hidden="true" />
-                  <span>Connect Instructor Stage</span>
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => void handleEndActiveSession()}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-red-400/40 bg-red-600/20 px-4 py-2 text-xs font-bold text-red-100 hover:bg-red-600 hover:text-white cursor-pointer disabled:opacity-50"
-              >
-                <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                <span>End Session</span>
-              </button>
+            <div className="rounded-xl border border-emerald-400/40 bg-[#07152B] p-5 space-y-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1 min-w-0">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+                    <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>LIVE · {livePackage?.name ?? 'Active Package'}</span>
+                  </div>
+                  {activeMeetingUrl && (
+                    <p className="truncate font-mono-tabular text-xs text-sky-300">
+                      {activeMeetingUrl}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {activeMeetingUrl && (
+                    <a
+                      href={activeMeetingUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-500/25"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Open Meet</span>
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => void handleEndLiveClass()}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-500 cursor-pointer disabled:opacity-50"
+                  >
+                    {isSubmitting ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                    )}
+                    <span>End Live Class</span>
+                  </button>
+                </div>
+              </div>
             </div>
           )}
-        </div>
-      </div>
 
-      {/* Prominent Single-Terminal Package Selector */}
-      {isLoading && orderedPackages.length === 0 ? (
-        <AdminLoadingRows rows={3} message="Loading academy packages..." />
-      ) : (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold tracking-[0.14em] text-[#94A3B8] uppercase">
-              1. Select Package Classroom
-            </h2>
-            <span className="text-xs text-[#94A3B8]">
-              Strict 1-active-classroom policy
-            </span>
-          </div>
+          {/* Start Live Class Form */}
+          {isLoading && orderedPackages.length === 0 ? (
+            <AdminLoadingRows rows={3} message="Loading packages..." />
+          ) : (
+            <div className="rounded-xl border border-white/10 bg-[#07152B] p-5 space-y-5">
+              {/* 1. Package Selector */}
+              <div className="space-y-2.5">
+                <label className="block text-xs font-semibold text-[#CBD5E1]">
+                  Package
+                </label>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  {orderedPackages.map((pkg) => {
+                    const isSelected = selectedPackage?.id === pkg.id;
+                    const isPkgLive = liveSession?.package_id === pkg.id;
+                    return (
+                      <button
+                        key={pkg.id}
+                        type="button"
+                        onClick={() => setSelectedPackageId(pkg.id)}
+                        className={`flex items-center justify-between rounded-xl border px-3.5 py-3 text-left transition-colors cursor-pointer ${
+                          isPkgLive
+                            ? 'border-emerald-400/60 bg-[#082032]'
+                            : isSelected
+                              ? 'border-[#F4BE2C] bg-[#0B1B36]'
+                              : 'border-white/10 bg-[#030B1C] hover:border-white/25'
+                        }`}
+                      >
+                        <span className="truncate text-xs font-bold text-white">
+                          {pkg.name}
+                        </span>
+                        {isPkgLive && (
+                          <span className="ml-2 shrink-0 text-[10px] font-bold text-emerald-300 uppercase">
+                            Live
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            {orderedPackages.map((pkg) => {
-              const isSelected = selectedPackage?.id === pkg.id;
-              const isPkgLive = liveSession?.package_id === pkg.id;
-              return (
-                <button
-                  key={pkg.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedPackageId(pkg.id);
-                    if (liveSession && liveSession.package_id !== pkg.id) {
-                      setTitleInput(`${pkg.name} Live Session`);
-                    }
-                  }}
-                  className={`flex flex-col justify-between rounded-xl border p-4 text-left transition-colors cursor-pointer ${
-                    isPkgLive
-                      ? 'border-emerald-400/60 bg-[#082032]'
-                      : isSelected
-                        ? 'border-[#F4BE2C] bg-[#0B1B36]'
-                        : 'border-white/10 bg-[#07152B] hover:border-white/25'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-white">
-                        {pkg.name}
-                      </p>
-                      <p className="mt-0.5 font-mono-tabular text-xs text-[#F4BE2C]">
-                        {formatPackagePriceUgx(pkg.price_ugx)}
-                      </p>
-                    </div>
-                    <span
-                      className={`shrink-0 text-[11px] font-bold uppercase ${
-                        isPkgLive
-                          ? 'text-emerald-300'
-                          : isSelected
-                            ? 'text-sky-300'
-                            : 'text-[#64748B]'
-                      }`}
-                    >
-                      {isPkgLive ? 'Live Now' : isSelected ? 'Selected' : 'Idle'}
-                    </span>
-                  </div>
-                  <p className="mt-2 line-clamp-2 text-xs text-[#94A3B8]">
-                    {pkg.tagline || pkg.description}
+              {/* 2. Google Meet URL Input */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="live-session-meet-url"
+                    className="block text-xs font-semibold text-[#CBD5E1]"
+                  >
+                    Google Meet Link
+                  </label>
+                  <a
+                    href="https://meet.google.com/new"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-300 hover:text-white"
+                  >
+                    <span>New Google Meet</span>
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                </div>
+                <div className="relative">
+                  <Link2
+                    className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="live-session-meet-url"
+                    type="url"
+                    value={meetingUrlInput}
+                    onChange={(e) => {
+                      setMeetingUrlInput(e.target.value);
+                      if (actionError) setActionError(null);
+                    }}
+                    maxLength={500}
+                    placeholder="https://meet.google.com/abc-defg-hij"
+                    className={`h-11 w-full rounded-lg border bg-[#030B1C] pr-3 pl-9 font-mono-tabular text-xs text-white placeholder:text-[#64748B] focus:outline-none ${
+                      meetUrlValidation && !meetUrlValidation.ok
+                        ? 'border-red-400/70 focus:border-red-400'
+                        : meetUrlValidation?.ok
+                          ? 'border-emerald-400/50 focus:border-emerald-400'
+                          : 'border-white/15 focus:border-sky-400'
+                    }`}
+                  />
+                </div>
+                {meetUrlValidation && !meetUrlValidation.ok && (
+                  <p className="text-[11px] text-red-300">
+                    {meetUrlValidation.error}
                   </p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+                )}
+              </div>
 
-      {/* Session Launch / Switch Controls */}
-      {selectedPackage && (
-        <div className="rounded-xl border border-white/10 bg-[#07152B] p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-white">
-                {isViewingLivePackage
-                  ? `${selectedPackage.name} — Live Controls`
-                  : liveSession
-                    ? `Switch Classroom to ${selectedPackage.name}`
-                    : `Start ${selectedPackage.name} Classroom`}
-              </h2>
-              <p className="text-xs text-[#94A3B8]">
-                Private Daily room with short-lived instructor token, isolated chat, and screen sharing.
-              </p>
-            </div>
-
-            {!isViewingLivePackage && (
+              {/* 3. Start Live Class Button */}
               <button
                 type="button"
-                disabled={isSubmitting || Boolean(schemaWarning)}
-                onClick={() => handleRequestStartOrSwitch(selectedPackage)}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#F4BE2C] px-4 py-2 text-xs font-bold text-[#030B1C] hover:bg-[#eab308] cursor-pointer disabled:opacity-50"
+                disabled={
+                  isSubmitting ||
+                  Boolean(schemaWarning) ||
+                  !selectedPackage ||
+                  isSelectedAlreadyLive ||
+                  !meetingUrlInput.trim() ||
+                  (meetUrlValidation !== null && !meetUrlValidation.ok)
+                }
+                onClick={handleStartLiveClass}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-5 py-2.5 text-xs font-bold text-[#030B1C] hover:bg-[#eab308] cursor-pointer disabled:opacity-45"
               >
                 {isSubmitting ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -698,386 +444,30 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
                   <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                 )}
                 <span>
-                  {liveSession
-                    ? `Switch to ${selectedPackage.name}`
-                    : `Start ${selectedPackage.name} Classroom`}
+                  {isSelectedAlreadyLive
+                    ? `${selectedPackage?.name ?? 'Package'} Is Live`
+                    : liveSession
+                      ? `Switch & Start Live Class (${selectedPackage?.name ?? ''})`
+                      : 'Start Live Class'}
                 </span>
               </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <label
-                htmlFor="live-session-title"
-                className="block text-xs font-semibold text-[#CBD5E1]"
-              >
-                Session Title
-              </label>
-              <input
-                id="live-session-title"
-                type="text"
-                value={titleInput}
-                onChange={(e) => setTitleInput(e.target.value)}
-                maxLength={160}
-                placeholder={`e.g. ${selectedPackage.name} Market Structure Breakdown`}
-                className="mt-1.5 h-10 w-full rounded-lg border border-white/15 bg-[#030B1C] px-3 text-xs text-white placeholder:text-[#64748B] focus:border-sky-400 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="live-session-desc"
-                className="block text-xs font-semibold text-[#CBD5E1]"
-              >
-                Session Focus (Optional)
-              </label>
-              <input
-                id="live-session-desc"
-                type="text"
-                value={descriptionInput}
-                onChange={(e) => setDescriptionInput(e.target.value)}
-                maxLength={400}
-                placeholder="Topics, currency pairs, or risk drills covered today"
-                className="mt-1.5 h-10 w-full rounded-lg border border-white/15 bg-[#030B1C] px-3 text-xs text-white placeholder:text-[#64748B] focus:border-sky-400 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-[#CBD5E1] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={tvEnabledInput}
-                  onChange={(e) => void handleToggleTradingViewOverlay(e.target.checked)}
-                  className="h-4 w-4 rounded border-white/25 bg-[#030B1C] accent-[#F4BE2C]"
-                />
-                <span>Include optional TradingView reference chart for learners</span>
-              </label>
-
-              {tvEnabledInput && (
-                <select
-                  aria-label="TradingView reference pair"
-                  value={tvSymbolInput}
-                  onChange={(e) => void handleChangeTradingViewSymbol(e.target.value)}
-                  className="h-9 rounded-lg border border-white/15 bg-[#030B1C] px-2.5 font-mono-tabular text-xs text-[#F4BE2C] focus:border-sky-400 focus:outline-none"
-                >
-                  {WORKSPACE_TRADINGVIEW_INSTRUMENTS.map((inst) => (
-                    <option key={inst.id} value={inst.tvSymbol}>
-                      {inst.label} ({inst.tvSymbol})
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-
-            {isViewingLivePackage && liveSession && (
-              <button
-                type="button"
-                onClick={() =>
-                  void adminUpdateLiveClassSession({
-                    sessionId: liveSession.id,
-                    title: titleInput,
-                    description: descriptionInput,
-                    tradingviewEnabled: tvEnabledInput,
-                    tradingviewSymbol: tvSymbolInput,
-                  }).then(() => {
-                    onNotify('success', 'Live session details updated.');
-                    return loadSnapshot();
-                  })
-                }
-                className="rounded-lg border border-white/15 bg-[#030B1C] px-3 py-1.5 text-xs font-semibold text-white hover:border-[#F4BE2C] cursor-pointer"
-              >
-                Save Details
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Main Live Stage + Chat/Participants Split */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Left 8 Columns: Embedded Daily Video + Screen Share Guide + Optional TradingView */}
-        <div className="space-y-4 xl:col-span-8">
-          {activeJoinCreds ? (
-            <LiveClassroomCallEmbed
-              roomUrl={activeJoinCreds.roomUrl}
-              token={activeJoinCreds.token}
-              role="instructor"
-              sessionTitle={activeJoinCreds.session.title}
-              onConnectionChange={setCallState}
-              onParticipantsChange={setSdkParticipants}
-              onLeftCall={() => {
-                const leftSessionId = activeJoinCreds.session.id;
-                setActiveJoinCreds(null);
-                setSdkParticipants([]);
-                setCallState('idle');
-                void adminUpdateLiveAttendance(leftSessionId, 'leave_session')
-                  .then(() => loadSnapshot())
-                  .catch(() => undefined);
-              }}
-              onCallError={(msg) => {
-                setActionError(msg);
-                void loadSnapshot();
-              }}
-            />
-          ) : (
-            <div className="flex min-h-[380px] flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-[#061124] p-8 text-center">
-              <Monitor className="h-10 w-10 text-sky-400" aria-hidden="true" />
-              <h3 className="mt-3 text-base font-bold text-white">
-                {liveSession
-                  ? 'Live Classroom Ready to Connect'
-                  : 'Instructor Broadcast Stage'}
-              </h3>
-              <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#94A3B8]">
-                {liveSession
-                  ? 'Your session is active. Connect the instructor stage to enable your camera, microphone, and TradingView screen sharing.'
-                  : 'Start a classroom above to initialize your private Daily video stage, screen sharing, and live Q&A.'}
-              </p>
-              {liveSession && (
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => void handleReconnectInstructorVideo()}
-                  className="mt-4 inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#F4BE2C] px-4 py-2 text-xs font-bold text-[#030B1C] hover:bg-[#eab308] cursor-pointer"
-                >
-                  <Video className="h-4 w-4" aria-hidden="true" />
-                  <span>Join Instructor Stage</span>
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Screen Sharing & TradingView Workflow Note */}
-          <div className="rounded-xl border border-sky-400/20 bg-[#061124] p-4 text-xs text-[#CBD5E1]">
-            <p className="font-semibold text-sky-300">
-              TradingView Screen-Sharing Workflow
-            </p>
-            <p className="mt-1 leading-relaxed text-[#94A3B8]">
-              1. Click <strong>Open TradingView Tab</strong> above to open your live chart workspace in another tab or window.{' '}
-              2. Click <strong>Share Screen / TradingView</strong> on the classroom bar and select that tab or your desktop when your browser requests permission.{' '}
-              3. Switch between TradingView and this control room freely—your screen share remains live for learners.
-            </p>
-            <p className="mt-2 text-[11px] text-[#64748B]">
-              Cloud recording is disabled in v1 to avoid unapproved storage costs; session metadata and attendance are archived automatically.
-            </p>
-          </div>
-
-          {tvEnabledInput && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-[#94A3B8]">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                  <CandlestickChart className="h-3.5 w-3.5 text-[#F4BE2C]" aria-hidden="true" />
-                  Optional Reference Chart (Separate from Instructor Screen Share)
-                </span>
-                <span className="font-mono-tabular text-[#F4BE2C]">{tvSymbolInput}</span>
-              </div>
-              <TradingViewChartPanel
-                key={selectedTvInstrumentId}
-                initialInstrumentId={selectedTvInstrumentId}
-                title="Classroom Reference Chart"
-              />
             </div>
           )}
         </div>
 
-        {/* Right 4 Columns: Participants & Package-Isolated Q&A Chat */}
-        <div className="space-y-4 xl:col-span-4">
-          <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#061124] p-1">
-            <button
-              type="button"
-              onClick={() => setRightTab('chat')}
-              className={`flex-1 rounded-lg py-2 text-xs font-semibold cursor-pointer ${
-                rightTab === 'chat'
-                  ? 'bg-[#0B1B36] text-[#F4BE2C]'
-                  : 'text-[#94A3B8] hover:text-white'
-              }`}
-            >
-              Classroom Chat
-            </button>
-            <button
-              type="button"
-              onClick={() => setRightTab('participants')}
-              className={`flex-1 rounded-lg py-2 text-xs font-semibold cursor-pointer ${
-                rightTab === 'participants'
-                  ? 'bg-[#0B1B36] text-[#F4BE2C]'
-                  : 'text-[#94A3B8] hover:text-white'
-              }`}
-            >
-              Participants ({activeParticipantCount})
-            </button>
-          </div>
-
-          {rightTab === 'chat' ? (
-            <LiveClassroomChatPanel
-              session={liveSession}
-              currentUserId={currentAdminId}
-              currentUserName={currentAdminName}
-              isAdmin={true}
-              onNotify={onNotify}
-            />
-          ) : (
-            <div className="rounded-xl border border-white/10 bg-[#061124] p-4 space-y-3 min-h-[420px]">
-              <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-                <div className="flex items-center gap-2 text-xs font-bold text-white">
-                  <Users className="h-4 w-4 text-sky-400" aria-hidden="true" />
-                  <span>Live Classroom Roster</span>
-                </div>
-                <span className="font-mono-tabular text-xs text-[#94A3B8]">
-                  {isStageConnected ? 'Daily Stage Verified' : 'Heartbeat (~90s)'}
-                </span>
-              </div>
-
-              {!liveSession ? (
-                <p className="py-12 text-center text-xs text-[#64748B]">
-                  Start a session to track live learners via authenticated heartbeats or stage sync.
-                </p>
-              ) : isStageConnected ? (
-                <div className="divide-y divide-white/10">
-                  {sdkParticipants.map((p) => (
-                    <div
-                      key={p.sessionId}
-                      className="flex items-center justify-between gap-2 py-2.5 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-white">
-                          {p.userName} {p.isLocal ? '(You)' : ''}
-                        </p>
-                        <p className="text-[11px] text-[#94A3B8]">
-                          {p.isOwner ? 'Instructor' : 'Verified Learner'}
-                        </p>
-                      </div>
-                      <span className="font-mono-tabular text-[11px] text-sky-300">
-                        {p.screenOn ? 'Sharing' : p.audioOn ? 'Mic On' : 'Listening'}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ) : liveAttendance.length > 0 ? (
-                <div className="space-y-2.5">
-                  <p className="rounded-lg border border-white/10 bg-[#030B1C] px-3 py-2 text-[11px] leading-relaxed text-[#94A3B8]">
-                    Showing app-level heartbeats (~90s freshness window). Connect Instructor Stage above to verify exact live room participants.
-                  </p>
-                  <div className="divide-y divide-white/10">
-                    {liveAttendance.map((row) => {
-                      const isFresh = isAttendanceHeartbeatFresh(row);
-                      return (
-                        <div
-                          key={row.id}
-                          className="flex items-center justify-between gap-2 py-2.5 text-xs"
-                        >
-                          <div className="min-w-0">
-                            <p className="truncate font-semibold text-white">
-                              {row.participant_name}
-                            </p>
-                            <p className="text-[11px] text-[#94A3B8]">
-                              {row.role_in_session === 'instructor'
-                                ? 'Instructor'
-                                : 'Learner'}
-                            </p>
-                          </div>
-                          <span
-                            className={`text-[11px] font-semibold font-mono-tabular ${
-                              isFresh
-                                ? 'text-emerald-300'
-                                : row.is_currently_present
-                                  ? 'text-amber-300'
-                                  : 'text-[#64748B]'
-                            }`}
-                          >
-                            {isFresh
-                              ? `Active (${formatHeartbeatAge(row.last_seen_at)})`
-                              : row.is_currently_present
-                                ? `Stale (${formatHeartbeatAge(row.last_seen_at)})`
-                                : 'Left'}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : (
-                <p className="py-12 text-center text-xs text-[#64748B]">
-                  No learner join heartbeats recorded yet for this session.
-                </p>
-              )}
-            </div>
-          )}
+        {/* Separate DWAYZ Classroom Chat */}
+        <div className="xl:col-span-5">
+          <LiveClassroomChatPanel
+            session={liveSession}
+            currentUserId={currentAdminId}
+            currentUserName={currentAdminName}
+            isAdmin={true}
+            onNotify={onNotify}
+          />
         </div>
       </div>
 
-      {/* Session History Table */}
-      <div className="rounded-xl border border-white/10 bg-[#07152B] overflow-hidden">
-        <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5">
-          <div className="flex items-center gap-2 text-xs font-bold text-white uppercase tracking-wider">
-            <History className="h-4 w-4 text-[#F4BE2C]" aria-hidden="true" />
-            <span>Classroom Session History</span>
-          </div>
-          <span className="font-mono-tabular text-xs text-[#94A3B8]">
-            {sessions.length} recorded
-          </span>
-        </div>
-
-        {sessions.length === 0 ? (
-          <div className="p-6 text-center text-xs text-[#94A3B8]">
-            No live classroom sessions have been recorded yet.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-white/10 bg-[#061124] text-[11px] font-semibold tracking-wider text-[#94A3B8] uppercase">
-                <tr>
-                  <th className="px-4 py-3">Package</th>
-                  <th className="px-4 py-3">Session Title</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Started</th>
-                  <th className="px-4 py-3 text-right">Duration</th>
-                  <th className="px-4 py-3 text-right">Recorded Joins</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/10">
-                {sessions.map((s) => {
-                  const pkg = packageMap.get(s.package_id);
-                  const count = attendanceBySessionCount.get(s.id) ?? 0;
-                  return (
-                    <tr key={s.id} className="hover:bg-white/[0.02]">
-                      <td className="px-4 py-3 font-semibold text-[#F4BE2C] whitespace-nowrap">
-                        {pkg?.name ?? 'Package'}
-                      </td>
-                      <td className="px-4 py-3 text-white">{s.title}</td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span
-                          className={`font-semibold capitalize ${
-                            s.status === 'live'
-                              ? 'text-emerald-300'
-                              : s.status === 'ended'
-                                ? 'text-[#94A3B8]'
-                                : 'text-amber-300'
-                          }`}
-                        >
-                          {s.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 font-mono-tabular text-[#CBD5E1] whitespace-nowrap">
-                        {formatAdminDateTime(s.started_at ?? s.created_at)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono-tabular text-[#CBD5E1] whitespace-nowrap">
-                        {formatDurationSeconds(s.started_at, s.ended_at)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono-tabular text-white whitespace-nowrap">
-                        {count}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* Package Switch Confirmation Modal */}
+      {/* Confirm Package Switch Modal */}
       {switchConfirmTarget && liveSession && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#030B1C]/80 p-4 backdrop-blur-xs"
@@ -1088,59 +478,30 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border border-amber-400/40 bg-[#07152B] p-6 text-white shadow-2xl space-y-4"
+            className="w-full max-w-sm rounded-2xl border border-amber-400/40 bg-[#07152B] p-6 text-white shadow-2xl space-y-4"
           >
             <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/35 bg-amber-950/50 text-amber-300">
-                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
-              </div>
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" aria-hidden="true" />
               <div>
-                <h3
+                <h2
                   id="switch-classroom-title"
-                  className="text-base font-bold text-white"
+                  className="text-sm font-bold text-white"
                 >
-                  End Current Classroom &amp; Switch?
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-[#CBD5E1]">
-                  Only one live session can run globally. Switching to{' '}
-                  <strong className="text-[#F4BE2C]">
-                    {switchConfirmTarget.name}
-                  </strong>{' '}
-                  will:
+                  End {livePackage?.name ?? 'current'} &amp; start{' '}
+                  {switchConfirmTarget.name}?
+                </h2>
+                <p className="mt-1 text-xs text-[#94A3B8]">
+                  Only one package can be live at a time.
                 </p>
               </div>
             </div>
 
-            <ul className="space-y-1.5 rounded-xl border border-white/10 bg-[#030B1C] p-3.5 text-xs text-[#CBD5E1]">
-              <li className="flex items-start gap-2">
-                <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
-                <span>
-                  End the active{' '}
-                  <strong>{livePackage?.name ?? 'current'}</strong> session (
-                  {liveSession.title}).
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-300" aria-hidden="true" />
-                <span>
-                  Close the previous Daily room and revoke active learner join access immediately.
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Radio className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300" aria-hidden="true" />
-                <span>
-                  Open a separate classroom exclusively for{' '}
-                  <strong>{switchConfirmTarget.name}</strong> learners.
-                </span>
-              </li>
-            </ul>
-
-            <div className="flex items-center justify-end gap-2.5 pt-2">
+            <div className="flex items-center justify-end gap-2.5 pt-1">
               <button
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => setSwitchConfirmTarget(null)}
-                className="min-h-[40px] rounded-xl border border-white/15 bg-[#030B1C] px-4 py-2 text-xs font-semibold text-[#CBD5E1] hover:text-white cursor-pointer"
+                className="min-h-[38px] rounded-lg border border-white/15 bg-[#030B1C] px-3.5 py-1.5 text-xs font-semibold text-[#CBD5E1] hover:text-white cursor-pointer"
               >
                 Cancel
               </button>
@@ -1148,12 +509,12 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => void executeStartSession(switchConfirmTarget, true)}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#F4BE2C] px-4 py-2 text-xs font-bold text-[#030B1C] hover:bg-[#eab308] cursor-pointer disabled:opacity-50"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#F4BE2C] px-4 py-1.5 text-xs font-bold text-[#030B1C] hover:bg-[#eab308] cursor-pointer disabled:opacity-50"
               >
                 {isSubmitting && (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                 )}
-                <span>End Previous &amp; Start {switchConfirmTarget.name}</span>
+                <span>Confirm Switch</span>
               </button>
             </div>
           </div>

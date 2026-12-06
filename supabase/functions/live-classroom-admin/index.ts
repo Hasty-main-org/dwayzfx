@@ -1,30 +1,28 @@
 /**
- * DWAYZ Forex Academy — Live Classroom Admin Control Edge Function
+ * DWAYZ Forex Academy — Live Classroom Admin Control Edge Function (Google Meet)
  *
  * Actions (authenticated approved admin only):
- *   - start_session  : Starts a private Daily classroom for one package.
+ *   - start_session  : Starts a package-isolated Google Meet classroom session.
  *                      Requires confirmSwitch: true if another package is live,
- *                      atomically closing the previous Daily room and DB record.
- *   - end_session    : Ends the active live session and deletes its Daily room.
- *   - update_session : Updates title, description, or TradingView overlay state.
- *   - get_token      : Issues a fresh short-lived owner Daily token for the admin.
+ *                      atomically closing the previous session and its attendance.
+ *   - end_session    : Ends the active live session and closes learner access.
+ *   - update_session : Updates title, description, Google Meet URL, or reference chart.
+ *   - heartbeat      : Updates instructor DWAYZ presence and checks session expiry.
+ *   - leave_session  : Marks instructor as having left DWAYZ session view.
  */
 
 import { createClient } from '@supabase/supabase-js';
-import { createVideoClassroomProvider } from '../_shared/dailyProvider.ts';
 import {
   asRecord,
   buildClassroomCorsHeaders,
-  buildDailyRoomName,
+  buildClassroomSessionKey,
   classroomJsonResponse,
   extractBearerToken,
   isValidUuid,
-  ProviderConfigurationError,
-  ProviderRequestError,
-} from '../_shared/videoProvider.ts';
+  validateGoogleMeetUrl,
+} from '../_shared/classroom.ts';
 
-const ROOM_DURATION_SECONDS = 6 * 60 * 60; // 6 hours max private room lifetime
-const ADMIN_TOKEN_DURATION_SECONDS = 3 * 60 * 60; // 3 hours owner token
+const SESSION_DURATION_SECONDS = 6 * 60 * 60; // 6 hours max active classroom lifetime
 
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === 'OPTIONS') {
@@ -107,9 +105,52 @@ Deno.serve(async (req: Request): Promise<Response> => {
         });
       }
 
+      const targetSessionId = body.sessionId.trim();
+      const nowIso = new Date().toISOString();
+
+      const { data: liveRow } = await adminClient
+        .from('live_class_sessions')
+        .select('id, status')
+        .eq('id', targetSessionId)
+        .eq('status', 'live')
+        .maybeSingle();
+
+      if (!liveRow) {
+        return classroomJsonResponse(req, 404, {
+          ok: false,
+          code: 'session_ended',
+          error: 'Active live classroom session not found.',
+        });
+      }
+
+      const { data: existingEndpoint } = await adminClient
+        .from('live_class_room_endpoints')
+        .select('room_url, expires_at')
+        .eq('session_id', targetSessionId)
+        .maybeSingle();
+
+      if (existingEndpoint && existingEndpoint.expires_at <= nowIso) {
+        await adminClient.rpc('live_class_atomic_end_session', {
+          p_session_id: targetSessionId,
+          p_reason: 'session_expired',
+        });
+        return classroomJsonResponse(req, 410, {
+          ok: false,
+          code: 'session_expired',
+          error: 'This live classroom session has expired. Start a new session.',
+        });
+      }
+
       const patch: Record<string, unknown> = {};
-      if (typeof body.title === 'string' && body.title.trim().length >= 2) {
-        patch.title = body.title.trim().slice(0, 160);
+      if (typeof body.title === 'string') {
+        const cleanTitle = body.title.trim();
+        if (cleanTitle.length < 2 || cleanTitle.length > 160) {
+          return classroomJsonResponse(req, 400, {
+            ok: false,
+            error: 'Session title must be between 2 and 160 characters.',
+          });
+        }
+        patch.title = cleanTitle;
       }
       if (typeof body.description === 'string') {
         patch.description = body.description.trim().slice(0, 600);
@@ -124,31 +165,77 @@ Deno.serve(async (req: Request): Promise<Response> => {
         patch.tradingview_symbol = body.tradingviewSymbol.trim().toUpperCase();
       }
 
-      if (Object.keys(patch).length === 0) {
+      let updatedMeetingUrl = existingEndpoint?.room_url ?? '';
+      if (body.meetingUrl !== undefined) {
+        const validated = validateGoogleMeetUrl(body.meetingUrl);
+        if (!validated.ok) {
+          return classroomJsonResponse(req, 400, {
+            ok: false,
+            error: validated.error,
+          });
+        }
+
+        const { error: endpointUpdateErr } = await adminClient
+          .from('live_class_room_endpoints')
+          .update({
+            room_url: validated.value.normalizedUrl,
+            provider_room_id: validated.value.meetCode,
+          })
+          .eq('session_id', targetSessionId);
+
+        if (endpointUpdateErr) {
+          return classroomJsonResponse(req, 500, {
+            ok: false,
+            error: endpointUpdateErr.message || 'Unable to update Google Meet link.',
+          });
+        }
+        updatedMeetingUrl = validated.value.normalizedUrl;
+      }
+
+      if (Object.keys(patch).length === 0 && body.meetingUrl === undefined) {
         return classroomJsonResponse(req, 400, {
           ok: false,
           error: 'No valid session update fields supplied.',
         });
       }
 
-      const { data: updated, error: updateErr } = await adminClient
-        .from('live_class_sessions')
-        .update(patch)
-        .eq('id', body.sessionId.trim())
-        .eq('status', 'live')
-        .select('*')
-        .maybeSingle();
+      let updatedSession: Record<string, unknown> | null = null;
+      if (Object.keys(patch).length > 0) {
+        const { data: updated, error: updateErr } = await adminClient
+          .from('live_class_sessions')
+          .update(patch)
+          .eq('id', targetSessionId)
+          .eq('status', 'live')
+          .select('*')
+          .maybeSingle();
 
-      if (updateErr || !updated) {
-        return classroomJsonResponse(req, 404, {
-          ok: false,
-          error: updateErr?.message || 'Active live classroom session not found.',
-        });
+        if (updateErr || !updated) {
+          return classroomJsonResponse(req, 404, {
+            ok: false,
+            error: updateErr?.message || 'Active live classroom session not found.',
+          });
+        }
+        updatedSession = asRecord(updated);
+      } else {
+        const { data: fetched, error: fetchErr } = await adminClient
+          .from('live_class_sessions')
+          .select('*')
+          .eq('id', targetSessionId)
+          .maybeSingle();
+
+        if (fetchErr || !fetched) {
+          return classroomJsonResponse(req, 404, {
+            ok: false,
+            error: fetchErr?.message || 'Live classroom session not found.',
+          });
+        }
+        updatedSession = asRecord(fetched);
       }
 
       return classroomJsonResponse(req, 200, {
         ok: true,
-        session: updated,
+        session: updatedSession,
+        meetingUrl: updatedMeetingUrl,
       });
     }
 
@@ -165,50 +252,78 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       const { data: sessionRow } = await adminClient
         .from('live_class_sessions')
-        .select('id, status')
+        .select('id, package_id, status')
         .eq('id', targetSessionId)
         .maybeSingle();
 
-      if (action === 'heartbeat' && sessionRow?.status !== 'live') {
-        await adminClient
-          .from('live_class_attendance')
-          .update({
-            is_currently_present: false,
-            left_at: nowIso,
-            last_seen_at: nowIso,
-          })
-          .eq('session_id', targetSessionId)
-          .eq('user_id', profile.id);
+      if (action === 'heartbeat') {
+        const { data: endpoint } = sessionRow
+          ? await adminClient
+              .from('live_class_room_endpoints')
+              .select('expires_at')
+              .eq('session_id', targetSessionId)
+              .maybeSingle()
+          : { data: null };
 
-        return classroomJsonResponse(req, 200, {
-          ok: true,
-          sessionEnded: true,
-        });
-      }
+        const isExpired = Boolean(
+          sessionRow?.status === 'live' && (!endpoint || endpoint.expires_at <= nowIso)
+        );
+        if (isExpired && sessionRow) {
+          await adminClient.rpc('live_class_atomic_end_session', {
+            p_session_id: sessionRow.id,
+            p_reason: 'session_expired',
+          });
+        }
 
-      const patch =
-        action === 'leave_session'
-          ? {
+        if (!sessionRow || sessionRow.status !== 'live' || isExpired) {
+          await adminClient
+            .from('live_class_attendance')
+            .update({
               is_currently_present: false,
               left_at: nowIso,
               last_seen_at: nowIso,
-            }
-          : {
-              is_currently_present: true,
-              left_at: null,
-              last_seen_at: nowIso,
-            };
+            })
+            .eq('session_id', targetSessionId)
+            .eq('user_id', profile.id);
+
+          return classroomJsonResponse(req, 200, {
+            ok: true,
+            sessionEnded: true,
+          });
+        }
+
+        await adminClient.from('live_class_attendance').upsert(
+          {
+            session_id: targetSessionId,
+            package_id: sessionRow.package_id,
+            user_id: profile.id,
+            participant_name: profile.full_name || 'DWAYZ Instructor',
+            role_in_session: 'instructor',
+            is_currently_present: true,
+            left_at: null,
+            last_seen_at: nowIso,
+          },
+          { onConflict: 'session_id,user_id' }
+        );
+
+        return classroomJsonResponse(req, 200, {
+          ok: true,
+          sessionEnded: false,
+        });
+      }
 
       await adminClient
         .from('live_class_attendance')
-        .update(patch)
+        .update({
+          is_currently_present: false,
+          left_at: nowIso,
+          last_seen_at: nowIso,
+        })
         .eq('session_id', targetSessionId)
         .eq('user_id', profile.id);
 
       return classroomJsonResponse(req, 200, { ok: true });
     }
-
-    const provider = createVideoClassroomProvider();
 
     if (action === 'start_session') {
       if (!isValidUuid(body.packageId)) {
@@ -223,6 +338,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
         return classroomJsonResponse(req, 400, {
           ok: false,
           error: 'Session title must be between 2 and 160 characters.',
+        });
+      }
+
+      const validatedMeet = validateGoogleMeetUrl(body.meetingUrl);
+      if (!validatedMeet.ok) {
+        return classroomJsonResponse(req, 400, {
+          ok: false,
+          error: validatedMeet.error,
         });
       }
 
@@ -251,7 +374,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       const { data: currentLive } = await adminClient
         .from('live_class_sessions')
-        .select('id, package_id, title, provider_room_name, started_at')
+        .select('id, package_id, title, started_at')
         .eq('status', 'live')
         .maybeSingle();
 
@@ -265,24 +388,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
         });
       }
 
-      // Close previous Daily room before activating the new package classroom
-      if (currentLive?.provider_room_name) {
-        await provider.deleteRoom(currentLive.provider_room_name).catch((err) => {
-          console.error('Failed to delete previous Daily room during switch:', err);
-        });
-      }
-
-      const nowEpoch = Math.floor(Date.now() / 1000);
-      const roomExpiresEpoch = nowEpoch + ROOM_DURATION_SECONDS;
-      const tokenExpiresEpoch = nowEpoch + ADMIN_TOKEN_DURATION_SECONDS;
-      const roomName = buildDailyRoomName(targetPkg.code);
-
-      const createdRoom = await provider.createPrivateRoom({
-        roomName,
-        expiresAtEpoch: roomExpiresEpoch,
-        enableScreenshare: true,
-        enableRecording: false,
-      });
+      const expiresAtIso = new Date(
+        Date.now() + SESSION_DURATION_SECONDS * 1000
+      ).toISOString();
+      const sessionKey = buildClassroomSessionKey(
+        targetPkg.code,
+        validatedMeet.value.meetCode
+      );
 
       const { data: sessionRow, error: startRpcErr } = await adminClient.rpc(
         'live_class_atomic_start_session',
@@ -292,17 +404,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
           p_instructor_name: profile.full_name || 'DWAYZ Instructor',
           p_title: title,
           p_description: description,
-          p_provider_room_name: createdRoom.roomName,
-          p_provider_room_id: createdRoom.roomId,
-          p_room_url: createdRoom.roomUrl,
-          p_room_expires_at: new Date(roomExpiresEpoch * 1000).toISOString(),
+          p_provider_room_name: sessionKey,
+          p_provider_room_id: validatedMeet.value.meetCode,
+          p_room_url: validatedMeet.value.normalizedUrl,
+          p_room_expires_at: expiresAtIso,
           p_tradingview_enabled: tradingviewEnabled,
           p_tradingview_symbol: tradingviewSymbol,
         }
       );
 
       if (startRpcErr || !sessionRow) {
-        await provider.deleteRoom(createdRoom.roomName).catch(() => undefined);
         return classroomJsonResponse(req, 500, {
           ok: false,
           error: startRpcErr?.message || 'Unable to start classroom session in database.',
@@ -311,19 +422,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       const session = asRecord(sessionRow);
       const sessionId = String(session.id ?? '');
-
-      const tokenResult = await provider.createMeetingToken({
-        roomName: createdRoom.roomName,
-        userId: profile.id,
-        userName: profile.full_name || 'DWAYZ Instructor',
-        isOwner: true,
-        enableScreenshare: true,
-        startVideoOff: false,
-        startAudioOff: false,
-        expiresAtEpoch: tokenExpiresEpoch,
-      });
-
       const nowIso = new Date().toISOString();
+
       await adminClient.from('live_class_attendance').upsert(
         {
           session_id: sessionId,
@@ -343,9 +443,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
       return classroomJsonResponse(req, 200, {
         ok: true,
         session,
-        roomUrl: createdRoom.roomUrl,
-        token: tokenResult.token,
-        expiresAt: new Date(tokenResult.expiresAtEpoch * 1000).toISOString(),
+        meetingUrl: validatedMeet.value.normalizedUrl,
+        expiresAt: expiresAtIso,
       });
     }
 
@@ -364,7 +463,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       const { data: existingSession, error: fetchErr } = await adminClient
         .from('live_class_sessions')
-        .select('id, provider_room_name, status')
+        .select('id, status')
         .eq('id', body.sessionId.trim())
         .maybeSingle();
 
@@ -372,12 +471,6 @@ Deno.serve(async (req: Request): Promise<Response> => {
         return classroomJsonResponse(req, 404, {
           ok: false,
           error: 'Live classroom session not found.',
-        });
-      }
-
-      if (existingSession.provider_room_name) {
-        await provider.deleteRoom(existingSession.provider_room_name).catch((err) => {
-          console.error('Failed to delete Daily room on end_session:', err);
         });
       }
 
@@ -402,123 +495,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
       });
     }
 
-    if (action === 'get_token') {
-      if (!isValidUuid(body.sessionId)) {
-        return classroomJsonResponse(req, 400, {
-          ok: false,
-          error: 'Valid sessionId is required.',
-        });
-      }
-
-      const { data: session, error: sessionErr } = await adminClient
-        .from('live_class_sessions')
-        .select('*')
-        .eq('id', body.sessionId.trim())
-        .eq('status', 'live')
-        .maybeSingle();
-
-      if (sessionErr || !session) {
-        return classroomJsonResponse(req, 404, {
-          ok: false,
-          error: 'Live classroom session is not active.',
-        });
-      }
-
-      const { data: endpoint, error: endpointErr } = await adminClient
-        .from('live_class_room_endpoints')
-        .select('room_url, provider_room_name, expires_at')
-        .eq('session_id', session.id)
-        .maybeSingle();
-
-      if (endpointErr || !endpoint) {
-        return classroomJsonResponse(req, 404, {
-          ok: false,
-          error: 'Classroom room endpoint configuration is missing.',
-        });
-      }
-
-      const nowEpoch = Math.floor(Date.now() / 1000);
-      const roomExpEpoch = Math.floor(new Date(endpoint.expires_at).getTime() / 1000);
-      if (roomExpEpoch <= nowEpoch) {
-        await provider.deleteRoom(endpoint.provider_room_name).catch(() => undefined);
-        await adminClient.rpc('live_class_atomic_end_session', {
-          p_session_id: session.id,
-          p_reason: 'room_expired',
-        });
-        return classroomJsonResponse(req, 410, {
-          ok: false,
-          code: 'session_expired',
-          error: 'This live classroom room has expired. Start a new session to broadcast.',
-        });
-      }
-
-      const tokenExpEpoch = Math.min(
-        nowEpoch + ADMIN_TOKEN_DURATION_SECONDS,
-        roomExpEpoch
-      );
-
-      const tokenResult = await provider.createMeetingToken({
-        roomName: endpoint.provider_room_name,
-        userId: profile.id,
-        userName: profile.full_name || 'DWAYZ Instructor',
-        isOwner: true,
-        enableScreenshare: true,
-        startVideoOff: false,
-        startAudioOff: false,
-        expiresAtEpoch: tokenExpEpoch,
-      });
-
-      const nowIso = new Date().toISOString();
-      const { data: existingAtt } = await adminClient
-        .from('live_class_attendance')
-        .select('id, join_count')
-        .eq('session_id', session.id)
-        .eq('user_id', profile.id)
-        .maybeSingle();
-
-      await adminClient.from('live_class_attendance').upsert(
-        {
-          session_id: session.id,
-          package_id: session.package_id,
-          user_id: profile.id,
-          participant_name: profile.full_name || 'DWAYZ Instructor',
-          role_in_session: 'instructor',
-          is_currently_present: true,
-          joined_at: nowIso,
-          last_seen_at: nowIso,
-          left_at: null,
-          join_count: existingAtt ? Number(existingAtt.join_count || 1) + 1 : 1,
-        },
-        { onConflict: 'session_id,user_id' }
-      );
-
-      return classroomJsonResponse(req, 200, {
-        ok: true,
-        session,
-        roomUrl: endpoint.room_url,
-        token: tokenResult.token,
-        expiresAt: new Date(tokenResult.expiresAtEpoch * 1000).toISOString(),
-      });
-    }
-
     return classroomJsonResponse(req, 400, {
       ok: false,
       error: 'Unsupported classroom admin action.',
     });
   } catch (err) {
-    if (err instanceof ProviderConfigurationError) {
-      return classroomJsonResponse(req, err.status, {
-        ok: false,
-        code: err.code,
-        error: err.message,
-      });
-    }
-    if (err instanceof ProviderRequestError) {
-      return classroomJsonResponse(req, err.status, {
-        ok: false,
-        error: err.message,
-      });
-    }
     return classroomJsonResponse(req, 500, {
       ok: false,
       error:
