@@ -339,6 +339,90 @@ export async function adminGetLiveClassToken(
   };
 }
 
+export interface DailyWebhookInfo {
+  uuid: string;
+  url: string;
+  eventTypes: string[];
+  state: string;
+  failedCount: number;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface DailyWebhookStatusResponse {
+  dailyApiKeyConfigured: boolean;
+  webhookSecretConfigured: boolean;
+  webhookUrl: string;
+  requiredEvents: string[];
+  webhook: DailyWebhookInfo | null;
+  actionTaken?: 'created' | 'updated' | 'already_configured';
+}
+
+export async function adminGetDailyWebhookStatus(): Promise<DailyWebhookStatusResponse> {
+  const client = requireClient();
+  const { data, error } = await client.functions.invoke('live-classroom-admin', {
+    body: { action: 'get_webhook_status' },
+  });
+
+  if (error) {
+    const parsed = await parseEdgeError(
+      error,
+      'Unable to check Daily webhook configuration.'
+    );
+    throw new LiveClassActionError(parsed.message, parsed.code);
+  }
+
+  const payload = data as Partial<
+    DailyWebhookStatusResponse & { ok?: boolean; error?: string }
+  > | null;
+  if (!payload?.ok || !payload.webhookUrl) {
+    throw new LiveClassActionError(
+      payload?.error || 'Webhook status response was incomplete.'
+    );
+  }
+
+  return {
+    dailyApiKeyConfigured: Boolean(payload.dailyApiKeyConfigured),
+    webhookSecretConfigured: Boolean(payload.webhookSecretConfigured),
+    webhookUrl: payload.webhookUrl,
+    requiredEvents: payload.requiredEvents ?? [],
+    webhook: payload.webhook ?? null,
+  };
+}
+
+export async function adminRegisterDailyWebhook(): Promise<DailyWebhookStatusResponse> {
+  const client = requireClient();
+  const { data, error } = await client.functions.invoke('live-classroom-admin', {
+    body: { action: 'register_webhook' },
+  });
+
+  if (error) {
+    const parsed = await parseEdgeError(
+      error,
+      'Unable to register Daily webhook.'
+    );
+    throw new LiveClassActionError(parsed.message, parsed.code);
+  }
+
+  const payload = data as Partial<
+    DailyWebhookStatusResponse & { ok?: boolean; error?: string }
+  > | null;
+  if (!payload?.ok || !payload.webhookUrl) {
+    throw new LiveClassActionError(
+      payload?.error || 'Daily webhook registration did not complete.'
+    );
+  }
+
+  return {
+    dailyApiKeyConfigured: Boolean(payload.dailyApiKeyConfigured),
+    webhookSecretConfigured: Boolean(payload.webhookSecretConfigured),
+    webhookUrl: payload.webhookUrl,
+    requiredEvents: payload.requiredEvents ?? [],
+    webhook: payload.webhook ?? null,
+    actionTaken: payload.actionTaken,
+  };
+}
+
 export async function learnerGetPackageLiveSession(): Promise<LearnerPackageSessionOverview> {
   const client = requireClient();
   const { data, error } = await client.functions.invoke('live-classroom-session', {

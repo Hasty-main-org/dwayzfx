@@ -15,14 +15,18 @@ import {
   Square,
   Users,
   Video,
+  Webhook,
   X,
 } from 'lucide-react';
 import { getSupabaseClient } from '../../lib/supabaseConfig';
 import {
   adminEndLiveClassSession,
+  adminGetDailyWebhookStatus,
   adminGetLiveClassToken,
+  adminRegisterDailyWebhook,
   adminStartLiveClassSession,
   adminUpdateLiveClassSession,
+  DailyWebhookStatusResponse,
   fetchAdminLiveClassroomSnapshot,
   LiveClassActionError,
   LiveClassAttendanceRow,
@@ -102,6 +106,12 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
   const [rightTab, setRightTab] = useState<'chat' | 'participants'>('chat');
   const [durationTick, setDurationTick] = useState(0);
 
+  const [webhookStatus, setWebhookStatus] =
+    useState<DailyWebhookStatusResponse | null>(null);
+  const [isLoadingWebhook, setIsLoadingWebhook] = useState(false);
+  const [isRegisteringWebhook, setIsRegisteringWebhook] = useState(false);
+  const [webhookError, setWebhookError] = useState<string | null>(null);
+
   const orderedPackages = useMemo(() => {
     return [...packages].sort((a, b) => {
       const ia = PACKAGE_DISPLAY_ORDER.indexOf(a.code);
@@ -162,9 +172,27 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
     }
   }, []);
 
+  const loadWebhookStatus = useCallback(async () => {
+    setIsLoadingWebhook(true);
+    setWebhookError(null);
+    try {
+      const status = await adminGetDailyWebhookStatus();
+      setWebhookStatus(status);
+    } catch (err) {
+      setWebhookError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to verify Daily webhook registration status.'
+      );
+    } finally {
+      setIsLoadingWebhook(false);
+    }
+  }, []);
+
   useEffect(() => {
     void loadSnapshot();
-  }, [loadSnapshot]);
+    void loadWebhookStatus();
+  }, [loadSnapshot, loadWebhookStatus]);
 
   // Pre-fill default title when package or live session ID changes
   useEffect(() => {
@@ -356,6 +384,37 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
       await loadSnapshot();
     } catch {
       // Non-fatal
+    }
+  };
+
+  const handleRegisterWebhook = async () => {
+    if (isRegisteringWebhook) return;
+    setIsRegisteringWebhook(true);
+    setWebhookError(null);
+    try {
+      const result = await adminRegisterDailyWebhook();
+      setWebhookStatus(result);
+      const label =
+        result.actionTaken === 'created'
+          ? 'Daily webhook registered'
+          : result.actionTaken === 'updated'
+            ? 'Daily webhook updated and synced'
+            : 'Daily webhook already active';
+      onNotify(
+        'success',
+        `${label} (UUID: ${result.webhook?.uuid ?? 'verified'}, State: ${
+          result.webhook?.state ?? 'ACTIVE'
+        }).`
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Unable to register Daily webhook.';
+      setWebhookError(msg);
+      onNotify('error', msg);
+    } finally {
+      setIsRegisteringWebhook(false);
     }
   };
 
@@ -906,6 +965,134 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
             </div>
           )}
         </div>
+      </div>
+
+      {/* Daily Webhook Registration & Verification (Admin-Only, Idempotent) */}
+      <div className="rounded-xl border border-white/10 bg-[#07152B] p-5 space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-white/10 pb-3.5">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs font-bold text-white uppercase tracking-wider">
+              <Webhook className="h-4 w-4 text-sky-400" aria-hidden="true" />
+              <span>Daily Webhook Sync</span>
+            </div>
+            <p className="text-xs text-[#94A3B8]">
+              Idempotently registers or verifies the Daily.co event webhook via REST API using your Supabase server secrets.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void loadWebhookStatus()}
+              disabled={isLoadingWebhook || isRegisteringWebhook}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#030B1C] px-3 py-1.5 text-xs font-semibold text-[#CBD5E1] hover:border-sky-400 hover:text-white cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isLoadingWebhook ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>Check Status</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleRegisterWebhook()}
+              disabled={isRegisteringWebhook}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#F4BE2C] px-3.5 py-1.5 text-xs font-bold text-[#030B1C] hover:bg-[#eab308] cursor-pointer disabled:opacity-50"
+            >
+              {isRegisteringWebhook ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {isRegisteringWebhook
+                  ? 'Registering...'
+                  : webhookStatus?.webhook
+                    ? 'Verify / Sync Webhook'
+                    : 'Register Daily Webhook'}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {webhookError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-amber-400/35 bg-amber-950/40 p-3 text-xs text-amber-100"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+            <span>{webhookError}</span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 text-xs">
+          <div className="rounded-lg border border-white/10 bg-[#030B1C] p-3">
+            <p className="text-[11px] text-[#94A3B8]">Server Secrets</p>
+            <p className="mt-1 font-semibold text-white">
+              DAILY_API_KEY: {webhookStatus?.dailyApiKeyConfigured ? 'Set' : 'Unknown / Missing'}
+            </p>
+            <p className="mt-0.5 font-semibold text-[#CBD5E1]">
+              DAILY_WEBHOOK_SECRET:{' '}
+              <span
+                className={
+                  webhookStatus?.webhookSecretConfigured
+                    ? 'text-emerald-300'
+                    : 'text-amber-300'
+                }
+              >
+                {webhookStatus?.webhookSecretConfigured ? 'Configured' : 'Not Set'}
+              </span>
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-white/10 bg-[#030B1C] p-3">
+            <p className="text-[11px] text-[#94A3B8]">Webhook State</p>
+            <p
+              className={`mt-1 font-mono-tabular font-bold ${
+                webhookStatus?.webhook?.state === 'ACTIVE'
+                  ? 'text-emerald-300'
+                  : webhookStatus?.webhook
+                    ? 'text-amber-300'
+                    : 'text-[#64748B]'
+              }`}
+            >
+              {webhookStatus?.webhook?.state ?? 'Not Registered'}
+            </p>
+            {webhookStatus?.webhook && (
+              <p className="mt-0.5 font-mono-tabular text-[11px] text-[#94A3B8]">
+                Failures: {webhookStatus.webhook.failedCount}
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-lg border border-white/10 bg-[#030B1C] p-3 sm:col-span-2">
+            <p className="text-[11px] text-[#94A3B8]">Registered Endpoint &amp; UUID</p>
+            <p className="mt-1 truncate font-mono-tabular text-[11px] text-sky-300">
+              {webhookStatus?.webhookUrl ??
+                'https://dmqkxvxybclbrlpjsrwh.supabase.co/functions/v1/live-classroom-webhook'}
+            </p>
+            <p className="mt-0.5 truncate font-mono-tabular text-[11px] text-[#CBD5E1]">
+              UUID: {webhookStatus?.webhook?.uuid || '—'}
+            </p>
+          </div>
+        </div>
+
+        {webhookStatus && !webhookStatus.webhookSecretConfigured && (
+          <div className="rounded-lg border border-white/10 bg-[#030B1C] p-3.5 text-xs text-[#CBD5E1] space-y-1.5">
+            <p className="font-semibold text-[#F4BE2C]">
+              Manual Secret Prerequisite (Required Once)
+            </p>
+            <p className="leading-relaxed text-[#94A3B8]">
+              Supabase Edge Functions cannot write their own project secrets at runtime. Generate a
+              Base64 HMAC secret on your machine and save it in Supabase Edge Function Secrets as{' '}
+              <code className="font-mono-tabular text-white">DAILY_WEBHOOK_SECRET</code> before clicking{' '}
+              <strong className="text-white">Register Daily Webhook</strong>:
+            </p>
+            <pre className="overflow-x-auto rounded bg-[#061124] px-3 py-2 font-mono-tabular text-[11px] text-sky-200">
+              supabase secrets set DAILY_WEBHOOK_SECRET=&quot;$(openssl rand -base64 32)&quot; --project-ref dmqkxvxybclbrlpjsrwh
+            </pre>
+          </div>
+        )}
       </div>
 
       {/* Session History Table */}

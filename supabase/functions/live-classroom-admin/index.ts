@@ -25,6 +25,23 @@ import {
 
 const ROOM_DURATION_SECONDS = 6 * 60 * 60; // 6 hours max private room lifetime
 const ADMIN_TOKEN_DURATION_SECONDS = 3 * 60 * 60; // 3 hours owner token
+const REQUIRED_DAILY_WEBHOOK_EVENTS = [
+  'meeting.started',
+  'meeting.ended',
+  'participant.joined',
+  'participant.left',
+];
+
+function isValidBase64String(value: string): boolean {
+  try {
+    const clean = value.trim();
+    if (!clean) return false;
+    atob(clean);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === 'OPTIONS') {
@@ -152,7 +169,76 @@ Deno.serve(async (req: Request): Promise<Response> => {
       });
     }
 
+    if (action === 'get_webhook_status') {
+      const dailyApiKeyConfigured = Boolean(Deno.env.get('DAILY_API_KEY')?.trim());
+      const webhookSecretConfigured = Boolean(
+        Deno.env.get('DAILY_WEBHOOK_SECRET')?.trim()
+      );
+      const webhookUrl = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/live-classroom-webhook`;
+      const normalizedWebhookUrl = webhookUrl.replace(/\/+$/, '');
+
+      let matchedWebhook = null;
+      if (dailyApiKeyConfigured) {
+        const provider = createVideoClassroomProvider();
+        const hooks = await provider.listWebhooks();
+        matchedWebhook =
+          hooks.find(
+            (h) => h.url.trim().replace(/\/+$/, '') === normalizedWebhookUrl
+          ) ?? null;
+      }
+
+      return classroomJsonResponse(req, 200, {
+        ok: true,
+        dailyApiKeyConfigured,
+        webhookSecretConfigured,
+        webhookUrl,
+        requiredEvents: REQUIRED_DAILY_WEBHOOK_EVENTS,
+        webhook: matchedWebhook,
+      });
+    }
+
     const provider = createVideoClassroomProvider();
+
+    if (action === 'register_webhook') {
+      const webhookSecret = Deno.env.get('DAILY_WEBHOOK_SECRET')?.trim() ?? '';
+      const webhookUrl = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/live-classroom-webhook`;
+
+      if (!webhookSecret) {
+        return classroomJsonResponse(req, 412, {
+          ok: false,
+          code: 'webhook_secret_missing',
+          error:
+            'DAILY_WEBHOOK_SECRET is not set in Supabase Edge Function secrets. Edge Functions cannot write project secrets at runtime; set a Base64 32-byte DAILY_WEBHOOK_SECRET in Supabase Secrets first so Daily and live-classroom-webhook share the exact same signing key.',
+          webhookUrl,
+          requiredEvents: REQUIRED_DAILY_WEBHOOK_EVENTS,
+        });
+      }
+
+      if (!isValidBase64String(webhookSecret)) {
+        return classroomJsonResponse(req, 400, {
+          ok: false,
+          code: 'invalid_webhook_secret_format',
+          error:
+            'DAILY_WEBHOOK_SECRET must be a valid Base64-encoded secret (e.g. generated via openssl rand -base64 32).',
+        });
+      }
+
+      const result = await provider.registerOrSyncWebhook({
+        url: webhookUrl,
+        eventTypes: REQUIRED_DAILY_WEBHOOK_EVENTS,
+        hmacSecretBase64: webhookSecret,
+      });
+
+      return classroomJsonResponse(req, 200, {
+        ok: true,
+        actionTaken: result.actionTaken,
+        webhook: result.webhook,
+        dailyApiKeyConfigured: true,
+        webhookSecretConfigured: true,
+        webhookUrl,
+        requiredEvents: REQUIRED_DAILY_WEBHOOK_EVENTS,
+      });
+    }
 
     if (action === 'start_session') {
       if (!isValidUuid(body.packageId)) {

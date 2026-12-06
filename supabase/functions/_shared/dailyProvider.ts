@@ -7,7 +7,7 @@
  *   - DELETE https://api.daily.co/v1/rooms/{room_name}
  *
  * Webhook HMAC Verification:
- *   - Signed payload = `${X-Webhook-Timestamp}. ${rawBody}`
+ *   - Signed payload = `${X-Webhook-Timestamp}.${rawBody}`
  *   - Secret decoded from Base64 (`DAILY_WEBHOOK_SECRET`), compared in constant time
  *     against Base64-encoded `X-Webhook-Signature`.
  */
@@ -16,10 +16,13 @@ import {
   asRecord,
   CreateMeetingTokenParams,
   CreateRoomParams,
+  DailyWebhookSummary,
   ProviderConfigurationError,
   ProviderRequestError,
   ProviderRoomResult,
   ProviderTokenResult,
+  RegisterWebhookParams,
+  RegisterWebhookResult,
   timingSafeEqualBytes,
   VideoClassroomProvider,
 } from './videoProvider.ts';
@@ -205,6 +208,214 @@ export class DailyVideoProvider implements VideoClassroomProvider {
     }
   }
 
+  private async fetchRawWebhooks(): Promise<Record<string, unknown>[]> {
+    const resp = await fetch(`${DAILY_API_BASE_URL}/webhooks`, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        Accept: 'application/json',
+      },
+    });
+
+    const rawText = await resp.text();
+    let parsed: unknown = null;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      parsed = null;
+    }
+
+    if (!resp.ok) {
+      const rec = asRecord(parsed);
+      const errorMsg =
+        typeof rec.info === 'string' && rec.info.trim()
+          ? rec.info
+          : typeof rec.error === 'string' && rec.error.trim()
+            ? rec.error
+            : `Unable to list Daily webhooks (HTTP ${resp.status}).`;
+      throw new ProviderRequestError(errorMsg, 502);
+    }
+
+    if (Array.isArray(parsed)) {
+      return parsed.map((item) => asRecord(item));
+    }
+    const rec = asRecord(parsed);
+    if (Array.isArray(rec.data)) {
+      return rec.data.map((item) => asRecord(item));
+    }
+    return [];
+  }
+
+  private toWebhookSummary(raw: Record<string, unknown>): DailyWebhookSummary {
+    const eventTypes = Array.isArray(raw.eventTypes)
+      ? raw.eventTypes.filter((v): v is string => typeof v === 'string')
+      : [];
+    return {
+      uuid: typeof raw.uuid === 'string' ? raw.uuid.trim() : '',
+      url: typeof raw.url === 'string' ? raw.url.trim() : '',
+      eventTypes,
+      state: typeof raw.state === 'string' ? raw.state.trim() : 'UNKNOWN',
+      failedCount: typeof raw.failedCount === 'number' ? raw.failedCount : 0,
+      createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : null,
+      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
+    };
+  }
+
+  async listWebhooks(): Promise<DailyWebhookSummary[]> {
+    const rows = await this.fetchRawWebhooks();
+    return rows.map((row) => this.toWebhookSummary(row));
+  }
+
+  async registerOrSyncWebhook(
+    params: RegisterWebhookParams
+  ): Promise<RegisterWebhookResult> {
+    const targetUrl = params.url.trim();
+    const normalizedTargetUrl = targetUrl.replace(/\/+$/, '');
+    const desiredEvents = Array.from(
+      new Set(params.eventTypes.map((e) => e.trim()).filter(Boolean))
+    );
+    const hmacSecret = params.hmacSecretBase64.trim();
+
+    if (!hmacSecret) {
+      throw new ProviderConfigurationError(
+        'webhook_secret_missing',
+        'DAILY_WEBHOOK_SECRET is not configured in Supabase Edge Function secrets.',
+        412
+      );
+    }
+
+    const existingRows = await this.fetchRawWebhooks();
+    const existing = existingRows.find((row) => {
+      const rowUrl = typeof row.url === 'string' ? row.url.trim().replace(/\/+$/, '') : '';
+      return rowUrl === normalizedTargetUrl;
+    });
+
+    const encoder = new TextEncoder();
+
+    if (existing) {
+      const summary = this.toWebhookSummary(existing);
+      const existingHmac =
+        typeof existing.hmac === 'string' ? existing.hmac.trim() : '';
+      const hasAllEvents =
+        desiredEvents.every((ev) => summary.eventTypes.includes(ev)) &&
+        summary.eventTypes.length === desiredEvents.length;
+      const hmacMatches =
+        existingHmac.length > 0 &&
+        timingSafeEqualBytes(
+          encoder.encode(existingHmac),
+          encoder.encode(hmacSecret)
+        );
+      const isActive = summary.state.toUpperCase() === 'ACTIVE';
+
+      if (hasAllEvents && hmacMatches && isActive && summary.uuid) {
+        return {
+          actionTaken: 'already_configured',
+          webhook: summary,
+        };
+      }
+
+      if (!summary.uuid) {
+        throw new ProviderRequestError(
+          'Existing Daily webhook record is missing a uuid.',
+          502
+        );
+      }
+
+      const updateResp = await fetch(
+        `${DAILY_API_BASE_URL}/webhooks/${encodeURIComponent(summary.uuid)}`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${this.apiKey}`,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            url: targetUrl,
+            eventTypes: desiredEvents,
+            hmac: hmacSecret,
+          }),
+        }
+      );
+
+      const updateRawText = await updateResp.text();
+      let updatePayload: Record<string, unknown> = {};
+      try {
+        updatePayload = asRecord(JSON.parse(updateRawText));
+      } catch {
+        updatePayload = {};
+      }
+
+      if (!updateResp.ok) {
+        const errorMsg =
+          typeof updatePayload.info === 'string' && updatePayload.info.trim()
+            ? updatePayload.info
+            : typeof updatePayload.error === 'string' && updatePayload.error.trim()
+              ? updatePayload.error
+              : `Unable to update Daily webhook (HTTP ${updateResp.status}).`;
+        throw new ProviderRequestError(errorMsg, 502);
+      }
+
+      const updatedSummary = this.toWebhookSummary(updatePayload);
+      if (!updatedSummary.uuid) {
+        throw new ProviderRequestError(
+          'Daily webhook update response did not include a webhook UUID.',
+          502
+        );
+      }
+
+      return {
+        actionTaken: 'updated',
+        webhook: updatedSummary,
+      };
+    }
+
+    const createResp = await fetch(`${DAILY_API_BASE_URL}/webhooks`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        url: targetUrl,
+        eventTypes: desiredEvents,
+        hmac: hmacSecret,
+      }),
+    });
+
+    const createRawText = await createResp.text();
+    let createPayload: Record<string, unknown> = {};
+    try {
+      createPayload = asRecord(JSON.parse(createRawText));
+    } catch {
+      createPayload = {};
+    }
+
+    if (!createResp.ok) {
+      const errorMsg =
+        typeof createPayload.info === 'string' && createPayload.info.trim()
+          ? createPayload.info
+          : typeof createPayload.error === 'string' && createPayload.error.trim()
+            ? createPayload.error
+            : `Daily webhook registration failed (HTTP ${createResp.status}).`;
+      throw new ProviderRequestError(errorMsg, 502);
+    }
+
+    const createdSummary = this.toWebhookSummary(createPayload);
+    if (!createdSummary.uuid) {
+      throw new ProviderRequestError(
+        'Daily webhook creation response did not include a webhook UUID.',
+        502
+      );
+    }
+
+    return {
+      actionTaken: 'created',
+      webhook: createdSummary,
+    };
+  }
+
   async verifyWebhookSignature(
     req: Request,
     rawBytes: Uint8Array,
@@ -227,8 +438,9 @@ export class DailyVideoProvider implements VideoClassroomProvider {
       return { ok: false, error: 'Invalid DAILY_WEBHOOK_SECRET format.' };
     }
 
+    // Daily signs `${X-Webhook-Timestamp}.${rawBody}` with no space after the period.
     const encoder = new TextEncoder();
-    const prefixBytes = encoder.encode(`${timestampHeader}. `);
+    const prefixBytes = encoder.encode(`${timestampHeader}.`);
     const signedBytes = new Uint8Array(prefixBytes.length + rawBytes.length);
     signedBytes.set(prefixBytes, 0);
     signedBytes.set(rawBytes, prefixBytes.length);

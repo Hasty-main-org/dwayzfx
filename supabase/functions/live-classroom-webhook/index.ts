@@ -85,6 +85,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
     );
   }
 
+  if (event.test === 'test') {
+    return classroomJsonResponse(req, 200, { ok: true, test: true }, false);
+  }
+
   const eventType = typeof event.type === 'string' ? event.type.trim() : '';
   const payload = asRecord(event.payload);
   const roomName = typeof payload.room === 'string' ? payload.room.trim() : '';
@@ -121,7 +125,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const { data: session } = await adminClient
     .from('live_class_sessions')
-    .select('id, package_id, instructor_id, status')
+    .select('id, package_id, instructor_id, status, started_at')
     .eq('provider_room_name', roomName)
     .maybeSingle();
 
@@ -131,7 +135,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const nowIso = new Date().toISOString();
 
-  if (eventType === 'participant.joined' && isValidUuid(userId)) {
+  if (eventType === 'meeting.started') {
+    if (!session.started_at) {
+      await adminClient
+        .from('live_class_sessions')
+        .update({ started_at: nowIso })
+        .eq('id', session.id);
+    }
+  } else if (eventType === 'participant.joined' && isValidUuid(userId)) {
     const { data: existingAtt } = await adminClient
       .from('live_class_attendance')
       .select('id, join_count')
