@@ -63,9 +63,10 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
               </p>
 
               <p className="mt-4 max-w-lg text-base leading-relaxed text-[#B8C2D2] sm:text-lg">
-                Structured Forex education built around market knowledge, trading
-                discipline, and strict risk awareness—designed to develop consistent,
-                independent thinking rather than reliance on hype or signals.
+                Structured Forex trading education in Uganda built around market knowledge,
+                Forex trading psychology, and trading discipline and risk management—designed
+                to develop consistent, independent thinking rather than reliance on hype or
+                signals.
               </p>
 
               <div className="mt-9 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
@@ -102,6 +103,8 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                   src={ASSETS.heroBg}
                   alt="Student reading The Disciplined Trader in front of DWAYZ Forex Academy chart"
                   referrerPolicy="no-referrer"
+                  fetchPriority="high"
+                  decoding="async"
                   onError={() => setImgError(true)}
                   className="hero-fade-mask h-full w-full object-cover object-center"
                 />

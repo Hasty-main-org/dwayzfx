@@ -83,11 +83,18 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
         <nav className="hidden lg:flex items-center gap-4 xl:gap-6" aria-label="Primary Navigation">
           {NAV_ITEMS.map((item) => {
             const isActive = activePage === item.id;
+            const href = item.id === 'home' ? '/' : `/${item.id}`;
             return (
-              <button
+              <a
                 key={item.id}
-                type="button"
-                onClick={() => handleNav(item.id)}
+                href={href}
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                    e.preventDefault();
+                    handleNav(item.id);
+                  }
+                }}
+                aria-current={isActive ? 'page' : undefined}
                 className={navLinkClass(isActive)}
               >
                 <span>{item.label}</span>
@@ -99,7 +106,7 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
                     aria-hidden="true"
                   />
                 )}
-              </button>
+              </a>
             );
           })}
         </nav>
@@ -162,18 +169,27 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
               className="mx-auto flex max-w-[1280px] flex-col divide-y divide-white/10 px-4 py-3 sm:px-6"
               aria-label="Mobile Navigation"
             >
-              {NAV_ITEMS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleNav(item.id)}
-                  className={`flex min-h-[46px] items-center justify-between py-2 text-left text-base font-medium cursor-pointer ${
-                    activePage === item.id ? 'text-[#F4BE2C]' : 'text-white'
-                  }`}
-                >
-                  <span>{item.label}</span>
-                </button>
-              ))}
+              {NAV_ITEMS.map((item) => {
+                const href = item.id === 'home' ? '/' : `/${item.id}`;
+                return (
+                  <a
+                    key={item.id}
+                    href={href}
+                    onClick={(e) => {
+                      if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                        e.preventDefault();
+                        handleNav(item.id);
+                      }
+                    }}
+                    aria-current={activePage === item.id ? 'page' : undefined}
+                    className={`flex min-h-[46px] items-center justify-between py-2 text-left text-base font-medium cursor-pointer ${
+                      activePage === item.id ? 'text-[#F4BE2C]' : 'text-white'
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                  </a>
+                );
+              })}
 
               <div className="flex flex-col gap-3 pt-4 pb-2">
                 {accessState === 'anonymous' ? (

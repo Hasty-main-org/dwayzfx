@@ -63,6 +63,11 @@ export const HomeSections: React.FC<HomeSectionsProps> = () => {
           >
             Built for Serious Forex Education
           </h2>
+          <p className="mt-3 text-base leading-relaxed text-[#334155]">
+            DWAYZ Forex Academy provides practical Forex education in Uganda and online—uniting
+            structured chart analysis, Forex trading psychology, and trading discipline and risk
+            management without unrealistic profit promises.
+          </p>
         </div>
 
         <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 lg:gap-7">

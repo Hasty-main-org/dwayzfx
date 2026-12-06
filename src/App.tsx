@@ -14,6 +14,7 @@ import { HomeSections } from './components/HomeSections';
 import { Footer } from './components/Footer';
 import { CoursePreviewModal } from './components/CoursePreviewModal';
 import { FaqAssistant } from './components/FaqAssistant';
+import { applyPageSeo } from './lib/seo';
 
 const CoursesPage = lazy(() =>
   import('./pages/CoursesPage').then((m) => ({ default: m.CoursesPage }))
@@ -78,22 +79,6 @@ const VALID_PAGES: PageId[] = [
   'admin',
 ];
 
-const PAGE_TITLES: Record<PageId, string> = {
-  home: 'DWAYZ Forex Academy — Learn • Grow • Excel',
-  courses: 'Course Previews — DWAYZ Forex Academy',
-  about: 'About Us — DWAYZ Forex Academy',
-  resources: 'Resource Previews — DWAYZ Forex Academy',
-  blog: 'Academy Journal — DWAYZ Forex Academy',
-  contact: 'Contact — DWAYZ Forex Academy',
-  login: 'Member Login — DWAYZ Forex Academy',
-  signup: 'Learner Sign Up — DWAYZ Forex Academy',
-  'forgot-password': 'Forgot Password — DWAYZ Forex Academy',
-  'reset-password': 'Reset Password — DWAYZ Forex Academy',
-  'pending-approval': 'Account Status — DWAYZ Forex Academy',
-  dashboard: 'Learner Dashboard — DWAYZ Forex Academy',
-  admin: 'Admin Console — DWAYZ Forex Academy',
-};
-
 const ADMIN_SECTION_SLUGS: Record<AdminSectionId, string> = {
   overview: 'overview',
   'registration-approvals': 'registrations',
@@ -113,19 +98,6 @@ const SLUG_TO_ADMIN_SECTION: Record<string, AdminSectionId> = {
   ),
   'chat-moderation': 'chat-moderation',
   'community-moderation': 'chat-moderation',
-};
-
-const ADMIN_SECTION_TITLES: Record<AdminSectionId, string> = {
-  overview: 'Admin Overview — DWAYZ Forex Academy',
-  'registration-approvals': 'Registration Management — DWAYZ Admin',
-  'payment-verification': 'Payments & Merchant — DWAYZ Admin',
-  'learner-management': 'Learner Management — DWAYZ Admin',
-  'course-management': 'Course Management — DWAYZ Admin',
-  'lesson-management': 'Curriculum & Lessons — DWAYZ Admin',
-  'learning-resources': 'Learning Resources — DWAYZ Admin',
-  'chat-moderation': 'Community Moderation — DWAYZ Admin',
-  'reports-analytics': 'Reports & Analytics — DWAYZ Admin',
-  'platform-settings': 'Platform Settings — DWAYZ Admin',
 };
 
 function getInitialLocationState(): { page: PageId; adminSection: AdminSectionId } {
@@ -168,10 +140,7 @@ function AppShell() {
   const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title =
-      activePage === 'admin'
-        ? ADMIN_SECTION_TITLES[activeAdminSection]
-        : PAGE_TITLES[activePage];
+    applyPageSeo(activePage, activeAdminSection);
   }, [activePage, activeAdminSection]);
 
   useEffect(() => {

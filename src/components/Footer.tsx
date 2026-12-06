@@ -33,16 +33,36 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             aria-label="Footer Navigation"
             className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-[#B8C2D2]"
           >
-            {FOOTER_LINKS.map((link) => (
-              <button
-                key={link.id}
-                type="button"
-                onClick={() => onNavigate(link.id)}
-                className="py-1 font-medium transition-colors hover:text-[#F4BE2C] whitespace-nowrap cursor-pointer"
-              >
-                {link.label}
-              </button>
-            ))}
+            {FOOTER_LINKS.map((link) => {
+              const isAuthRoute = link.id === 'login' || link.id === 'signup';
+              if (isAuthRoute) {
+                return (
+                  <button
+                    key={link.id}
+                    type="button"
+                    onClick={() => onNavigate(link.id)}
+                    className="py-1 font-medium transition-colors hover:text-[#F4BE2C] whitespace-nowrap cursor-pointer"
+                  >
+                    {link.label}
+                  </button>
+                );
+              }
+              return (
+                <a
+                  key={link.id}
+                  href={`/${link.id}`}
+                  onClick={(e) => {
+                    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                      e.preventDefault();
+                      onNavigate(link.id);
+                    }
+                  }}
+                  className="py-1 font-medium transition-colors hover:text-[#F4BE2C] whitespace-nowrap cursor-pointer"
+                >
+                  {link.label}
+                </a>
+              );
+            })}
           </nav>
         </div>
 
