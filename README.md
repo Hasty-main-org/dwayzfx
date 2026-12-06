@@ -1,87 +1,239 @@
-# DWAYZ Forex Academy
+<div align="center">
 
-**Learn • Grow • Excel** — *Learn Today, Lead Tomorrow.*
+<a href="https://dwayzfx.com">
+  <img src="public/assets/aistudio/logo_0c28d758.jpeg" alt="DWAYZ Forex Academy Emblem" width="84" height="84" />
+</a>
 
-Phase 2 build for **DWAYZ Forex Academy**, a Forex education platform built with React, TypeScript, Vite, Tailwind CSS, UGX course tiers, WhatsApp community onboarding, and a floating AI FAQ assistant powered by Hugging Face Inference Providers.
+<h1>DWAYZ Forex Academy</h1>
 
-> **Official Vision:**
+<p>
+  <a href="https://dwayzfx.com">
+    <img src="https://readme-typing-svg.demolab.com?font=Plus+Jakarta+Sans&weight=700&size=22&duration=3200&pause=1100&color=38BDF8&center=true&vCenter=true&width=640&height=42&lines=Learn.+Grow.+Excel.;Learn+Today%2C+Lead+Tomorrow.;Knowledge+%E2%80%A2+Discipline+%E2%80%A2+Confidence" alt="Learn. Grow. Excel. — Learn Today, Lead Tomorrow." />
+  </a>
+</p>
+
+<p>
+  <strong>Forex education built around knowledge, discipline and confidence.</strong><br />
+  <sub>Structured Forex learning platform, Uganda Mobile Money checkout, live market workspace, and role-based LMS.</sub>
+</p>
+
+<p>
+  <a href="https://dwayzfx.com"><img src="https://img.shields.io/badge/Live_Platform-dwayzfx.com-F4BE2C?style=for-the-badge&logo=vercel&logoColor=030B1C&labelColor=030B1C" alt="Live Platform: dwayzfx.com" /></a>
+  <a href="https://dwayzfx.com/courses"><img src="https://img.shields.io/badge/Curriculum-9_Modules-38BDF8?style=for-the-badge&logo=bookstack&logoColor=white&labelColor=07152B" alt="Curriculum: 9 Modules" /></a>
+  <a href="https://github.com/Hasty-main-org/dwayzfx/actions/workflows/deploy-lworxpay-functions.yml"><img src="https://img.shields.io/badge/Edge_Functions-CI%2FCD-0EA5E9?style=for-the-badge&logo=githubactions&logoColor=white&labelColor=07152B" alt="Edge Functions CI/CD" /></a>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/React-19-07152B?style=flat-square&logo=react&logoColor=38BDF8" alt="React 19" />
+  <img src="https://img.shields.io/badge/TypeScript-7-07152B?style=flat-square&logo=typescript&logoColor=38BDF8" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Vite-8-07152B?style=flat-square&logo=vite&logoColor=F4BE2C" alt="Vite 8" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-v4-07152B?style=flat-square&logo=tailwindcss&logoColor=38BDF8" alt="Tailwind CSS v4" />
+  <img src="https://img.shields.io/badge/Supabase-Auth_%26_Edge-07152B?style=flat-square&logo=supabase&logoColor=3ECF8E" alt="Supabase" />
+  <img src="https://img.shields.io/badge/PostgreSQL-RLS-07152B?style=flat-square&logo=postgresql&logoColor=38BDF8" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/Vercel-Hosted-07152B?style=flat-square&logo=vercel&logoColor=white" alt="Vercel" />
+  <img src="https://img.shields.io/badge/GitHub_Actions-Automated-07152B?style=flat-square&logo=githubactions&logoColor=38BDF8" alt="GitHub Actions" />
+</p>
+
+<p>
+  <a href="#overview">Overview</a> •
+  <a href="#platform-features">Features</a> •
+  <a href="#payment-architecture">Payments</a> •
+  <a href="#tech-stack">Tech Stack</a> •
+  <a href="#project-structure">Structure</a> •
+  <a href="#local-development">Setup</a> •
+  <a href="#deployment">Deployment</a>
+</p>
+
+</div>
+
+---
+
+## Overview
+
+**DWAYZ Forex Academy** ([dwayzfx.com](https://dwayzfx.com)) is a production Forex education and learning management platform serving learners across Uganda and online. It combines a public educational portal with a gated student LMS, automated and manual Mobile Money checkout in Ugandan Shillings (UGX), live chart study rooms, and an administrative operations console.
+
+> **Official Vision**
+>
 > *"To become a leading centre of excellence in forex education, empowering a new generation of knowledgeable, disciplined and confident traders who achieve financial independence through skill, patience and continuous learning."*
+
+### Who It Serves & Mission
+
+| Audience | Purpose | Access Model |
+| :--- | :--- | :--- |
+| **Prospective Learners** | Explore the 9-module curriculum, interactive risk math, and study guides | Public routes (`/`, `/courses`, `/resources`, `/blog`, `/about`, `/contact`) |
+| **Approved Students** | Study unlocked modules, track lesson progress, view live charts, and chat | Authenticated learner portal (`/dashboard`) gated by active membership |
+| **Academy Administrators** | Approve registrations, verify payments, manage courses, and moderate rooms | Role-verified admin console (`/admin`) enforced by PostgreSQL RLS |
+
+*DWAYZ Forex Academy provides structured financial education only. It does not issue live buy/sell trade signals, manage investor funds, or guarantee trading profits.*
+
+---
+
+## Platform Features
+
+All capabilities below reflect the implemented production codebase.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Curriculum & Membership Tiers</h3>
+      <ul>
+        <li><strong>9-Module Forex Curriculum:</strong> From Foundations, Chart Fundamentals, and Candlesticks to Market Structure, Supply &amp; Demand, Fair Value Gaps, Risk Management, and Trading Psychology.</li>
+        <li><strong>Three UGX Packages:</strong> <em>Free Course</em> (<code>UGX 0</code>), <em>Psychological Part</em> (<code>UGX 100,000</code>), and <em>Full Course</em> (<code>UGX 200,000</code>).</li>
+        <li><strong>Single-Active Membership:</strong> Enforced in PostgreSQL (<code>member_memberships</code>) with package-to-course entitlements and atomic upgrades.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Mobile Money & Verification</h3>
+      <ul>
+        <li><strong>Automated LworxPay Checkout:</strong> Instant push prompts for <strong>MTN Mobile Money</strong> and <strong>Airtel Money</strong> with live polling and HMAC-verified webhooks.</li>
+        <li><strong>Manual Merchant Fallback:</strong> Admin-configurable merchant codes with SMS transaction ID extraction, duplicate guards, and manual review.</li>
+        <li><strong>Reversal Protection:</strong> Reversed or refunded settlements automatically revoke funded memberships and reconcile course enrollments.</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Learner Portal (<code>/dashboard</code>)</h3>
+      <ul>
+        <li><strong>Lesson Player & Progress:</strong> Module navigation with persisted completion state (<code>lesson_progress</code>).</li>
+        <li><strong>Protected Media:</strong> Private storage buckets (<code>lesson-materials</code>, <code>member-resources</code>) served via time-limited signed URLs.</li>
+        <li><strong>Live Charts & Community:</strong> Embedded TradingView market charts paired with package-gated live chat rooms and in-app payment notifications.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Admin Console (<code>/admin</code>)</h3>
+      <ul>
+        <li><strong>10 Dedicated Workspaces:</strong> Overview, Registrations, Payments, Learners, Courses, Curriculum, Resources, Community Moderation, Analytics, and Settings.</li>
+        <li><strong>Account Governance:</strong> Pending, approved, rejected, and suspended account states enforced at the database layer.</li>
+        <li><strong>Zero-Trust RBAC:</strong> Client registration creates <code>learner</code> accounts only; admin privileges are verified server-side via <code>public.profiles</code>.</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Interactive Quantitative Tools</h3>
+      <ul>
+        <li><strong>Risk & Expectancy Simulator:</strong> Browser-side Monte Carlo equity and drawdown simulation powered by <code>@tensorflow/tfjs</code>.</li>
+        <li><strong>Study Resource Library:</strong> Interactive pre-trade checklists, drawdown recovery math tables, searchable glossary, and practice drills.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>AI FAQ & SEO Architecture</h3>
+      <ul>
+        <li><strong>Hybrid FAQ Assistant:</strong> Server-side <code>/api/faq</code> proxy using Hugging Face Inference Providers with automatic local responder and TensorFlow.js topic-matching fallback.</li>
+        <li><strong>Search Indexing Hygiene:</strong> Dynamic canonical URLs, JSON-LD schema, XML sitemap, and <code>noindex</code> enforcement on private portals.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>Implementation Status & Retired Components</strong></summary>
+
+- **Active Automated Gateway:** `LworxPay` (`lworxpay-initiate-payment`, `lworxpay-webhook`, `lworxpay-payment-status`) + Manual MTN/Airtel Merchant Verification.
+- **Retired / Legacy Code:** Historical `kawrie-*` Edge Functions and migration `0008_kawrie_pay_integration.sql` are preserved strictly for historical database compatibility and are retired from active checkout.
+
+</details>
+
+---
+
+## Payment Architecture
+
+Package upgrades follow a strict **server-authoritative verification pipeline**. Pricing is always sourced from `public.membership_packages` on the server—never trusted from browser input—and memberships activate only after verified settlement.
+
+```mermaid
+%%{init: {'theme': 'dark', 'themeVariables': {'primaryColor': '#07152B', 'primaryTextColor': '#F8FAFC', 'primaryBorderColor': '#38BDF8', 'lineColor': '#38BDF8', 'secondaryColor': '#0B1E3B', 'tertiaryColor': '#030B1C'}}}%%
+flowchart LR
+    A[Learner] --> B[Select Package<br/>UGX 100k / 200k]
+    B --> C{Checkout Mode}
+    C -->|Automated| D[MTN MoMo / Airtel Money<br/>via LworxPay Edge Function]
+    D --> E[LworxPay Gateway<br/>Push Prompt]
+    E --> F[HMAC Webhook<br/>lworxpay-webhook]
+    C -->|Manual Fallback| G[Pay Merchant Code<br/>Submit SMS TX ID]
+    G --> H[Admin Payment<br/>Verification]
+    F --> I[(Supabase PostgreSQL<br/>Atomic RPC Verification)]
+    H --> I
+    I --> J[Membership Activated<br/>member_memberships]
+    J --> K[Courses, Resources<br/>& Live Chat Unlocked]
+```
+
+### Verification & Security Guarantees
+
+1. **Authoritative Pricing & Idempotency:** `lworxpay-initiate-payment` validates the caller's Supabase JWT, normalizes Ugandan phone numbers (`+2567XXXXXXXX`), and creates a pending record via `lworxpay_create_pending_payment()` using the database package price and an idempotency key.
+2. **Constant-Time Webhook Verification:** `lworxpay-webhook` verifies the raw payload signature against `LWORXPAY_WEBHOOK_SECRET` before parsing JSON and deduplicates deliveries in `public.payment_webhook_events`.
+3. **Atomic Activation & Reversal:** Only verified `completed` settlements matching the expected UGX amount trigger `lworxpay_finalize_payment_and_activate()`. Failed, cancelled, or reversed transactions invoke `lworxpay_mark_payment_failed()` or `lworxpay_reverse_payment_and_revoke_membership()`, ensuring unverified payments never unlock courses.
 
 ---
 
 ## Tech Stack
 
-- **Framework:** React 19 + TypeScript + Vite 8
-- **Styling:** Tailwind CSS v4 (`@tailwindcss/vite`)
-- **Motion:** Framer Motion (`motion/react`) with user `prefers-reduced-motion` compliance
-- **Quantitative & Topic ML:** TensorFlow.js (`@tensorflow/tfjs`) powering the interactive Risk & Expectancy Simulator and in-browser FAQ module matching
-- **Icons:** Lucide React (`lucide-react`)
-- **AI FAQ Backend:** Vercel Serverless Function (`/api/faq`) & local Express proxy (`server.ts`) calling Hugging Face Inference Providers (`https://router.huggingface.co/v1/chat/completions`)
-- **Routing:** Client-side History API routing with public routes (`/`, `/courses`, `/about`, `/resources`, `/blog`, `/contact`, `/login`, `/signup`) and guarded LMS routes (`/pending-approval`, `/dashboard`, `/admin`) with Vercel SPA fallback
-- **Auth & LMS Architecture:** Prepared for Supabase Authentication (`@supabase/supabase-js`), PostgreSQL, private Storage signed URLs, and Row Level Security (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`)
-- **Deployment Target:** Vercel (Vite SPA + `/api/faq` Serverless Function)
+| Layer | Technologies Used |
+| :--- | :--- |
+| **Frontend** | React 19, TypeScript 7, Vite 8, Tailwind CSS v4 (`@tailwindcss/vite`), Motion (`motion/react`), Lucide React |
+| **Client ML & Charts** | TensorFlow.js (`@tensorflow/tfjs`) for Monte Carlo expectancy & FAQ topic matching, TradingView Widget |
+| **Backend & Database** | Supabase (`@supabase/supabase-js`), PostgreSQL with Row Level Security (RLS), Private Storage Signed URLs |
+| **Edge Functions** | Deno / TypeScript (`lworxpay-initiate-payment`, `lworxpay-webhook`, `lworxpay-payment-status`, `admin-recovery`) |
+| **Serverless & Local Dev** | Vercel Serverless Functions (`api/faq.ts`), Express 5 (`server.ts`), Hugging Face Inference Providers |
+| **Hosting & CI/CD** | Vercel (`dwayzfx.com`), GitHub Actions (automated Edge Function deployment) |
 
 ---
 
 ## Project Structure
 
 ```text
+├── .github/workflows/
+│   └── deploy-lworxpay-functions.yml   # Automated Supabase Edge Function CI/CD
 ├── api/
-│   └── faq.ts                    # Vercel Serverless Function endpoint for POST /api/faq
-├── server/
-│   └── faqHandler.ts             # Shared validation, Hugging Face router & verified FAQ fallback
-├── server.ts                     # Local Express + Vite middleware dev/start server (port 3000)
+│   └── faq.ts                          # Vercel serverless endpoint (POST /api/faq)
 ├── public/
-│   ├── assets/aistudio/          # Brand logo, reference layout, and hero image assets
-│   └── robots.txt                # Search crawler instructions
+│   ├── assets/aistudio/                # Brand logo & core hero imagery
+│   ├── robots.txt                      # Search crawler allow/disallow rules
+│   └── sitemap.xml                     # Public URL index for dwayzfx.com
+├── server/
+│   └── faqHandler.ts                   # Shared Hugging Face proxy + verified FAQ fallback
+├── server.ts                           # Local Express + Vite dev/production server (port 3000)
 ├── src/
-│   ├── assets/images/            # Supporting editorial imagery bundled into dist/
-│   ├── lib/
-│   │   └── supabaseConfig.ts     # Lazy Supabase client & PostgreSQL/Storage/RLS contracts
+│   ├── components/
+│   │   ├── admin/                      # 10 admin management sections & UI primitives
+│   │   ├── FaqAssistant.tsx            # Floating AI FAQ widget
+│   │   ├── PackageCheckoutModal.tsx    # Automated LworxPay + manual fallback checkout
+│   │   ├── ManualPaymentModal.tsx      # Step-by-step MTN/Airtel merchant submission
+│   │   ├── ProtectedRouteGate.tsx      # Auth, approval-status & admin route guard
+│   │   ├── RiskExpectancyLab.tsx       # TensorFlow.js Monte Carlo risk simulator
+│   │   └── TradingViewChartPanel.tsx   # Embedded live market charts
 │   ├── contexts/
-│   │   └── AuthContext.tsx       # Supabase Auth state, role & pending-approval workflow
-│   ├── components/               # Reusable UI components & ProtectedRouteGate
-│   │   ├── BrandLogo.tsx
-│   │   ├── CourseCard.tsx
-│   │   ├── CourseDiagram.tsx
-│   │   ├── CoursePreviewModal.tsx
-│   │   ├── FaqAssistant.tsx
-│   │   ├── FeatureStrip.tsx
-│   │   ├── Footer.tsx
-│   │   ├── Header.tsx
-│   │   ├── Hero.tsx
-│   │   ├── HomeMarketCommunitySection.tsx
-│   │   ├── HomeSections.tsx
-│   │   ├── ProtectedRouteGate.tsx
-│   │   └── RiskExpectancyLab.tsx
-│   ├── utils/
-│   │   ├── dwayzFaqResponder.ts  # Verified DWAYZ FAQ responder (shared server + client)
-│   │   └── tfTopicMatcher.ts     # Client-side TensorFlow.js cosine similarity matcher
+│   │   └── AuthContext.tsx             # Supabase session, profile & RBAC state
 │   ├── data/
-│   │   └── academyData.ts        # Brand constants, UGX tiers, curriculum, resources, glossary
-│   ├── pages/                    # Public, Auth, and Protected LMS route views
-│   │   ├── AboutPage.tsx
-│   │   ├── AdminDashboardPage.tsx
-│   │   ├── BlogPage.tsx
-│   │   ├── ContactPage.tsx
-│   │   ├── CoursesPage.tsx
-│   │   ├── LearnerDashboardPage.tsx
-│   │   ├── LoginPage.tsx
-│   │   ├── PendingApprovalPage.tsx
-│   │   ├── ResourcesPage.tsx
-│   │   └── SignUpPage.tsx
-│   ├── App.tsx                   # Route management, AuthProvider & ProtectedRouteGate wiring
-│   ├── index.css                 # Tailwind theme tokens, typography & responsive utilities
-│   ├── main.tsx                  # React entry point
-│   └── types.ts                  # Shared TypeScript interfaces
-├── .env.example                  # Environment variable template (HF_TOKEN + Supabase)
-├── .gitignore                    # Excludes node_modules, dist, .env*, .vercel
-├── index.html                    # Entry HTML with fonts, favicon, and OpenGraph metadata
-├── package.json                  # Scripts & dependencies
-├── tsconfig.json                 # TypeScript configuration
-├── vercel.json                   # Vercel SPA + /api/* rewrites, security headers & cache rules
-└── vite.config.ts                # Vite build & static asset copy plugin
+│   │   └── academyData.ts              # Brand vision, 9 modules, resources & articles
+│   ├── lib/
+│   │   ├── seo.ts                      # Route-level canonicals, meta tags & noindex rules
+│   │   └── supabaseConfig.ts           # Public Supabase client initialization
+│   ├── pages/                          # Public pages, Auth flows, Learner & Admin portals
+│   ├── services/
+│   │   ├── adminService.ts             # Admin queries & moderation RPC calls
+│   │   └── membershipService.ts        # Packages, LworxPay, manual payments & chat APIs
+│   └── utils/                          # FAQ responder, TF.js topic matcher & formatters
+├── supabase/
+│   ├── config.toml                     # Edge Function JWT verification settings
+│   ├── functions/                      # Deno Edge Functions & shared payment helpers
+│   └── migrations/                     # 12 sequential PostgreSQL & RLS migrations (0001–0012)
+├── index.html                          # Entry HTML, OpenGraph & Schema.org JSON-LD
+├── package.json                        # Scripts & dependencies
+└── vercel.json                         # SPA rewrites, security headers & X-Robots-Tag rules
 ```
+
+---
+
+## Visual Preview & Screenshots
+
+> **Screenshot Placeholder:** Dedicated UI screenshots for the authenticated portals and checkout flows are not yet committed to this repository. Real captures of the live interfaces will be placed here without altering production assets.
+
+| Surface | Route | Capture Status |
+| :--- | :--- | :--- |
+| **Public Landing & Curriculum** | `/` · `/courses` | *Pending screenshot capture* (`https://dwayzfx.com`) |
+| **Mobile Money Checkout** | `/dashboard` (Modal) | *Pending screenshot capture* (Automated LworxPay & Manual MoMo) |
+| **Learner Dashboard & Live Desk** | `/dashboard` | *Pending screenshot capture* (Lessons, TradingView & Package Chat) |
+| **Administrator Console** | `/admin` | *Pending screenshot capture* (10-section operations workspace) |
 
 ---
 
@@ -91,106 +243,106 @@ Phase 2 build for **DWAYZ Forex Academy**, a Forex education platform built with
 
 - **Node.js** `>= 20.0.0`
 - **npm** `>= 10.0.0`
+- **Supabase CLI** *(optional — only needed when editing migrations or deploying Edge Functions)*
 
-### Installation
+### Setup & Commands
 
 ```bash
+# 1. Clone the repository
+git clone https://github.com/Hasty-main-org/dwayzfx.git
+cd dwayzfx
+
+# 2. Install dependencies
 npm install
-```
 
-### Run Development Server
+# 3. Configure environment variables
+cp .env.example .env.local
 
-```bash
+# 4. Start the local Express + Vite server on http://localhost:3000
 npm run dev
 ```
 
-The development server starts on `http://localhost:3000`.
+| Command | Purpose |
+| :--- | :--- |
+| `npm run dev` | Starts local Express + Vite middleware dev server on port `3000` |
+| `npm run lint` | Runs TypeScript type checking (`tsc --noEmit`) |
+| `npm run build` | Builds the production SPA bundle into `dist/` |
+| `npm run start` | Serves the production `dist/` build and `/api/faq` via `tsx server.ts` |
 
-### Type Check & Lint
+### Environment Variables
 
-```bash
-npm run lint
-```
+Keep **public frontend variables** (`VITE_*`) strictly separated from **server-side secrets**. Never expose secret tokens with a `VITE_` prefix or commit `.env*` files.
 
-### Production Build & Local Preview
+<details>
+<summary><strong>Public Frontend Variables (Browser-Safe)</strong></summary>
 
-```bash
-npm run build
-npm run start
-```
+| Variable | Description |
+| :--- | :--- |
+| `VITE_SUPABASE_URL` | Your Supabase project URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase public publishable key (`VITE_SUPABASE_ANON_KEY` also supported) |
+| `VITE_PUBLIC_SITE_URL` | Canonical site origin (e.g., `https://dwayzfx.com`) |
 
-The production bundle is output to `dist/`.
+</details>
+
+<details>
+<summary><strong>Server-Side Secrets (Vercel / Local Server & Supabase Edge Functions)</strong></summary>
+
+| Variable | Scope | Description |
+| :--- | :--- | :--- |
+| `HF_TOKEN` | Vercel / `server.ts` | Hugging Face Inference Providers token for `/api/faq` |
+| `HF_MODEL` | Vercel / `server.ts` | Optional model override (defaults to `meta-llama/Llama-3.1-8B-Instruct:fastest`) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase Edge | Privileged server key used strictly inside Edge Functions |
+| `LWORXPAY_API_KEY` | Supabase Edge | LworxPay API key for `/collect-relworx` & status checks |
+| `LWORXPAY_API_BASE_URL` | Supabase Edge | Optional LworxPay API base URL override |
+| `LWORXPAY_WEBHOOK_SECRET` | Supabase Edge | Shared HMAC secret used to verify incoming LworxPay webhooks |
+| `ADMIN_RECOVERY_SECRET` | Supabase Edge | High-entropy header secret protecting `admin-recovery` |
+
+</details>
 
 ---
 
-## Environment Variables
+## Deployment
 
-To enable the floating AI FAQ assistant (`/api/faq`), configure a **server-side** Hugging Face token:
+The platform is deployed and live in production across the following infrastructure:
 
-- `HF_TOKEN` — Your Hugging Face access token with Inference Providers permission (add in `.env.local` locally and in **Vercel → Project Settings → Environment Variables**).
-- `HF_MODEL` *(optional)* — Defaults to `meta-llama/Llama-3.1-8B-Instruct:fastest`.
-
-Refer to `.env.example` for exact variable names and Phase 3 Supabase placeholders. Never store `HF_TOKEN` or service-role keys in `VITE_*` variables or commit `.env` files to Git.
+| Component | Service | Details |
+| :--- | :--- | :--- |
+| **Source Repository** | GitHub | [`Hasty-main-org/dwayzfx`](https://github.com/Hasty-main-org/dwayzfx) |
+| **Frontend & `/api/faq`** | Vercel | Builds via `npm run build` (`dist/`), with `vercel.json` SPA rewrites & security headers |
+| **Custom Domain** | `dwayzfx.com` | Primary production domain (`https://dwayzfx.com`) |
+| **Database, Auth & Storage** | Supabase | PostgreSQL (migrations `0001`–`0012`), RLS policies, and private signed-URL storage |
+| **Payment Edge Functions** | GitHub Actions → Supabase | `.github/workflows/deploy-lworxpay-functions.yml` deploys `lworxpay-initiate-payment`, `lworxpay-webhook`, and `lworxpay-payment-status` on pushes to `main` |
 
 ---
 
-## Vercel Deployment Guide
+## SEO & Public Website
 
-Follow these steps to publish DWAYZ Forex Academy to Vercel and connect your custom domain:
+Public discovery and indexing are managed via `index.html`, `src/lib/seo.ts`, `public/sitemap.xml`, `public/robots.txt`, and `vercel.json`:
 
-### 1. Export or Download the Project
+- **Live Website:** [https://dwayzfx.com](https://dwayzfx.com)
+- **Sitemap:** [https://dwayzfx.com/sitemap.xml](https://dwayzfx.com/sitemap.xml) — lists `/`, `/courses`, `/about`, `/resources`, `/blog`, and `/contact`.
+- **Crawler Rules:** [https://dwayzfx.com/robots.txt](https://dwayzfx.com/robots.txt) — allows public pages and blocks `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/pending-approval`, `/dashboard`, `/admin`, and `/api/`.
+- **Header & Meta Protection:** `vercel.json` sets `X-Robots-Tag: noindex, nofollow` on authenticated/API routes, paired with route-level `<meta name="robots">` updates and Schema.org JSON-LD (`EducationalOrganization`, `WebSite`, `Course`).
 
-Download the project archive from your workspace (or clone it locally) and verify that `package.json`, `vercel.json`, `public/`, `src/`, `.gitignore`, and `.env.example` are all present in the root folder.
+---
 
-### 2. Create a GitHub Repository
+## Project Information & Governance
 
-1. Sign in to [GitHub](https://github.com) and click **New repository**.
-2. Name the repository (for example, `dwayz-forex-academy`).
-3. Choose **Private** or **Public**, leave initialization empty (no extra README/license if pushing an existing folder), and click **Create repository**.
+### Project Status
 
-### 3. Upload or Push the Project to GitHub
+Actively maintained production platform powering **DWAYZ Forex Academy** at [dwayzfx.com](https://dwayzfx.com).
 
-From the project root directory on your machine:
+### Contribution Guidelines
 
-```bash
-git init
-git add .
-git commit -m "Initial commit: DWAYZ Forex Academy Phase 1 frontend"
-git branch -M main
-git remote add origin https://github.com/<your-username>/dwayz-forex-academy.git
-git push -u origin main
-```
+1. Create a feature branch from `main` for proposed updates.
+2. Run `npm run lint` and `npm run build` before opening a pull request.
+3. Never modify historical executed SQL migrations (`0001`–`0012`); add new sequential migrations for schema changes.
+4. Never commit `.env*` files, API tokens, or Supabase credentials.
 
-Verify on GitHub that `.env` and `node_modules/` are **not** uploaded (`.gitignore` excludes them automatically).
+### Security Reporting
 
-### 4. Import the Repository into Vercel
+If you discover a security issue affecting authentication, RLS policies, Mobile Money verification, or Edge Functions, please report it privately to the repository maintainers via GitHub or the official academy contact channels rather than opening a public issue with exploit details.
 
-1. Sign in to [Vercel](https://vercel.com) (preferably using **Continue with GitHub**).
-2. Click **Add New… → Project**.
-3. Select your `dwayz-forex-academy` GitHub repository and click **Import**.
-4. Confirm the detected project settings:
-   - **Framework Preset:** `Vite`
-   - **Build Command:** `npm run build`
-   - **Output Directory:** `dist`
-   - **Install Command:** `npm install`
+### License
 
-### 5. Configure Environment Variables
-
-1. Before clicking Deploy (or under **Project → Settings → Environment Variables**), add `HF_TOKEN` (from Hugging Face) and optionally `HF_MODEL` for **Production**, **Preview**, and **Development** environments.
-2. Never add `VITE_` to `HF_TOKEN`—it is read exclusively on the server inside `/api/faq`.
-3. In Phase 3 (Supabase), add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, then redeploy.
-
-### 6. Deploy
-
-1. Click **Deploy**.
-2. Vercel installs dependencies, runs `npm run build`, and publishes `dist/` globally.
-3. Once complete, test your live `*.vercel.app` URL directly on `/`, `/courses`, `/about`, `/resources`, `/blog`, and `/contact`, including browser refreshes on nested routes.
-
-### 7. Connect `DWAYZ.com` Later
-
-1. Open your project in Vercel and go to **Settings → Domains**.
-2. Enter `dwayz.com` (and optionally `www.dwayz.com`) and click **Add**.
-3. Vercel will display the required DNS records for your domain registrar:
-   - **Apex domain (`dwayz.com`):** Add an `A` record pointing `@` to `76.76.21.21` (or the IP shown in your Vercel dashboard).
-   - **Subdomain (`www.dwayz.com`):** Add a `CNAME` record pointing `www` to `cname.vercel-dns.com` (or the target shown in your Vercel dashboard).
-4. Wait for DNS propagation; Vercel automatically provisions and renews the SSL/TLS certificate via Let's Encrypt.
+This project is marked `"private": true` in `package.json` and does not include an open-source license file. All source code, curriculum content, and brand assets remain proprietary to **DWAYZ Forex Academy**.
