@@ -99,7 +99,7 @@ interface TradingViewChartPanelProps {
 export const TradingViewChartPanel: React.FC<TradingViewChartPanelProps> = ({
   className = '',
   initialInstrumentId = 'eurusd',
-  title = 'Live TradingView Chart',
+  title = 'Live Market Chart',
 }) => {
   const [selectedInstrumentId, setSelectedInstrumentId] = useState<string>(
     initialInstrumentId
@@ -346,10 +346,10 @@ export const TradingViewChartPanel: React.FC<TradingViewChartPanelProps> = ({
               aria-hidden="true"
             />
             <p className="text-xs font-semibold text-white">
-              Loading TradingView chart for {activeInstrument.symbol}...
+              Loading {activeInstrument.symbol} chart...
             </p>
             <p className="text-[11px] text-[#94A3B8]">
-              Interactive market chart provided by TradingView.
+              Provided by TradingView.
             </p>
           </div>
         )}
@@ -362,11 +362,10 @@ export const TradingViewChartPanel: React.FC<TradingViewChartPanelProps> = ({
             />
             <div className="max-w-sm space-y-1">
               <p className="text-sm font-bold text-white">
-                TradingView Chart Unavailable in Embed
+                Chart Temporarily Unavailable
               </p>
               <p className="text-xs leading-relaxed text-[#94A3B8]">
-                The external TradingView widget could not be loaded (network issue or
-                browser content blocker). You can retry loading or open it directly on
+                Could not load the embedded TradingView chart. Retry below or open it directly on
                 TradingView.
               </p>
             </div>

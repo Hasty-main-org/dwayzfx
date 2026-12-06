@@ -136,10 +136,10 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
             Session Check
           </p>
           <h2 className="font-display text-2xl font-bold tracking-tight text-white">
-            Checking Session Status...
+            Checking Session...
           </h2>
           <p className="text-sm leading-relaxed text-[#B8C2D2]">
-            Confirming whether you already have an active DWAYZ member session.
+            Verifying whether you already have an active session.
           </p>
         </div>
       ) : submitState?.ok ? (
@@ -152,13 +152,13 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
               <div className="space-y-1.5">
                 <p className="text-xs font-semibold tracking-[0.18em] text-[#F4BE2C] uppercase">
                   {submitState.requiresEmailVerification
-                    ? 'Step 1: Verify Email · Step 2: Admin Approval'
-                    : 'Status: Pending Administrator Approval'}
+                    ? 'Step 1: Verify Email · Step 2: Approval'
+                    : 'Pending Admin Approval'}
                 </p>
                 <h2 className="font-display text-2xl font-bold tracking-tight text-white">
                   {submitState.requiresEmailVerification
-                    ? 'Confirm Your Email Address'
-                    : 'Learner Registration Submitted'}
+                    ? 'Check Your Email'
+                    : 'Registration Submitted'}
                 </h2>
                 <p className="text-sm leading-relaxed text-[#B8C2D2]">
                   {submitState.message}
@@ -167,13 +167,11 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
             </div>
 
             <div className="rounded-xl border border-white/10 bg-[#07152B]/80 p-4 text-xs leading-relaxed text-[#E2E8F0]">
-              <p className="font-semibold text-[#F4BE2C]">Approval Gate Policy</p>
+              <p className="font-semibold text-[#F4BE2C]">Approval Policy</p>
               <p className="mt-1 text-[#B8C2D2]">
-                All new public registrations are created with the{' '}
-                <span className="font-mono-tabular text-white">learner</span> role and{' '}
-                <span className="font-mono-tabular text-white">pending</span> approval status.
-                Lessons, private resources, and community chat stay locked until an academy
-                administrator approves your profile.
+                New accounts start with a{' '}
+                <span className="font-mono-tabular text-white">pending</span> status. Lessons,
+                resources, and member chat unlock once approved by an administrator.
               </p>
             </div>
           </div>
@@ -200,7 +198,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
                   onClick={() => onNavigate('login')}
                   className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-7 py-3 text-sm font-bold text-[#030B1C] shadow-[0_12px_30px_-10px_rgba(244,190,44,0.5)] transition-colors hover:bg-[#D99B13] whitespace-nowrap cursor-pointer"
                 >
-                  <span>Go to Member Login</span>
+                  <span>Go to Login</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </button>
                 <button
@@ -213,7 +211,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
                     className={`h-4 w-4 ${isResending ? 'animate-spin' : ''}`}
                     aria-hidden="true"
                   />
-                  <span>{isResending ? 'Sending...' : 'Resend Verification Email'}</span>
+                  <span>{isResending ? 'Sending...' : 'Resend Verification'}</span>
                 </button>
               </>
             ) : (
@@ -232,7 +230,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
               onClick={() => onNavigate('home')}
               className="inline-flex min-h-[52px] items-center justify-center rounded-xl border border-white/20 bg-[#030B1C] px-6 py-3 text-sm font-semibold text-white transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] whitespace-nowrap cursor-pointer"
             >
-              Return to Home
+              Return Home
             </button>
           </div>
         </div>
@@ -248,11 +246,10 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
                   Already Signed In
                 </p>
                 <h2 className="font-display text-2xl font-bold tracking-tight text-white">
-                  {profile ? `Signed in as ${profile.fullName}` : 'Active Session Detected'}
+                  {profile ? `Signed in as ${profile.fullName}` : 'Active Session'}
                 </h2>
                 <p className="text-sm leading-relaxed text-[#B8C2D2]">
-                  You are currently signed in. Continue to your authorized portal or sign out
-                  before registering a new learner account.
+                  Continue to your portal or sign out before creating a new account.
                 </p>
               </div>
             </div>
@@ -264,7 +261,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
               onClick={() => onNavigate(activePortalPage)}
               className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-7 py-3 text-sm font-bold text-[#030B1C] shadow-[0_12px_30px_-10px_rgba(244,190,44,0.5)] transition-colors hover:bg-[#D99B13] whitespace-nowrap cursor-pointer"
             >
-              <span>Open My Portal</span>
+              <span>Open Portal</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
             <button
@@ -282,14 +279,14 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-[0.16em] text-[#F4BE2C] uppercase">
               <GraduationCap className="h-4 w-4" aria-hidden="true" />
-              <span>Learner Admission</span>
+              <span>New Learner</span>
             </div>
             <h2 className="font-display text-[26px] font-bold tracking-tight text-white sm:text-[32px] leading-tight">
-              Create Learner Account
+              Create Account
             </h2>
             <p className="max-w-lg text-sm leading-relaxed text-[#B8C2D2]">
-              Submit your registration below. Approved learners start in the Free Course lobby with
-              structured curriculum and community access.
+              Register below. Approved learners start in the Free Course track with structured
+              lessons and community access.
             </p>
           </div>
 
@@ -326,7 +323,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
           {/* Card 1: Learner Identity */}
           <div className="space-y-6 rounded-2xl border border-white/10 bg-[#030B1C]/55 p-5 sm:p-7">
             <p className="text-[11px] font-semibold tracking-[0.16em] text-[#94A3B8] uppercase">
-              01 · Learner Identity
+              01 · Your Details
             </p>
 
             <div>
@@ -403,7 +400,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
           {/* Card 2: Account Security */}
           <div className="space-y-5 rounded-2xl border border-white/10 bg-[#030B1C]/55 p-5 sm:p-7">
             <p className="text-[11px] font-semibold tracking-[0.16em] text-[#94A3B8] uppercase">
-              02 · Account Security
+              02 · Security
             </p>
 
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -511,7 +508,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
               className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-8 py-3 text-sm font-bold text-[#030B1C] shadow-[0_12px_30px_-10px_rgba(244,190,44,0.55)] transition-colors hover:bg-[#D99B13] disabled:opacity-60 whitespace-nowrap cursor-pointer"
             >
               <span>
-                {isSubmitting ? 'Submitting Registration...' : 'Create Learner Account'}
+                {isSubmitting ? 'Creating Account...' : 'Create Account'}
               </span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -521,7 +518,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
               onClick={() => onNavigate('login')}
               className="inline-flex min-h-[44px] items-center justify-center text-sm font-semibold text-[#E2E8F0] transition-colors hover:text-[#F4BE2C] whitespace-nowrap cursor-pointer"
             >
-              Already registered? Sign In
+              Already registered? Login
             </button>
           </div>
         </form>

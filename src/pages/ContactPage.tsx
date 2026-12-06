@@ -88,11 +88,10 @@ export const ContactPage: React.FC = () => {
             Contact
           </p>
           <h1 className="mt-3 font-display text-[clamp(1.85rem,5vw,3rem)] font-bold tracking-tight text-white text-balance">
-            Get in Touch With {BRAND.name}
+            Contact {BRAND.name}
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#B8C2D2] sm:text-lg">
-            Use the inquiry form below for general questions regarding our upcoming
-            curriculum and educational structure.
+            Send general questions about our curriculum, study tracks, and enrollment process.
           </p>
         </div>
       </section>
@@ -110,8 +109,7 @@ export const ContactPage: React.FC = () => {
                 {BRAND.tagline}
               </p>
               <p className="mt-4 text-sm leading-relaxed text-[#B8C2D2]">
-                {BRAND.slogan} Our educational focus centres on structured market knowledge,
-                discipline, and risk awareness.
+                {BRAND.slogan} Focused on market knowledge, discipline, and risk awareness.
               </p>
 
               <div className="mt-6">
@@ -131,8 +129,8 @@ export const ContactPage: React.FC = () => {
                 <div className="flex items-start gap-3">
                   <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#F4BE2C]" />
                   <p className="text-xs leading-relaxed text-[#B8C2D2]">
-                    For instant questions about UGX tuition tiers, course modules, or live market
-                    discussions, join our WhatsApp Community or open the DWAYZ FAQ Assistant.
+                    For instant answers on UGX tiers or course modules, join our WhatsApp
+                    Community or open the FAQ assistant.
                   </p>
                 </div>
               </div>
@@ -151,15 +149,14 @@ export const ContactPage: React.FC = () => {
                     <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-[#D99B13]" />
                     <div>
                       <p className="text-xs font-semibold tracking-[0.16em] text-[#D99B13] uppercase">
-                        Inquiry Validated
+                        Inquiry Received
                       </p>
                       <h2 className="mt-1 font-display text-2xl font-bold text-[#030B1C]">
-                        Inquiry Recorded
+                        Message Recorded
                       </h2>
                       <p className="mt-2 text-sm leading-relaxed text-[#334155]">
                         Thank you, <span className="font-semibold">{submittedData.fullName}</span>.
-                        Your message details passed validation. For immediate direct conversation
-                        with our community, you may also join the DWAYZ WhatsApp Community.
+                        For faster live support, connect directly in the DWAYZ WhatsApp Community.
                       </p>
 
                       <dl className="mt-5 space-y-2 border-t border-[#07152B]/10 pt-4 text-xs text-[#475569]">
@@ -190,7 +187,7 @@ export const ContactPage: React.FC = () => {
                       Send an Inquiry
                     </h2>
                     <p className="mt-1 text-sm text-[#475569]">
-                      All fields are required. Frontend validation is active.
+                      All fields are required.
                     </p>
                   </div>
 

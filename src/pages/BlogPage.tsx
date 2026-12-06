@@ -49,11 +49,11 @@ export const BlogPage: React.FC = () => {
             Academy Journal
           </p>
           <h1 className="mt-3 font-display text-[clamp(1.85rem,5vw,3rem)] font-bold tracking-tight text-white text-balance">
-            Forex Education Articles
+            Forex Study Articles
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#B8C2D2] sm:text-lg">
-            Educational reading layout showcasing sample articles on market structure,
-            trading sessions, risk discipline, and study habits.
+            Concise guides on market structure, trading sessions, risk discipline, and study
+            habits.
           </p>
         </div>
       </section>
@@ -145,8 +145,8 @@ export const BlogPage: React.FC = () => {
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search sample articles..."
-              aria-label="Search sample articles"
+              placeholder="Search articles..."
+              aria-label="Search articles"
               className="h-10 w-full rounded-lg border border-[#07152B]/20 bg-white pl-10 pr-4 text-sm text-[#030B1C] placeholder:text-[#64748B] focus:border-[#D99B13] focus:outline-none"
             />
           </div>
@@ -192,7 +192,7 @@ export const BlogPage: React.FC = () => {
           </div>
         ) : (
           <div className="mt-8 rounded-2xl border border-[#07152B]/15 bg-white p-10 text-center">
-            <p className="text-base font-medium text-[#030B1C]">No sample articles found</p>
+            <p className="text-base font-medium text-[#030B1C]">No matching articles</p>
             <p className="mt-1 text-sm text-[#475569]">
               Try clearing your search or selecting another category.
             </p>
@@ -265,7 +265,7 @@ export const BlogPage: React.FC = () => {
                 </div>
 
                 <div className="mt-8 border-t border-[#07152B]/10 pt-5 text-xs text-[#64748B]">
-                  Educational Article · DWAYZ Forex Academy study material.
+                  Educational material · DWAYZ Forex Academy.
                 </div>
               </div>
             </motion.div>

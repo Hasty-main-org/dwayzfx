@@ -43,17 +43,17 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
               <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
             </div>
             <h1 className="mt-4 font-display text-2xl font-bold text-white sm:text-3xl">
-              Administrator Account Active
+              Admin Account Active
             </h1>
             <p className="mt-3 text-sm text-[#B8C2D2]">
-              Your verified database profile carries approved administrator privileges.
+              Your account holds approved administrator privileges.
             </p>
             <button
               type="button"
               onClick={() => onNavigate('admin')}
               className="mt-6 inline-flex min-h-[48px] items-center gap-2 rounded-lg bg-[#F4BE2C] px-6 py-3 text-sm font-bold text-[#030B1C] hover:bg-[#D99B13] cursor-pointer"
             >
-              <span>Open Administrator Console</span>
+              <span>Open Admin Console</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
@@ -71,18 +71,18 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
               <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
             </div>
             <h1 className="mt-4 font-display text-2xl font-bold text-white sm:text-3xl">
-              Your Learner Account Is Approved
+              Account Approved
             </h1>
             <p className="mt-3 text-sm text-[#B8C2D2]">
-              Your account is approved. Enter your Learner Dashboard to view authorized
-              courses, progress tracking, and member discussions.
+              Your account is active. Open your Learner Portal to access courses, progress
+              tracking, and member chat.
             </p>
             <button
               type="button"
               onClick={() => onNavigate('dashboard')}
               className="mt-6 inline-flex min-h-[48px] items-center gap-2 rounded-lg bg-[#F4BE2C] px-6 py-3 text-sm font-bold text-[#030B1C] hover:bg-[#D99B13] cursor-pointer"
             >
-              <span>Enter Learner Dashboard</span>
+              <span>Open Learner Portal</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
@@ -100,14 +100,14 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
               <ShieldAlert className="h-6 w-6" aria-hidden="true" />
             </div>
             <p className="mt-5 text-xs font-semibold tracking-[0.2em] text-[#F4BE2C] uppercase">
-              Profile Verification Pending
+              Profile Check
             </p>
             <h1 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl text-balance">
-              Unable to Load Your Member Profile Yet
+              Profile Not Ready
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-[#B8C2D2] sm:text-base">
               {profileError ??
-                'Your Supabase Auth account is active, but your database profile record is still initializing or could not be verified. Protected LMS routes remain locked until your profile is confirmed.'}
+                'Your account is active, but your member profile is still loading. Portal access stays locked until confirmed.'}
             </p>
             {user?.email && (
               <p className="mt-3 font-mono-tabular text-xs text-[#E2E8F0]">
@@ -173,24 +173,24 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
 
           <p className="mt-5 text-xs font-semibold tracking-[0.2em] text-[#F4BE2C] uppercase">
             {isSuspended
-              ? 'Account Status: Suspended'
+              ? 'Status: Suspended'
               : isRejected
-                ? 'Registration Status: Not Approved'
-                : 'Registration Status: Pending Review'}
+                ? 'Status: Declined'
+                : 'Status: Pending Review'}
           </p>
           <h1 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl text-balance">
             {isSuspended
-              ? 'Your Academy Access Has Been Suspended'
+              ? 'Account Suspended'
               : isRejected
-                ? 'Your Registration Requires Follow-Up'
-                : 'Your Learner Account Is Awaiting Approval'}
+                ? 'Registration Not Approved'
+                : 'Awaiting Admin Approval'}
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-[#B8C2D2] sm:text-base">
             {isSuspended
-              ? 'Your account is currently suspended from accessing lessons, private study resources, and the member community chat. Please contact DWAYZ administration if you believe this was in error.'
+              ? 'Your account is suspended from lessons, resources, and member chat. Contact DWAYZ administration if this is an error.'
               : isRejected
-                ? 'Your account registration was not approved for LMS access. Please contact the DWAYZ administration team via our public Contact page for assistance.'
-                : 'Thank you for registering with DWAYZ Forex Academy. An academy administrator must review and approve your learner profile before private lessons, progress tools, and the member community chat unlock.'}
+                ? 'Your registration was not approved. Please contact DWAYZ administration via our Contact page.'
+                : 'An administrator must approve your account before lessons, progress tools, and member chat unlock.'}
           </p>
 
           {profile?.statusReason && isBlockedAccount && (
@@ -237,7 +237,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
                   className={`h-4 w-4 ${checking ? 'animate-spin' : ''}`}
                   aria-hidden="true"
                 />
-                <span>{checking ? 'Checking Status...' : 'Check Approval Status'}</span>
+                <span>{checking ? 'Checking...' : 'Check Status'}</span>
               </button>
             )}
 
@@ -247,7 +247,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
               className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-lg border border-white/20 bg-[#030B1C] px-5 py-2.5 text-sm font-semibold text-white hover:border-[#F4BE2C] hover:text-[#F4BE2C] cursor-pointer"
             >
               <span>
-                {isBlockedAccount ? 'Contact Administration' : 'Browse Public Previews'}
+                {isBlockedAccount ? 'Contact Support' : 'Browse Courses'}
               </span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>

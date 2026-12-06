@@ -171,14 +171,13 @@ export const RiskExpectancyLab: React.FC = () => {
       <div className="flex flex-col justify-between gap-4 border-b border-[#07152B]/10 pb-6 md:flex-row md:items-end">
         <div>
           <p className="text-xs font-semibold tracking-[0.2em] text-[#D99B13] uppercase">
-            TensorFlow.js Quantitative Study Lab
+            Quantitative Risk Lab
           </p>
           <h2 className="mt-2 font-display text-2xl font-bold text-[#030B1C] sm:text-3xl">
             Risk & Expectancy Simulator
           </h2>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#475569]">
-            Adjust position risk, win rate, and risk-to-reward ratio to observe how TensorFlow.js
-            tensor simulations project 50-trade equity distribution bands in real time.
+            Adjust risk, win rate, and reward ratio to simulate 50-trade equity bands in real time.
           </p>
         </div>
 
@@ -449,8 +448,8 @@ export const RiskExpectancyLab: React.FC = () => {
           </div>
 
           <p className="mt-6 border-t border-[#07152B]/10 pt-4 text-xs leading-relaxed text-[#475569]">
-            Powered by client-side TensorFlow.js tensor math for probability and drawdown
-            education only—never a live market prediction or profit guarantee.
+            Probability and drawdown education only — never a live market prediction or profit
+            guarantee.
           </p>
         </div>
       </div>

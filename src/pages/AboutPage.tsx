@@ -27,11 +27,11 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
             About Us
           </p>
           <h1 className="mt-3 max-w-3xl font-display text-[clamp(1.85rem,5vw,3rem)] font-bold tracking-tight text-white text-balance">
-            Focused on Clarity, Discipline, and Long-Term Skill
+            Clarity, Discipline & Skill
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#B8C2D2] sm:text-lg">
-            {BRAND.name} exists to replace market confusion with structured, patient, and
-            responsible foreign exchange education.
+            {BRAND.name} replaces market guesswork with structured, disciplined foreign exchange
+            education.
           </p>
         </div>
       </section>
@@ -50,19 +50,16 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
               Who We Are
             </p>
             <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#030B1C] sm:text-4xl text-balance">
-              An Academy Built Around Process Over Hype
+              Process Over Hype
             </h2>
             <p className="mt-5 text-base leading-relaxed text-[#334155]">
-              Learning to navigate the foreign exchange market requires more than memorising
-              chart shapes or following unverified signals. At {BRAND.name}, every concept is
-              taught from first principles—starting with how currency markets function, moving
-              through clean price-action structure, and anchoring every decision in strict risk
-              management.
+              Successful trading goes beyond memorising shapes or chasing signals. At{' '}
+              {BRAND.name}, we teach currency mechanics, clean price action, and strict risk rules
+              from first principles.
             </p>
             <p className="mt-4 text-base leading-relaxed text-[#334155]">
-              Our focus is straightforward: equip learners with clear analytical frameworks,
-              honest expectations about risk, and the patience needed to develop genuine
-              consistency over time.
+              Our goal is straightforward: equip traders with clear analytical frameworks, honest
+              risk awareness, and lasting patience.
             </p>
           </div>
 
@@ -115,8 +112,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
               Our Philosophy
             </h2>
             <p className="mt-3 text-base text-[#475569]">
-              Five foundational commitments guide how every lesson at DWAYZ is structured and
-              studied.
+              Five core commitments guide every lesson at DWAYZ.
             </p>
           </div>
 
@@ -195,11 +191,10 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
           <div className="mt-12 flex flex-col items-start justify-between gap-6 rounded-2xl border border-[#07152B]/12 bg-white p-8 shadow-[0_16px_44px_4px_rgba(3,11,28,0.18),0_6px_24px_2px_rgba(217,155,19,0.20)] sm:flex-row sm:items-center">
             <div>
               <h3 className="font-display text-2xl font-bold text-[#030B1C]">
-                Ready to explore the curriculum?
+                Explore the Curriculum
               </h3>
               <p className="mt-1 text-sm text-[#475569]">
-                Review our nine structured modules from Forex Foundations through Trading
-                Psychology.
+                Review all nine modules from Foundations to Trading Psychology.
               </p>
             </div>
             <button

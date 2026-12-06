@@ -15,10 +15,10 @@ interface AuthLayoutProps {
 const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
 
 const MODE_LABELS: Record<AuthLayoutMode, string> = {
-  login: 'Member Access Portal',
-  signup: 'Learner Admission Desk',
+  login: 'Member Login',
+  signup: 'Learner Sign Up',
   'forgot-password': 'Account Recovery',
-  'reset-password': 'Credential Update',
+  'reset-password': 'Reset Password',
 };
 
 export const AuthLayout: React.FC<AuthLayoutProps> = ({
@@ -85,7 +85,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                 onClick={() => onNavigate('courses')}
                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/12 bg-[#030B1C]/85 px-4 py-2 text-xs font-semibold text-[#B8C2D2] transition-colors hover:border-[#F4BE2C]/50 hover:text-[#F4BE2C] whitespace-nowrap cursor-pointer"
               >
-                <span>Browse Previews</span>
+                <span>View Courses</span>
                 <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
@@ -109,7 +109,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                   }`}
                 >
                   <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Member Login</span>
+                  <span>Login</span>
                 </button>
                 <button
                   type="button"
@@ -123,7 +123,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                   }`}
                 >
                   <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Learner Sign Up</span>
+                  <span>Sign Up</span>
                 </button>
               </div>
             </div>

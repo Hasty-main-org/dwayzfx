@@ -121,26 +121,26 @@ export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
 
   const metrics = [
     {
-      label: 'Total Registered Learners',
+      label: 'Total Learners',
       value: learners.length,
-      note: 'public.profiles (learner)',
+      note: 'Registered profiles',
       section: 'learner-management' as AdminSectionId,
     },
     {
       label: 'Pending Registrations',
       value: pendingLearners.length,
-      note: pendingLearners.length > 0 ? 'Awaiting admin review' : 'Queue clear',
+      note: pendingLearners.length > 0 ? 'Needs review' : 'All clear',
       highlight: pendingLearners.length > 0,
       section: 'registration-approvals' as AdminSectionId,
     },
     {
       label: 'Approved Learners',
       value: approvedLearners.length,
-      note: 'Active LMS members',
+      note: 'Active members',
       section: 'learner-management' as AdminSectionId,
     },
     {
-      label: 'Rejected & Suspended',
+      label: 'Restricted Accounts',
       value: rejectedLearners.length + suspendedLearners.length,
       note: `${rejectedLearners.length} rejected / ${suspendedLearners.length} suspended`,
       section: 'registration-approvals' as AdminSectionId,
@@ -152,16 +152,16 @@ export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
       section: 'course-management' as AdminSectionId,
     },
     {
-      label: 'Pending Mobile Money',
+      label: 'Pending Payments',
       value: pendingPayments.length,
-      note: pendingPayments.length > 0 ? 'Awaiting merchant check' : 'Queue clear',
+      note: pendingPayments.length > 0 ? 'Needs verification' : 'All clear',
       highlight: pendingPayments.length > 0,
       section: 'payment-verification' as AdminSectionId,
     },
     {
       label: 'Published Courses',
       value: publishedCourses.length,
-      note: `${activeEnrollments.length} active enrollments`,
+      note: `${activeEnrollments.length} enrollments`,
       section: 'course-management' as AdminSectionId,
     },
   ];
@@ -169,9 +169,9 @@ export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
   return (
     <div className="space-y-6">
       <AdminSectionHeader
-        eyebrow="Operations Summary"
-        title="Academy Executive Overview"
-        description="Live metrics across learner admissions, curriculum delivery, active enrollments, and community moderation from Supabase PostgreSQL."
+        eyebrow="Operations"
+        title="Academy Overview"
+        description="Live admissions, curriculum, enrollments, and community activity."
         actions={
           <>
             <button
@@ -246,10 +246,10 @@ export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
               <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-4">
                 <div>
                   <h2 className="text-base font-bold text-white">
-                    Recent Platform Activity
+                    Recent Activity
                   </h2>
                   <p className="mt-0.5 text-xs text-[#94A3B8]">
-                    Real database events from registrations, reviews, enrollments, and chat.
+                    Latest registrations, reviews, enrollments, and messages.
                   </p>
                 </div>
                 <Clock className="h-4 w-4 text-[#F4BE2C] shrink-0" aria-hidden="true" />
@@ -258,8 +258,8 @@ export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
               {topActivity.length === 0 ? (
                 <div className="py-10">
                   <AdminEmptyState
-                    title="No Recorded Activity Yet"
-                    description="As learners register, courses are published, enrollments are granted, and messages are posted, recent events will appear here automatically."
+                    title="No Activity Yet"
+                    description="Registrations, enrollments, and community activity will appear here."
                   />
                 </div>
               ) : (
@@ -291,9 +291,9 @@ export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
             {/* Quick Management Actions & Registration Snapshot */}
             <div className="xl:col-span-5 space-y-6">
               <div className="rounded-xl border border-white/10 bg-[#07152B] p-5 sm:p-6">
-                <h2 className="text-base font-bold text-white">Quick Management Shortcuts</h2>
+                <h2 className="text-base font-bold text-white">Quick Actions</h2>
                 <p className="mt-0.5 text-xs text-[#94A3B8]">
-                  Jump directly into core operational workflows.
+                  Open core management workflows.
                 </p>
 
                 <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-1">

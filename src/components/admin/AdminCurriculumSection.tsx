@@ -176,7 +176,7 @@ export const AdminCurriculumSection: React.FC<AdminCurriculumSectionProps> = ({
     onRequestConfirm({
       title: `Delete Module "${mod.title}"`,
       description:
-        'Removes this module from the course curriculum. Modules that still contain lessons or linked resources cannot be deleted until emptied.',
+        'Removes this module from the course. Empty any lessons or linked resources first.',
       confirmLabel: 'Delete Module',
       tone: 'danger',
       onConfirm: async () => {
@@ -333,7 +333,7 @@ export const AdminCurriculumSection: React.FC<AdminCurriculumSectionProps> = ({
     onRequestConfirm({
       title: `Delete Lesson "${lesson.title}"`,
       description:
-        'Deletes this lesson record from public.lessons. Lessons with existing learner progress rows cannot be deleted to protect historical learning records.',
+        'Deletes this lesson. Lessons with existing learner progress cannot be deleted.',
       confirmLabel: 'Delete Lesson',
       tone: 'danger',
       onConfirm: async () => {
@@ -347,9 +347,9 @@ export const AdminCurriculumSection: React.FC<AdminCurriculumSectionProps> = ({
   return (
     <div className="space-y-6">
       <AdminSectionHeader
-        eyebrow="Curriculum Builder"
-        title="Modules & Lesson Management"
-        description="Structure ordered modules and private lessons per course. Lesson attachments are stored privately inside the lesson-materials Supabase Storage bucket."
+        eyebrow="Curriculum"
+        title="Modules & Lessons"
+        description="Organize modules, lessons, and private attachments for each course."
         actions={
           <button
             type="button"
@@ -423,8 +423,8 @@ export const AdminCurriculumSection: React.FC<AdminCurriculumSectionProps> = ({
           {/* Modules & Lessons List */}
           {courseModules.length === 0 ? (
             <AdminEmptyState
-              title="No Modules Created for This Course"
-              description="Add your first curriculum module to begin sequencing lessons."
+              title="No Modules Yet"
+              description="Add your first module to start building lessons."
               action={
                 <button
                   type="button"

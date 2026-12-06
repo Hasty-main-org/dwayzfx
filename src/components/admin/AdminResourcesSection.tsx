@@ -230,7 +230,7 @@ export const AdminResourcesSection: React.FC<AdminResourcesSectionProps> = ({
     onRequestConfirm({
       title: `Delete Resource "${res.title}"`,
       description:
-        'Deletes this resource metadata record from public.resources. Learners will immediately lose access to new signed downloads.',
+        'Deletes this resource record. Learners will lose access immediately.',
       confirmLabel: 'Delete Resource',
       tone: 'danger',
       onConfirm: async () => {
@@ -272,9 +272,9 @@ export const AdminResourcesSection: React.FC<AdminResourcesSectionProps> = ({
   return (
     <div className="space-y-6">
       <AdminSectionHeader
-        eyebrow="Asset Governance"
+        eyebrow="Resources"
         title="Learning Resources"
-        description="Manage public previews (academy-public-media or external links) and private member assets (member-resources bucket with short-lived signed URLs)."
+        description="Manage public preview links and private member downloads."
         actions={
           <>
             <button
@@ -345,8 +345,8 @@ export const AdminResourcesSection: React.FC<AdminResourcesSectionProps> = ({
         <AdminLoadingRows rows={4} message="Querying public.resources..." />
       ) : filteredResources.length === 0 ? (
         <AdminEmptyState
-          title="No Learning Resources Recorded"
-          description="Upload worksheets, trading templates, PDFs, or preview links to organize academy learning assets."
+          title="No Learning Resources Yet"
+          description="Upload worksheets, templates, PDFs, or preview links for learners."
         />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-white/10 bg-[#07152B]">
@@ -463,10 +463,10 @@ export const AdminResourcesSection: React.FC<AdminResourcesSectionProps> = ({
                 </div>
                 <div>
                   <h2 id="resource-modal-title" className="text-lg font-bold text-white">
-                    Upload Learning Resource
+                    Upload Resource
                   </h2>
                   <p className="text-xs text-[#94A3B8]">
-                    Enforces public vs private Supabase Storage bucket isolation
+                    Public previews or private member storage
                   </p>
                 </div>
               </div>
@@ -635,7 +635,7 @@ export const AdminResourcesSection: React.FC<AdminResourcesSectionProps> = ({
                     )}
                   </div>
                   <p className="mt-1.5 text-[11px] text-[#94A3B8]">
-                    All file types supported (PDF, Word, Excel, PowerPoint, video, audio, images, CSV, archives, MT4/MT5/Pine scripts &amp; templates).
+                    Supports PDF, documents, spreadsheets, slides, video, audio, images, and chart templates.
                   </p>
                 </div>
               )}

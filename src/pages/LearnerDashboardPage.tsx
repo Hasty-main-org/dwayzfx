@@ -65,9 +65,9 @@ const LEARNER_NAV_ITEMS: {
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'my-courses', label: 'My Courses', icon: BookOpen },
   { id: 'lessons', label: 'Lessons', icon: FileText },
-  { id: 'learning-progress', label: 'Learning Progress', icon: BarChart3 },
+  { id: 'learning-progress', label: 'Progress', icon: BarChart3 },
   { id: 'private-chat', label: 'Private Chat', icon: MessagesSquare },
-  { id: 'learning-resources', label: 'Learning Resources', icon: FolderLock },
+  { id: 'learning-resources', label: 'Resources', icon: FolderLock },
   { id: 'my-profile', label: 'My Profile', icon: User },
 ];
 
@@ -927,7 +927,7 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-[#030B1C] uppercase">
                   <Bell className="h-4 w-4 text-[#D99B13]" aria-hidden="true" />
-                  <span>Payment &amp; Membership Alerts ({unreadNotifications.length})</span>
+                  <span>Account &amp; Payment Alerts ({unreadNotifications.length})</span>
                 </div>
                 <button
                   type="button"
@@ -965,25 +965,24 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
             <div className="space-y-6">
               <div>
                 <h1 className="font-display text-2xl font-bold text-[#030B1C] sm:text-3xl">
-                  Learner Dashboard Overview
+                  Dashboard Overview
                 </h1>
                 <p className="mt-1 text-sm text-[#475569]">
-                  Analyze live TradingView markets alongside your package-isolated cohort chat,
-                  access your active curriculum, and track lesson progress.
+                  Review live charts, join your cohort chat, and continue your lessons.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <div className="rounded-xl border border-[#07152B]/12 bg-white p-5">
-                  <p className="text-xs font-medium text-[#64748B]">Account Approval</p>
+                  <p className="text-xs font-medium text-[#64748B]">Account Status</p>
                   <p className="mt-2 font-mono-tabular text-lg font-bold text-[#030B1C] capitalize">
                     {profile?.approvalStatus ?? 'Approved'}
                   </p>
-                  <p className="mt-1 text-xs text-[#D99B13]">RLS verified</p>
+                  <p className="mt-1 text-xs text-[#D99B13]">Verified member</p>
                 </div>
 
                 <div className="rounded-xl border border-[#07152B]/12 bg-white p-5">
-                  <p className="text-xs font-medium text-[#64748B]">Current Active Package</p>
+                  <p className="text-xs font-medium text-[#64748B]">Active Package</p>
                   <p className="mt-2 truncate font-display text-lg font-bold text-[#030B1C]">
                     {activePackage?.name ??
                       (authorizedCourses.length > 0
@@ -995,7 +994,7 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                       ? `${formatPackagePriceUgx(activePackage.price_ugx)} · ${
                           activeMembership?.status ?? 'active'
                         }`
-                      : 'Contact administrator for assignment'}
+                      : 'No tier assigned yet'}
                   </p>
                 </div>
 
@@ -1010,16 +1009,16 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                 </div>
 
                 <div className="rounded-xl border border-[#07152B]/12 bg-white p-5">
-                  <p className="text-xs font-medium text-[#64748B]">Assigned Chat Room</p>
+                  <p className="text-xs font-medium text-[#64748B]">Chat Room</p>
                   <p className="mt-2 truncate font-display text-lg font-bold text-[#030B1C]">
                     {selectedRoom?.name ?? 'Locked'}
                   </p>
                   <p className="mt-1 text-xs text-[#475569]">
                     {selectedRoom
                       ? selectedRoom.is_locked
-                        ? 'Read-only (locked)'
-                        : 'Live realtime channel'
-                      : 'No room assigned'}
+                        ? 'Read-only'
+                        : 'Live channel'
+                      : 'Not assigned'}
                   </p>
                 </div>
               </div>
@@ -1057,15 +1056,13 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                   className="rounded-xl border border-[#07152B]/12 bg-white p-5 text-left transition-colors hover:border-[#D99B13] cursor-pointer"
                 >
                   <p className="text-xs font-semibold tracking-wider text-[#D99B13] uppercase">
-                    Active Tier &amp; Upgrades
+                    Courses &amp; Upgrades
                   </p>
                   <p className="mt-1 font-display text-lg font-bold text-[#030B1C]">
                     View My Courses
                   </p>
                   <p className="mt-1 text-xs text-[#475569]">
-                    Inspect your current active package curriculum or pay with MTN / Airtel Mobile
-                    Money (instant prompt or manual fallback) to unlock Psychological Course or Full
-                    Course.
+                    Review your active package or upgrade via MTN or Airtel Mobile Money.
                   </p>
                 </button>
 
@@ -1075,13 +1072,13 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                   className="rounded-xl border border-[#07152B]/12 bg-white p-5 text-left transition-colors hover:border-[#D99B13] cursor-pointer"
                 >
                   <p className="text-xs font-semibold tracking-wider text-[#D99B13] uppercase">
-                    Curriculum Workspace
+                    Study Workspace
                   </p>
                   <p className="mt-1 font-display text-lg font-bold text-[#030B1C]">
                     Open Lessons ({totalAccessibleLessons})
                   </p>
                   <p className="mt-1 text-xs text-[#475569]">
-                    Study authorized modules, preview lessons, and protected course resources.
+                    Study modules, preview lessons, and course resources.
                   </p>
                 </button>
               </div>
@@ -1094,21 +1091,19 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
               <div className="rounded-2xl border border-[#07152B]/12 bg-white p-6 sm:p-8 space-y-5">
                 <div>
                   <h1 className="font-display text-2xl font-bold text-[#030B1C]">
-                    My Courses &amp; Active Package
+                    My Courses
                   </h1>
                   <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#475569]">
-                    Your account holds strictly one active package at a time (Free Course,
-                    Psychological Course, or Full Course). Switching packages transitions your
-                    curriculum, resources, and live chat room to the new tier.
+                    Your account holds one active package at a time. Upgrading transitions your
+                    curriculum, resources, and chat room to the new tier.
                   </p>
                 </div>
 
                 {isLoading && !snapshot ? (
-                  <p className="text-sm text-[#64748B]">Loading your course memberships...</p>
+                  <p className="text-sm text-[#64748B]">Loading your courses...</p>
                 ) : activeMemberships.length === 0 && authorizedCourses.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-[#07152B]/25 bg-[#F8FAFC] p-6 text-center text-sm text-[#64748B]">
-                    No active course memberships or enrollments are currently assigned to your
-                    account. Request a course below or contact an administrator.
+                    No active courses assigned yet. Select a tier below or contact an administrator.
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -1234,12 +1229,10 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                     <div>
                       <h2 className="font-display text-xl font-bold text-[#030B1C]">
-                        Available Package Tiers
+                        Upgrade Options
                       </h2>
                       <p className="mt-1 text-xs text-[#475569]">
-                        Pay instantly via MTN Mobile Money or Airtel Money (automated prompt) or
-                        use DWAYZ&apos;s manual merchant code transfer as a fallback. Switching
-                        packages activates your new tier as soon as payment is confirmed.
+                        Pay instantly via MTN or Airtel Mobile Money, or use manual merchant transfer.
                       </p>
                     </div>
                     <span className="font-mono-tabular text-[11px] font-semibold text-[#64748B]">
@@ -1302,10 +1295,10 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                                   )}
                                   <span>
                                     {pendingPay.review_flagged
-                                      ? 'Flagged for Additional Review'
+                                      ? 'Needs Additional Review'
                                       : isPendingLworxPay
-                                        ? 'Awaiting Mobile Money PIN Confirmation'
-                                        : 'Pending Administrator Verification'}
+                                        ? 'Awaiting PIN Confirmation'
+                                        : 'Pending Verification'}
                                   </span>
                                 </p>
                                 <p className="font-mono-tabular">
@@ -1326,8 +1319,8 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                                 ) : (
                                   <p>
                                     {isPendingLworxPay
-                                      ? 'Approve the prompt on your handset or click Check Status to confirm.'
-                                      : 'Access unlocks immediately once verified.'}
+                                      ? 'Approve the prompt on your phone or click Check Status.'
+                                      : 'Access unlocks once verified.'}
                                   </p>
                                 )}
                               </div>
@@ -1422,8 +1415,7 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                     Lessons
                   </h1>
                   <p className="mt-1 max-w-2xl text-sm leading-relaxed text-[#475569]">
-                    Only lessons from your active authorized courses (and published preview lessons)
-                    are returned by PostgreSQL Row Level Security.
+                    Study lessons and preview materials from your active courses.
                   </p>
                 </div>
 
@@ -1447,11 +1439,10 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                 <div className="flex min-h-[220px] flex-col items-center justify-center rounded-xl border border-dashed border-[#07152B]/25 bg-[#030B1C] p-6 text-center text-white">
                   <Lock className="h-7 w-7 text-[#F4BE2C]" aria-hidden="true" />
                   <p className="mt-3 font-display text-lg font-bold">
-                    No Authorized Lessons Available
+                    No Lessons Unlocked
                   </p>
                   <p className="mt-1 max-w-md text-xs leading-relaxed text-[#B8C2D2]">
-                    Lessons unlock automatically once you hold an active course membership or
-                    enrollment and published lessons exist for that course.
+                    Lessons unlock once you hold an active course membership with published content.
                   </p>
                 </div>
               ) : (
@@ -1635,14 +1626,13 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                   Learning Progress
                 </h1>
                 <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#475569]">
-                  Module completion percentages and completed lesson checkpoints synchronized with
-                  PostgreSQL (`lesson_progress`).
+                  Track your completed lessons across active courses.
                 </p>
               </div>
 
               <div className="rounded-xl border border-[#07152B]/12 bg-[#F8FAFC] p-5">
                 <div className="flex items-center justify-between text-xs font-semibold text-[#030B1C]">
-                  <span>Overall Authorized Curriculum Progress</span>
+                  <span>Overall Progress</span>
                   <span className="font-mono-tabular text-[#D99B13]">
                     {completedLessonsCount} / {totalAccessibleLessons} lessons ({completionPct}%)
                   </span>
@@ -1693,11 +1683,10 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
             <div className="space-y-5">
               <div>
                 <h1 className="font-display text-2xl font-bold text-[#030B1C]">
-                  Live TradingView &amp; Package Chat
+                  Live Charts &amp; Chat
                 </h1>
                 <p className="mt-1 text-sm text-[#475569]">
-                  Real-time package discussion strictly isolated by database RLS to your active
-                  membership tier.
+                  Real-time discussion for your active membership tier.
                 </p>
               </div>
 
@@ -1733,18 +1722,16 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
             <div className="rounded-2xl border border-[#07152B]/12 bg-white p-6 sm:p-8 space-y-5">
               <div>
                 <h1 className="font-display text-2xl font-bold text-[#030B1C]">
-                  Private Learning Resources
+                  Learning Resources
                 </h1>
                 <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#475569]">
-                  Authorized workbooks, chart templates, and study guides filtered strictly by
-                  active membership packages and delivered via short-lived Storage signed URLs.
+                  Workbooks, chart templates, and study guides for your active courses.
                 </p>
               </div>
 
               {(snapshot?.resources ?? []).length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[#07152B]/25 bg-[#F8FAFC] p-6 text-center text-sm text-[#64748B]">
-                  No published resources are currently available for your active course
-                  memberships.
+                  No resources available for your active membership yet.
                 </div>
               ) : (
                 <div className="divide-y divide-[#07152B]/10 rounded-xl border border-[#07152B]/12">
@@ -1780,7 +1767,7 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
               )}
 
               <p className="font-mono-tabular text-xs text-[#64748B]">
-                Storage Bucket: {SUPABASE_INTEGRATION_CONTRACTS.storageBuckets.memberResources}
+                Protected downloads ({SUPABASE_INTEGRATION_CONTRACTS.storageBuckets.memberResources})
               </p>
             </div>
           )}

@@ -68,8 +68,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
 
         <div className="mt-8 flex flex-col gap-2 border-t border-white/10 pt-6 text-xs text-[#94A3B8] sm:flex-row sm:items-center sm:justify-between">
           <p>
-            Educational curriculum only. Forex trading carries risk and requires disciplined
-            risk management.
+            Educational use only. Forex trading carries risk and requires strict risk management.
           </p>
           <p className="shrink-0">
             © {new Date().getFullYear()} {BRAND.name}.

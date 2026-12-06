@@ -293,16 +293,16 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
 
     onRequestConfirm({
       title: `Approve Payment & Activate ${pkgLabel}`,
-      description: `Confirm you verified the incoming ${formatPaymentMethodLabel(
+      description: `Confirm incoming ${formatPaymentMethodLabel(
         payment.payment_method
-      )} transfer of ${formatPackagePriceUgx(payment.amount_ugx)} (Transaction ID: ${
+      )} transfer of ${formatPackagePriceUgx(payment.amount_ugx)} (TX ID: ${
         payment.external_reference
-      })? Approving immediately activates ${pkgLabel} for ${learnerLabel} and supersedes any prior active package.`,
-      confirmLabel: 'Confirm & Activate Package',
+      })? Approving activates ${pkgLabel} for ${learnerLabel}.`,
+      confirmLabel: 'Confirm & Activate',
       tone: 'gold',
       showReasonField: true,
       requireReason: false,
-      reasonLabel: 'Finance Verification Notes',
+      reasonLabel: 'Verification Notes',
       initialReason: `Verified incoming ${formatPaymentMethodLabel(
         payment.payment_method
       )} TX ID ${payment.external_reference}.`,
@@ -322,17 +322,17 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
 
   const handleFlagPayment = (payment: PaymentRecordRow) => {
     onRequestConfirm({
-      title: `Flag Payment for Additional Review`,
-      description: `Flag Transaction ID "${payment.external_reference}" (${formatPackagePriceUgx(
+      title: `Flag Payment for Review`,
+      description: `Flag TX ID "${payment.external_reference}" (${formatPackagePriceUgx(
         payment.amount_ugx
-      )}) so the learner is notified while you double-check the merchant statement. Membership remains unchanged.`,
+      )}) to notify the learner while checking the statement.`,
       confirmLabel: 'Flag for Review',
       tone: 'gold',
       showReasonField: true,
       requireReason: true,
-      reasonLabel: 'Review Flag Note',
+      reasonLabel: 'Review Note',
       reasonPlaceholder:
-        'e.g. Transaction ID not yet visible on merchant statement — please verify SMS code.',
+        'e.g. Transaction ID not yet visible — please check SMS code.',
       initialReason: payment.flagged_reason || '',
       onConfirm: async ({ reason }) => {
         await adminFlagManualPayment({
@@ -349,14 +349,14 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
     const pkg = packageMap.get(payment.package_id);
     onRequestConfirm({
       title: `Reject Payment (${pkg?.name ?? 'Course Package'})`,
-      description: `Reject Transaction ID "${payment.external_reference}". The learner will be notified with your reason and no membership changes will be made.`,
+      description: `Reject TX ID "${payment.external_reference}". The learner will see your reason and membership remains unchanged.`,
       confirmLabel: 'Reject Payment',
       tone: 'danger',
       showReasonField: true,
       requireReason: true,
-      reasonLabel: 'Rejection Reason (Shown to Learner)',
+      reasonLabel: 'Rejection Reason',
       reasonPlaceholder:
-        'e.g. No matching incoming deposit found for this Transaction ID or incorrect amount.',
+        'e.g. No matching deposit found or incorrect amount.',
       onConfirm: async ({ reason }) => {
         await adminRejectManualPayment({
           paymentRecordId: payment.id,
@@ -411,9 +411,9 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
   return (
     <div className="space-y-6">
       <AdminSectionHeader
-        eyebrow="Finance & Merchant Operations"
-        title="Mobile Money & LworxPay Payments"
-        description="Monitor automated LworxPay mobile money checkouts, verify manual MTN/Airtel merchant transfers, flag discrepancies, and configure DWAYZ's official merchant codes."
+        eyebrow="Finance & Payments"
+        title="Mobile Money & LworxPay"
+        description="Monitor LworxPay checkouts, verify manual transfers, and configure merchant codes."
         actions={
           <>
             <button
@@ -722,17 +722,15 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
 
                       {learnerNotApproved && (
                         <div className="rounded-xl border border-amber-400/35 bg-amber-950/35 p-3.5 text-xs text-amber-100">
-                          This learner account is currently{' '}
-                          <strong>{learner.approval_status}</strong>. Account approval is
-                          separate from payments—approve the learner account before approving
-                          their paid package.
+                          Learner account is <strong>{learner.approval_status}</strong>. Approve the
+                          account before approving paid packages.
                         </div>
                       )}
 
                       {isSelfPayment && (
                         <div className="rounded-xl border border-red-400/35 bg-red-950/35 p-3.5 text-xs text-red-100">
-                          Administrators cannot verify, flag, or reject their own payment
-                          submissions. Another administrator must review this record.
+                          Admins cannot review their own payment submissions. Another admin must
+                          verify this record.
                         </div>
                       )}
 
@@ -882,12 +880,11 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                         selectedPayment.provider === 'kawrie' ? (
                           <div className="rounded-xl border border-[#F4BE2C]/30 bg-[#030B1C] p-3.5 text-xs text-[#CBD5E1]">
                             <p className="font-semibold text-[#F4BE2C]">
-                              Automated Gateway Settlement ({formatPaymentProviderLabel(selectedPayment.provider)})
+                              Automated Settlement ({formatPaymentProviderLabel(selectedPayment.provider)})
                             </p>
                             <p className="mt-1">
-                              Automated gateway payments settle exclusively via signed webhooks or
-                              provider status verification and cannot be manually approved as a
-                              merchant SMS transfer.
+                              Gateway payments settle automatically via webhook or provider status
+                              check.
                             </p>
                           </div>
                         ) : (
@@ -936,10 +933,10 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
       {activeTab === 'merchants' && (
         <div className="space-y-4">
           <div className="rounded-xl border border-[#F4BE2C]/35 bg-[#07152B] p-4 text-xs leading-relaxed text-[#CBD5E1]">
-            Enter DWAYZ&apos;s official <strong className="text-white">MTN Mobile Money</strong>{' '}
-            and <strong className="text-white">Airtel Money</strong> merchant codes below. No
-            merchant codes are hardcoded in application source files; learners only see channels
-            marked <strong className="text-[#F4BE2C]">Active</strong> with a valid merchant code.
+            Configure active <strong className="text-white">MTN Mobile Money</strong> and{' '}
+            <strong className="text-white">Airtel Money</strong> merchant codes. Only{' '}
+            <strong className="text-[#F4BE2C]">Active</strong> channels with valid codes appear to
+            learners.
           </div>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

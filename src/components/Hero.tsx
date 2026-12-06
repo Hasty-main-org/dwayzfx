@@ -59,14 +59,12 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
               </h2>
 
               <p className="mt-4 text-[clamp(1.15rem,2.4vw,1.45rem)] font-semibold tracking-tight text-[#E2E8F0] leading-snug text-balance">
-                Master the art of Forex trading.
+                Disciplined Forex Education
               </p>
 
               <p className="mt-4 max-w-lg text-base leading-relaxed text-[#B8C2D2] sm:text-lg">
-                Structured Forex trading education in Uganda built around market knowledge,
-                Forex trading psychology, and trading discipline and risk management—designed
-                to develop consistent, independent thinking rather than reliance on hype or
-                signals.
+                Practical Forex trading education in Uganda focused on market structure, Forex
+                trading psychology, and trading discipline and risk management.
               </p>
 
               <div className="mt-9 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">

@@ -127,23 +127,23 @@ function mapSupabaseAuthError(err: SupabaseAuthErrorInput, fallback: string): st
   const normalized = rawMessage.toLowerCase();
 
   if (normalized.includes('invalid login credentials') || code === 'invalid_credentials') {
-    return 'Invalid email address or password. Please check your credentials and try again.';
+    return 'Invalid email or password. Please try again.';
   }
   if (normalized.includes('email not confirmed') || code === 'email_not_confirmed') {
-    return 'Please verify your email address using the confirmation link in your inbox before signing in.';
+    return 'Verify your email using the link in your inbox before signing in.';
   }
   if (
     normalized.includes('user already registered') ||
     code === 'user_already_exists' ||
     code === 'email_exists'
   ) {
-    return 'An account with this email address is already registered. Please sign in or reset your password.';
+    return 'This email is already registered. Sign in or reset your password.';
   }
   if (
     code === 'over_email_send_rate_limit' ||
     normalized.includes('email rate limit')
   ) {
-    return 'Verification email delivery is temporarily unavailable because the email sending quota was reached. Please wait a few minutes and try again, or contact support.';
+    return 'Email sending limit reached. Please wait a few minutes and try again.';
   }
   if (
     code === 'over_request_rate_limit' ||
@@ -158,7 +158,7 @@ function mapSupabaseAuthError(err: SupabaseAuthErrorInput, fallback: string): st
     normalized.includes('different from the old password') ||
     code === 'same_password'
   ) {
-    return 'Your new password must be different from your previous password.';
+    return 'New password must differ from your previous password.';
   }
   if (
     normalized.includes('expired') ||
@@ -166,7 +166,7 @@ function mapSupabaseAuthError(err: SupabaseAuthErrorInput, fallback: string): st
     normalized.includes('otp') ||
     code === 'otp_expired'
   ) {
-    return 'This verification or reset link has expired or is invalid. Please request a new one.';
+    return 'This verification or reset link has expired. Please request a new one.';
   }
   return rawMessage || fallback;
 }
@@ -251,7 +251,7 @@ function parseInitialUrlAuthSignals(): ParsedUrlAuthSignals {
       notice: {
         type: 'success',
         message:
-          'Your email address has been verified. Your account remains subject to administrator approval before full LMS access opens.',
+          'Email verified. Your account awaits administrator approval before portal access unlocks.',
       },
       isRecovery: false,
       shouldCleanParams: Boolean(tokenHash),
@@ -666,7 +666,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         requiresApproval: true,
         requiresEmailVerification: false,
         message:
-          'Your learner registration has been created with pending approval status. An academy administrator must approve your account before full LMS access opens.',
+          'Registration created. An administrator must approve your account before portal access opens.',
       };
     }
 
@@ -675,7 +675,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       requiresApproval: true,
       requiresEmailVerification: true,
       message:
-        'Check your inbox to confirm your email address. Once verified, sign in—your account will remain pending administrator approval before learning modules unlock.',
+        'Check your inbox to confirm your email. After verification, your account awaits administrator approval.',
     };
   };
 

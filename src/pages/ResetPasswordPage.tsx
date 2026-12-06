@@ -90,11 +90,11 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
 
   const nextAuthorizedLabel =
     accessState === 'admin'
-      ? 'Open Administrator Console'
+      ? 'Open Admin Console'
       : accessState === 'approved_learner'
-        ? 'Open Learner Dashboard'
+        ? 'Open Learner Portal'
         : accessState === 'anonymous'
-          ? 'Go to Member Login'
+          ? 'Go to Login'
           : 'View Account Status';
 
   return (
@@ -102,13 +102,13 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
       {isLoading ? (
         <div className="space-y-3 py-6">
           <p className="text-xs font-semibold tracking-[0.16em] text-[#F4BE2C] uppercase">
-            Verifying Recovery Link
+            Verifying Link
           </p>
           <h2 className="font-display text-2xl font-bold text-white">
-            Validating Password Reset Session...
+            Checking Reset Session...
           </h2>
           <p className="text-sm text-[#B8C2D2]">
-            Checking your recovery token with Supabase Authentication.
+            Validating your recovery link.
           </p>
         </div>
       ) : submitState?.ok ? (
@@ -122,7 +122,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
                 Password Updated
               </p>
               <h2 className="mt-1 font-display text-2xl font-bold text-white">
-                Your New Password Is Saved
+                Password Saved
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-[#B8C2D2]">
                 {submitState.message}
@@ -149,15 +149,15 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
             </div>
             <div>
               <p className="text-xs font-semibold tracking-[0.16em] text-[#F4BE2C] uppercase">
-                Recovery Link Required
+                Link Expired
               </p>
               <h2 className="mt-1 font-display text-2xl font-bold text-white">
-                Reset Link Invalid or Expired
+                Reset Link Invalid
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-[#B8C2D2]">
                 {authNotice?.type === 'error'
                   ? authNotice.message
-                  : 'To set a new password, open the recovery link sent to your email address or request a fresh reset link.'}
+                  : 'Open the recovery link sent to your email or request a new one.'}
               </p>
             </div>
           </div>
@@ -171,7 +171,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
               }}
               className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-6 py-3 text-sm font-bold text-[#030B1C] transition-colors hover:bg-[#D99B13] whitespace-nowrap cursor-pointer"
             >
-              <span>Request New Reset Link</span>
+              <span>Request Reset Link</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
             <button
@@ -182,7 +182,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
               }}
               className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-white/20 bg-[#030B1C] px-5 py-3 text-sm font-semibold text-white transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] whitespace-nowrap cursor-pointer"
             >
-              Return to Login
+              Back to Login
             </button>
           </div>
         </div>
@@ -190,13 +190,13 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
         <form onSubmit={handleSubmit} noValidate className="space-y-5">
           <div>
             <p className="text-xs font-semibold tracking-[0.16em] text-[#F4BE2C] uppercase">
-              {isPasswordRecovery ? 'Recovery Session Active' : 'Authenticated Password Update'}
+              {isPasswordRecovery ? 'Recovery Active' : 'Update Password'}
             </p>
             <h2 className="mt-1 font-display text-2xl font-bold text-white sm:text-[28px]">
-              Choose a New Password
+              Set New Password
             </h2>
             <p className="mt-1.5 text-sm text-[#B8C2D2]">
-              Enter and confirm your new DWAYZ Forex Academy password below.
+              Enter and confirm your new password below.
             </p>
           </div>
 

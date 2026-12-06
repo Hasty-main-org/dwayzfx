@@ -39,9 +39,9 @@ export const AdminSettingsSection: React.FC<AdminSettingsSectionProps> = ({
   return (
     <div className="space-y-6">
       <AdminSectionHeader
-        eyebrow="Security & Governance"
+        eyebrow="Security"
         title="Platform Settings"
-        description="Inspect your active administrator session and manage password recovery."
+        description="Manage your administrator profile and password."
       />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
@@ -52,9 +52,9 @@ export const AdminSettingsSection: React.FC<AdminSettingsSectionProps> = ({
               <UserCheck className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-white">Administrator Profile</h2>
+              <h2 className="text-base font-bold text-white">Admin Profile</h2>
               <p className="text-xs text-[#94A3B8]">
-                Authenticated via Supabase Auth and verified in public.profiles.
+                Active administrator session.
               </p>
             </div>
           </div>
@@ -146,15 +146,14 @@ export const AdminSettingsSection: React.FC<AdminSettingsSectionProps> = ({
                 <CreditCard className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-white">Merchant Payment Codes</h2>
+                <h2 className="text-base font-bold text-white">Merchant Codes</h2>
                 <p className="text-xs text-[#94A3B8]">
-                  Manage MTN Mobile Money &amp; Airtel Money merchant numbers.
+                  MTN Mobile Money &amp; Airtel Money settings.
                 </p>
               </div>
             </div>
             <p className="text-xs leading-relaxed text-[#CBD5E1]">
-              Configure DWAYZ&apos;s official merchant codes, account names, and payment
-              instructions shown to learners on their package upgrade flow.
+              Configure merchant codes, account names, and instructions shown during checkout.
             </p>
             <button
               type="button"

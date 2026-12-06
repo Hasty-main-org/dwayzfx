@@ -275,8 +275,8 @@ export const AdminCourseSection: React.FC<AdminCourseSectionProps> = ({
     onRequestConfirm({
       title: archiving ? `Archive "${course.title}"` : `Restore "${course.title}"`,
       description: archiving
-        ? 'Archiving unpublishes this course from the learner catalog while preserving all historical enrollments, modules, lessons, and learner progress (courses are never deleted).'
-        : 'Restoring moves this course back into draft state so you can review and publish it again.',
+        ? 'Archiving hides this course from learners while preserving all enrollments and progress.'
+        : 'Restoring moves this course back to draft status.',
       confirmLabel: archiving ? 'Archive Course' : 'Restore as Draft',
       tone: archiving ? 'danger' : 'gold',
       onConfirm: async () => {
@@ -433,9 +433,9 @@ export const AdminCourseSection: React.FC<AdminCourseSectionProps> = ({
   return (
     <div className="space-y-6">
       <AdminSectionHeader
-        eyebrow="Curriculum & Package Catalog"
-        title="Courses & Membership Packages"
-        description="Manage DWAYZ Forex Academy courses and configure membership package tiers, pricing (UGX), and included course entitlements."
+        eyebrow="Catalog"
+        title="Courses & Packages"
+        description="Manage courses, package tiers, UGX pricing, and course access."
         actions={
           <>
             <button
@@ -540,8 +540,8 @@ export const AdminCourseSection: React.FC<AdminCourseSectionProps> = ({
           title="No Courses Found"
           description={
             courses.length === 0
-              ? 'Create your first DWAYZ Forex Academy course to organize modules, lessons, and learner enrollments.'
-              : 'No courses matched your current filter or search query.'
+              ? 'Create your first course to organize modules, lessons, and enrollments.'
+              : 'No courses match this filter.'
           }
           action={
             courses.length === 0 ? (
@@ -821,7 +821,7 @@ export const AdminCourseSection: React.FC<AdminCourseSectionProps> = ({
                     {editingCourse ? `Edit Course: ${editingCourse.title}` : 'Create New Course'}
                   </h2>
                   <p className="text-xs text-[#94A3B8]">
-                    Persisted directly to public.courses
+                    Saved to academy courses
                   </p>
                 </div>
               </div>
@@ -1038,7 +1038,7 @@ export const AdminCourseSection: React.FC<AdminCourseSectionProps> = ({
                     {editingPkg ? `Edit Package: ${editingPkg.name}` : 'Create Membership Package'}
                   </h2>
                   <p className="text-xs text-[#94A3B8]">
-                    Persisted directly to public.membership_packages
+                    Saved to membership packages
                   </p>
                 </div>
               </div>

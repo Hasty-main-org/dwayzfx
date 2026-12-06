@@ -459,18 +459,17 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
           <form onSubmit={(e) => void handleStartAutomatedPay(e)} className="mt-5 space-y-5">
             <div className="rounded-xl border border-white/10 bg-[#07152B] p-4 text-xs leading-relaxed text-[#CBD5E1]">
               <p className="font-semibold text-white">
-                How Instant Mobile Money Works (LworxPay)
+                How Instant Mobile Money Works
               </p>
               <p className="mt-1">
-                Select MTN or Airtel and enter your phone number. A payment PIN prompt is sent
-                directly to your handset, and your course package unlocks automatically as soon
-                as confirmation completes.
+                Choose MTN or Airtel and enter your number. Approve the PIN prompt on your phone to
+                unlock your package automatically.
               </p>
             </div>
 
             <div>
               <p className="text-xs font-semibold text-[#CBD5E1]">
-                1. Choose Mobile Money Network
+                1. Select Network
               </p>
               <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {(
@@ -529,7 +528,7 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
                 className="flex items-center gap-1.5 text-xs font-semibold text-[#CBD5E1]"
               >
                 <Phone className="h-3.5 w-3.5 text-[#F4BE2C]" aria-hidden="true" />
-                <span>2. Enter Mobile Money Phone Number *</span>
+                <span>2. Mobile Money Number *</span>
               </label>
               <input
                 id="lworxpay-phone"
@@ -546,11 +545,11 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
               />
               {phoneInspection.valid ? (
                 <p className="mt-1.5 font-mono-tabular text-[11px] text-emerald-300">
-                  Validated number: {phoneInspection.normalized}
+                  Valid: {phoneInspection.normalized}
                 </p>
               ) : (
                 <p className="mt-1.5 text-[11px] text-[#94A3B8]">
-                  Enter a Ugandan MTN or Airtel number (+2567XXXXXXXX or 07XXXXXXXX).
+                  Ugandan MTN or Airtel number (+2567XXXXXXXX or 07XXXXXXXX).
                 </p>
               )}
 
@@ -593,7 +592,7 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
 
             <div className="border-t border-white/10 pt-4 text-center space-y-2">
               <p className="text-[11px] text-[#94A3B8]">
-                Prefer paying via merchant code and submitting your SMS Transaction ID?
+                Prefer paying manually via merchant code?
               </p>
               <button
                 type="button"
@@ -603,8 +602,8 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
               >
                 <span>
                   {hasActiveManualMerchant
-                    ? 'Use Manual MTN / Airtel Merchant Transfer (Fallback)'
-                    : 'View Manual MTN / Airtel Payment Option'}
+                    ? 'Use Manual Merchant Code'
+                    : 'Manual MTN / Airtel Option'}
                 </span>
               </button>
             </div>
@@ -621,14 +620,14 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-white">
-                    Approve the PIN Prompt on Your Phone
+                    Approve PIN Prompt
                   </h3>
                   <p className="text-xs text-[#CBD5E1]">
                     Check{' '}
                     <span className="font-mono-tabular font-semibold text-[#F4BE2C]">
                       {automatedState.payerPhone}
                     </span>{' '}
-                    and enter your Mobile Money PIN to complete payment.
+                    and enter your Mobile Money PIN.
                   </p>
                 </div>
               </div>
@@ -667,8 +666,8 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
               <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#030B1C] px-3 py-2 text-[11px] text-[#94A3B8]">
                 <span>
                   {pollCount >= MAX_AUTO_POLLS
-                    ? 'Auto-check paused — click Check Status Now if you just approved.'
-                    : 'Automatically listening for LworxPay confirmation...'}
+                    ? 'Auto-check paused — click Check Status if approved.'
+                    : 'Waiting for payment confirmation...'}
                 </span>
                 {lastCheckedAt && (
                   <span className="font-mono-tabular shrink-0">
@@ -700,7 +699,7 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
                   aria-hidden="true"
                 />
                 <span>
-                  {isCheckingStatus ? 'Checking Gateway...' : 'Check Status Now'}
+                  {isCheckingStatus ? 'Checking...' : 'Check Status'}
                 </span>
               </button>
 
@@ -710,7 +709,7 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
                 onClick={() => void handleCancelCheckout()}
                 className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-red-400/35 bg-red-950/35 px-4 py-2 text-xs font-semibold text-red-200 hover:bg-red-500 hover:text-white disabled:opacity-50 cursor-pointer"
               >
-                {isCancelling ? 'Cancelling...' : 'Cancel Checkout'}
+                {isCancelling ? 'Cancelling...' : 'Cancel'}
               </button>
             </div>
 
@@ -720,7 +719,7 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
               onClick={() => void handleSwitchToManualFallback()}
               className="inline-flex min-h-[38px] w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#07152B] px-4 py-2 text-xs font-semibold text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white cursor-pointer"
             >
-              <span>Switch to Manual Merchant Code Payment (Fallback)</span>
+              <span>Switch to Manual Merchant Code</span>
             </button>
           </div>
         )}
@@ -735,10 +734,10 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-white">
-                    Payment Verified · Course Access Unlocked
+                    Payment Verified · Unlocked
                   </h3>
                   <p className="text-xs text-emerald-100">
-                    Your {targetPackage.name} membership is active and confirmed in the database.
+                    Your {targetPackage.name} membership is now active.
                   </p>
                 </div>
               </div>
@@ -782,7 +781,7 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
                 className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-4 py-2.5 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] cursor-pointer"
               >
                 <MessagesSquare className="h-4 w-4" aria-hidden="true" />
-                <span>Open Learning Portal &amp; Course Chat</span>
+                <span>Open Portal &amp; Chat</span>
               </button>
               <button
                 type="button"
@@ -808,20 +807,20 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
                   <h3 className="text-base font-bold text-white capitalize">
                     Payment{' '}
                     {automatedState.verificationStatus === 'reversed'
-                      ? 'Reversed / Refunded'
+                      ? 'Reversed'
                       : automatedState.providerStatus === 'expired'
                         ? 'Expired'
                         : automatedState.verificationStatus === 'cancelled'
                           ? 'Cancelled'
-                          : 'Did Not Complete'}
+                          : 'Failed'}
                   </h3>
                   <p className="text-xs leading-relaxed text-red-100">
                     {automatedState.failureReason ||
                       (automatedState.verificationStatus === 'reversed'
-                        ? 'This payment was reversed or refunded by the mobile money provider, and course access has been revoked.'
+                        ? 'This payment was reversed and course access was revoked.'
                         : automatedState.verificationStatus === 'cancelled'
-                          ? 'You cancelled this checkout before mobile money confirmation.'
-                          : 'The mobile money payment prompt was declined, timed out, or failed.')}
+                          ? 'Checkout was cancelled before confirmation.'
+                          : 'The mobile money prompt timed out or failed.')}
                   </p>
                 </div>
               </div>
@@ -847,7 +846,7 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
                 className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-4 py-2.5 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] cursor-pointer"
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                <span>Try Instant Mobile Money Prompt Again</span>
+                <span>Try Instant Pay Again</span>
               </button>
 
               <button
@@ -856,7 +855,7 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
                 className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-[#07152B] px-4 py-2 text-xs font-semibold text-white hover:border-[#F4BE2C] cursor-pointer"
               >
                 <ShieldCheck className="h-4 w-4 text-[#F4BE2C]" aria-hidden="true" />
-                <span>Pay via Manual Merchant Code (Fallback)</span>
+                <span>Use Manual Merchant Code</span>
               </button>
             </div>
           </div>

@@ -55,60 +55,60 @@ export const LEARNING_PATH_STAGES: LearningStage[] = [
   {
     step: '01',
     title: 'Forex Foundations',
-    summary: 'Currency pairs, market sessions, pips, spreads, and how global foreign exchange operates.',
+    summary: 'Currency pairs, sessions, pips, spreads, and market mechanics.',
     courseId: 'forex-foundations',
   },
   {
     step: '02',
     title: 'Chart Fundamentals',
-    summary: 'Reading price axes, timeframes, scaling, and setting up a clean analytical workspace.',
+    summary: 'Timeframe hierarchy, scaling, and clean chart setup.',
     courseId: 'chart-fundamentals',
   },
   {
     step: '03',
     title: 'Candlestick Analysis',
-    summary: 'Interpreting open, high, low, and close price behaviour alongside rejection wicks and momentum.',
+    summary: 'OHLC structure, rejection wicks, and momentum context.',
     courseId: 'candlestick-analysis',
   },
   {
     step: '04',
     title: 'Market Structure',
-    summary: 'Identifying swing highs, swing lows, trend continuation, breaks of structure, and shifts in order flow.',
+    summary: 'Swing highs, lows, trends, and structural shifts.',
     courseId: 'market-structure',
   },
   {
     step: '05',
     title: 'Support & Resistance',
-    summary: 'Mapping horizontal key levels, historical reaction zones, and role reversals with clarity.',
+    summary: 'Key horizontal zones, reactions, and level flips.',
     courseId: 'support-resistance',
   },
   {
     step: '06',
     title: 'Supply & Demand',
-    summary: 'Understanding institutional imbalance zones where strong buying or selling pressure originated.',
+    summary: 'Institutional imbalance zones and directional origin points.',
     courseId: 'supply-demand',
   },
   {
     step: '07',
     title: 'Fair Value Gaps',
-    summary: 'Spotting three-candle displacement inefficiencies and assessing price rebalancing behaviour.',
+    summary: 'Three-candle imbalances and price rebalancing behaviour.',
     courseId: 'fair-value-gaps',
   },
   {
     step: '08',
     title: 'Trade Planning',
-    summary: 'Combining higher-timeframe bias, entry triggers, invalidation levels, and predefined targets.',
+    summary: 'Bias, entry triggers, invalidation levels, and clear targets.',
   },
   {
     step: '09',
     title: 'Risk Management',
-    summary: 'Position sizing formulas, fixed fractional risk, drawdown limits, and risk-to-reward discipline.',
+    summary: 'Position sizing, fixed risk limits, and drawdown control.',
     courseId: 'risk-management',
   },
   {
     step: '10',
     title: 'Trading Psychology',
-    summary: 'Cultivating patience, emotional neutrality, routine review habits, and rule adherence.',
+    summary: 'Patience, emotional control, journaling, and rule discipline.',
     courseId: 'trading-psychology',
   },
 ];
@@ -122,13 +122,13 @@ export const COURSES: CourseItem[] = [
     featured: true,
     diagram: 'foundations',
     description:
-      'Build a solid grasp of currency pairs, base and quote mechanics, trading sessions, pips, spreads, and leverage fundamentals.',
-    studyFocus: 'Understand the structure and terminology of global currency markets before placing any chart study.',
+      'Learn currency pairs, trading sessions, pips, spreads, and responsible leverage basics.',
+    studyFocus: 'Master global currency market terminology before analysing live charts.',
     topics: [
-      'Major, minor, and cross currency pairs',
-      'Pip values, lot sizing, and spread mechanics',
-      'Sydney, Tokyo, London, and New York sessions',
-      'Bid, ask, margin, and responsible leverage awareness',
+      'Major, minor, and cross pairs',
+      'Pip values, lot size, and spreads',
+      'Sydney, Tokyo, London, and NY sessions',
+      'Bid, ask, margin, and leverage',
     ],
   },
   {
@@ -138,13 +138,13 @@ export const COURSES: CourseItem[] = [
     level: 'Foundation',
     diagram: 'charts',
     description:
-      'Learn how price charts display time and value, compare chart types, and navigate multi-timeframe analysis cleanly.',
-    studyFocus: 'Establish clutter-free charting habits and top-down timeframe alignment.',
+      'Compare chart types, configure clean workspaces, and align multiple timeframes.',
+    studyFocus: 'Build clutter-free charting habits with clear top-down alignment.',
     topics: [
-      'Line, bar, and candlestick chart comparison',
-      'Timeframe hierarchy: Monthly, Weekly, Daily, H4, H1',
-      'Price scales, session separators, and clean layouts',
-      'Avoiding indicator overload and visual noise',
+      'Line, bar, and candlestick charts',
+      'Monthly to H1 timeframe hierarchy',
+      'Price scales and clean chart layouts',
+      'Eliminating indicator noise',
     ],
   },
   {
@@ -155,13 +155,13 @@ export const COURSES: CourseItem[] = [
     featured: true,
     diagram: 'candlesticks',
     description:
-      'Read buyer and seller intent through candle bodies, upper and lower wicks, engulfing formations, and contextual placement.',
-    studyFocus: 'Interpret individual and multi-candle formations within market context rather than memorising isolated patterns.',
+      'Read buyer and seller intent through candle bodies, wicks, and chart location.',
+    studyFocus: 'Interpret candlestick formations in structural context—not isolation.',
     topics: [
-      'Anatomy of OHLC candlesticks and wick rejection',
-      'Momentum expansion versus indecision candles',
-      'Bullish and bearish engulfing patterns in context',
-      'Why location on the chart matters more than shape alone',
+      'OHLC anatomy and wick rejection',
+      'Momentum vs indecision candles',
+      'Bullish and bearish engulfing patterns',
+      'Why chart location beats shape alone',
     ],
   },
   {
@@ -172,13 +172,13 @@ export const COURSES: CourseItem[] = [
     featured: true,
     diagram: 'structure',
     description:
-      'Map uptrends, downtrends, and ranges objectively using swing points, breaks of structure, and structural shifts.',
-    studyFocus: 'Develop an objective framework for identifying trend direction and structural transitions.',
+      'Map uptrends, downtrends, and ranges objectively using swing points and structure breaks.',
+    studyFocus: 'Follow an objective framework for trend direction and structural shifts.',
     topics: [
       'Higher highs, higher lows, lower highs, lower lows',
-      'Identifying valid swing points across timeframes',
+      'Valid swing points across timeframes',
       'Break of Structure (BOS) vs Change of Character',
-      'Navigating consolidation and range boundaries',
+      'Consolidation and range boundaries',
     ],
   },
   {
@@ -188,13 +188,13 @@ export const COURSES: CourseItem[] = [
     level: 'Technical Analysis',
     diagram: 'support-resistance',
     description:
-      'Draw high-clarity horizontal zones rather than arbitrary lines, and study how broken levels transition into new barriers.',
-    studyFocus: 'Focus on major inflection zones that attract repeated market reaction.',
+      'Mark key horizontal zones and study how broken levels flip into new barriers.',
+    studyFocus: 'Prioritise major inflection zones with proven market reactions.',
     topics: [
-      'Distinguishing major key levels from minor noise',
-      'Drawing horizontal zones using wicks and bodies',
-      'Support-turned-resistance and resistance-turned-support',
-      'False breakouts and liquidity sweeps around key highs/lows',
+      'Major key levels vs minor noise',
+      'Drawing horizontal zones cleanly',
+      'Support and resistance role reversals',
+      'False breakouts and liquidity sweeps',
     ],
   },
   {
@@ -204,13 +204,13 @@ export const COURSES: CourseItem[] = [
     level: 'Technical Analysis',
     diagram: 'supply-demand',
     description:
-      'Examine zones of strong directional departure, base formations, and how unmitigated orders influence returning price.',
-    studyFocus: 'Identify clean origin zones of aggressive price movement with strict zone-quality criteria.',
+      'Spot strong directional origin zones and evaluate how price reacts on return.',
+    studyFocus: 'Filter high-quality imbalance zones using strict departure rules.',
     topics: [
-      'Rally-Base-Rally and Drop-Base-Drop structures',
-      'Evaluating departure strength and fresh vs tested zones',
-      'Refining zones from higher to lower timeframes',
-      'Combining supply and demand with overall trend bias',
+      'Rally-Base-Rally and Drop-Base-Drop',
+      'Fresh vs tested zone quality',
+      'Higher-to-lower timeframe zone refinement',
+      'Aligning zones with trend bias',
     ],
   },
   {
@@ -220,13 +220,13 @@ export const COURSES: CourseItem[] = [
     level: 'Technical Analysis',
     diagram: 'fvg',
     description:
-      'Recognise three-candle price imbalances created by rapid displacement and study how price often rebalances inefficient ranges.',
-    studyFocus: 'Understand fair value gaps as structural context tools—never as standalone blind entries.',
+      'Identify three-candle price imbalances caused by rapid displacement and rebalancing.',
+    studyFocus: 'Use fair value gaps for structural context—never as blind entries.',
     topics: [
-      'Three-candle imbalance anatomy (BISI and SIBI)',
-      'Displacement quality and volume context',
+      'Three-candle imbalance anatomy (BISI & SIBI)',
+      'Displacement quality and context',
       'Consequent encroachment and partial fills',
-      'Integrating gaps with market structure and key levels',
+      'Confluence with market structure',
     ],
   },
   {
@@ -237,13 +237,13 @@ export const COURSES: CourseItem[] = [
     featured: true,
     diagram: 'risk',
     description:
-      'Protect trading capital through exact position sizing, fixed percentage risk, stop-loss placement, and realistic expectancy math.',
-    studyFocus: 'Make capital preservation the cornerstone of every trading decision.',
+      'Protect capital with exact position sizing, fixed risk limits, and expectancy math.',
+    studyFocus: 'Make capital preservation the foundation of every trading decision.',
     topics: [
-      'Fixed percentage risk per position (0.5%–1% models)',
-      'Calculating lot sizes from stop-loss distance',
-      'Risk-to-reward ratios and win-rate expectancy',
-      'Managing losing streaks and daily drawdown rules',
+      'Fixed fractional risk (0.5%–1% models)',
+      'Lot sizing from stop-loss distance',
+      'Risk-to-reward and win-rate expectancy',
+      'Losing streaks and daily drawdown limits',
     ],
   },
   {
@@ -253,13 +253,13 @@ export const COURSES: CourseItem[] = [
     level: 'Execution & Mindset',
     diagram: 'psychology',
     description:
-      'Build the patience, emotional awareness, and rule-based routine required to execute sound analysis consistently over time.',
-    studyFocus: 'Bridge the gap between knowing what to do and executing calmly under live market conditions.',
+      'Build patience, emotional neutrality, and rule-based routines for consistent execution.',
+    studyFocus: 'Bridge technical knowledge and calm execution under live conditions.',
     topics: [
-      'Recognising FOMO, revenge trading, and hesitation',
-      'Developing a repeatable pre-market study routine',
-      'Objective trade journaling and self-evaluation',
-      'Thinking in probabilities across large sample sizes',
+      'Overcoming FOMO, hesitation, and revenge trading',
+      'Repeatable pre-market study routines',
+      'Objective journaling and self-review',
+      'Thinking in probabilities',
     ],
   },
 ];
@@ -269,53 +269,53 @@ export const WHY_DWAYZ_PILLARS = [
     number: '01',
     title: 'Structured Learning',
     description:
-      'Every concept builds logically on the previous one—moving from foundational market mechanics to disciplined execution without skipping steps.',
+      'Concepts build step by step from market foundations to disciplined execution.',
   },
   {
     number: '02',
     title: 'Practical Knowledge',
     description:
-      'Lessons focus on real price behaviour, clear chart reading, and repeatable analytical frameworks instead of vague promises or overcomplicated indicators.',
+      'Focus on real price action and repeatable frameworks over hype or indicator clutter.',
   },
   {
     number: '03',
     title: 'Risk Awareness',
     description:
-      'Capital protection comes first. Learners study position sizing, invalidation, and drawdown control alongside technical analysis from the start.',
+      'Position sizing, invalidation, and drawdown control come before every trade idea.',
   },
   {
     number: '04',
     title: 'Discipline & Consistency',
     description:
-      'Long-term growth relies on patience, structured review, and adherence to a written plan rather than impulsive reactions to market movement.',
+      'Steady growth through patience, review habits, and strict adherence to a plan.',
   },
 ] as const;
 
 export const ABOUT_PHILOSOPHY = [
   {
-    title: 'Education before speculation',
+    title: 'Education First',
     description:
-      'Understanding how markets move, why liquidity shifts, and what defines risk must always precede risking real capital.',
+      'Understand market mechanics, liquidity, and risk before committing real capital.',
   },
   {
-    title: 'Discipline before emotion',
+    title: 'Discipline Over Emotion',
     description:
-      'Consistent execution stems from predefined rules, written checklists, and calm decision-making rather than impulse or excitement.',
+      'Rely on written checklists and clear rules rather than impulse or excitement.',
   },
   {
-    title: 'Risk awareness',
+    title: 'Risk Awareness',
     description:
-      'Every setup carries uncertainty. Respecting stop-loss boundaries and sizing positions conservatively keeps learners in the game long enough to improve.',
+      'Every trade carries risk. Strict stop-losses and conservative sizing protect longevity.',
   },
   {
     title: 'Patience',
     description:
-      'Waiting for alignment across structure, key levels, and risk criteria is an active skill that protects both capital and focus.',
+      'Waiting for aligned structure and risk criteria protects both capital and focus.',
   },
   {
-    title: 'Continuous learning',
+    title: 'Continuous Learning',
     description:
-      'Markets evolve and personal habits require constant review. Progress comes from deliberate study, evaluation, and steady refinement.',
+      'Consistent review, chart practice, and self-evaluation drive steady improvement.',
   },
 ] as const;
 
@@ -323,27 +323,27 @@ export const ABOUT_APPROACH_STEPS = [
   {
     step: '01',
     label: 'Learn',
-    description: 'Study core concepts clearly through structured modules and clean chart examples.',
+    description: 'Study core concepts through structured modules and clean charts.',
   },
   {
     step: '02',
     label: 'Understand',
-    description: 'Connect the reasoning behind price behaviour, market structure, and risk mechanics.',
+    description: 'Grasp the logic behind price movement, structure, and risk.',
   },
   {
     step: '03',
     label: 'Practice',
-    description: 'Apply concepts in historical chart markup and simulated observation without financial pressure.',
+    description: 'Mark historical charts and rehearse setups without financial pressure.',
   },
   {
     step: '04',
     label: 'Evaluate',
-    description: 'Review marked charts, check rule adherence, and identify recurring strengths or errors.',
+    description: 'Audit your marked charts against your checklist to spot errors.',
   },
   {
     step: '05',
     label: 'Improve',
-    description: 'Refine execution habits step by step through patient feedback and disciplined repetition.',
+    description: 'Refine execution habits steadily through feedback and repetition.',
   },
 ] as const;
 
@@ -351,73 +351,73 @@ export const RESOURCE_CATEGORIES: ResourceCategory[] = [
   {
     id: 'forex-notes',
     title: 'Forex Notes',
-    subtitle: 'Structured Concept Summaries',
+    subtitle: 'Core Concept Summaries',
     description:
-      'Concise study notes designed to reinforce core definitions, session overlaps, and foundational price-action principles.',
+      'Concise study notes covering currency definitions, trading sessions, and market structure.',
     highlights: [
-      'Currency pair structure and pip calculation notes',
-      'Trading session timing and volatility characteristics',
-      'Market structure definitions and swing-point rules',
+      'Currency pairs and pip math',
+      'Session timing and volatility',
+      'Swing-point and structure rules',
     ],
   },
   {
     id: 'chart-illustrations',
     title: 'Chart Illustrations',
-    subtitle: 'Visual Price-Action Diagrams',
+    subtitle: 'Price-Action Diagrams',
     description:
-      'Clean annotated schematics demonstrating candlestick anatomy, structural breaks, supply and demand zones, and fair value gaps.',
+      'Clean schematics illustrating candlestick anatomy, structure breaks, and key zones.',
     highlights: [
-      'Bullish vs bearish structural transition schematics',
-      'Support-to-resistance polarity shift diagrams',
-      'Three-candle fair value gap formation reference',
+      'Bullish and bearish structure shifts',
+      'Support-to-resistance role reversals',
+      'Fair value gap formations',
     ],
   },
   {
     id: 'trading-checklists',
     title: 'Trading Checklists',
-    subtitle: 'Pre-Session & Pre-Trade Discipline',
+    subtitle: 'Pre-Trade Discipline',
     description:
-      'Step-by-step verification prompts that help learners slow down, check higher-timeframe alignment, and confirm risk rules.',
+      'Step-by-step verification prompts to confirm bias, key levels, and risk limits.',
     highlights: [
-      'Higher-timeframe bias & key-level confirmation',
-      'Invalidation level and stop-loss placement check',
-      'Emotional readiness & news-calendar awareness',
+      'Higher-timeframe bias & key levels',
+      'Stop-loss and invalidation check',
+      'Emotional readiness & news check',
     ],
   },
   {
     id: 'risk-management',
     title: 'Risk Management',
-    subtitle: 'Capital Preservation Frameworks',
+    subtitle: 'Capital Preservation',
     description:
-      'Educational guides and reference tables explaining fixed fractional risk, lot-size math, and drawdown recovery realities.',
+      'Guides and tables explaining fixed fractional risk, lot sizing, and drawdown math.',
     highlights: [
-      'Position sizing formula: Account Risk ÷ Stop Distance',
-      'Why a 50% drawdown requires a 100% gain to recover',
-      'Expectancy across 1:2 and 1:3 risk-to-reward profiles',
+      'Position size: Account Risk ÷ Stop Distance',
+      'Why a 50% drawdown needs 100% to recover',
+      '1:2 and 1:3 risk-to-reward expectancy',
     ],
   },
   {
     id: 'glossary',
     title: 'Glossary',
-    subtitle: 'Essential Forex Terminology',
+    subtitle: 'Essential Terms',
     description:
-      'Clear, plain-language definitions for foundational market, technical, and risk terms encountered throughout the curriculum.',
+      'Plain-language definitions for key market, technical, and risk terminology.',
     highlights: [
-      'Base & Quote Currency, Pip, Spread, Leverage',
+      'Base/Quote Currency, Pip, Spread, Leverage',
       'BOS, Liquidity Sweep, Imbalance, Retest',
-      'Drawdown, Expectancy, Risk-to-Reward Ratio',
+      'Drawdown, Expectancy, R:R Ratio',
     ],
   },
   {
     id: 'practice-materials',
     title: 'Practice Materials',
-    subtitle: 'Guided Chart Markup Exercises',
+    subtitle: 'Chart Markup Drills',
     description:
-      'Structured self-study prompts encouraging learners to mark historical charts, log observations, and build pattern recognition.',
+      'Guided historical chart exercises to build pattern recognition and review habits.',
     highlights: [
-      '50-chart historical market structure mapping drill',
-      'Weekly session-open support & resistance journal prompt',
-      'Post-study self-evaluation reflection framework',
+      '50-chart market structure drill',
+      'Weekly support & resistance mapping',
+      'Post-session self-review template',
     ],
   },
 ];
@@ -427,128 +427,128 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     term: 'Pip (Percentage in Point)',
     category: 'Foundations',
     definition:
-      'The standard unit of price movement in Forex, typically the fourth decimal place (0.0001) for most currency pairs and the second decimal place (0.01) for JPY pairs.',
+      'Standard price movement unit—typically the fourth decimal (0.0001) on most pairs and the second (0.01) on JPY pairs.',
   },
   {
     term: 'Spread',
     category: 'Foundations',
     definition:
-      'The difference between the bid price and the ask price of a currency pair, representing a core transaction cost in market execution.',
+      'The gap between bid and ask prices, representing the built-in execution cost of a trade.',
   },
   {
     term: 'Market Structure',
     category: 'Technical Analysis',
     definition:
-      'The sequence of swing highs and swing lows that defines whether a market is trending upward, trending downward, or moving within a range.',
+      'The sequence of swing highs and lows showing whether price is trending up, down, or ranging.',
   },
   {
     term: 'Fair Value Gap (FVG)',
     category: 'Technical Analysis',
     definition:
-      'A three-candle price imbalance created when rapid directional movement leaves a gap between the first candle wick and the third candle wick.',
+      'A three-candle price imbalance left when rapid movement creates a gap between the first and third wicks.',
   },
   {
     term: 'Risk-to-Reward Ratio (R:R)',
     category: 'Risk Management',
     definition:
-      'A comparison between the potential loss defined by a stop-loss and the planned target distance, such as risking 1 unit to target 2 or 3 units.',
+      'Ratio comparing potential stop-loss risk against planned target reward, such as 1:2 or 1:3.',
   },
   {
     term: 'Drawdown',
     category: 'Risk Management',
     definition:
-      'The percentage decline from an account peak to a subsequent trough, used to measure capital preservation and strategy stability.',
+      'The percentage drop from an account peak to a subsequent low, measuring capital stability.',
   },
 ];
 
 export const PRE_TRADE_CHECKLIST = [
-  'Higher-timeframe (Daily / H4) market structure bias is clearly identified.',
-  'Price has reached a predefined key Support/Resistance, Supply/Demand, or FVG zone.',
-  'Major high-impact economic news releases have been checked for the session.',
-  'Stop-loss invalidation point sits logically beyond structure, not arbitrarily.',
-  'Position size is calculated to stay strictly within fixed account risk limits.',
-  'Decision is calm and plan-driven—not motivated by missed moves or recent losses.',
+  'Daily / H4 market structure bias is clearly defined.',
+  'Price sits at a predefined key Support/Resistance, Supply/Demand, or FVG zone.',
+  'High-impact economic news events have been checked.',
+  'Stop-loss is placed logically beyond structural invalidation.',
+  'Position size obeys fixed account risk limits.',
+  'Execution is calm and plan-driven—never impulsive.',
 ];
 
 export const BLOG_ARTICLES: BlogArticle[] = [
   {
     id: 'why-risk-management-comes-first',
-    title: 'Why Risk Management Determines Longevity Before Any Strategy',
+    title: 'Why Risk Management Comes First',
     category: 'Risk & Psychology',
-    sampleLabel: 'Sample Article',
+    sampleLabel: 'Study Guide',
     readTime: '5 min read',
     featured: true,
     excerpt:
-      'An educational breakdown of why position sizing, asymmetric drawdown math, and predefined invalidation matter more than chasing high win rates.',
+      'Why position sizing, drawdown math, and strict invalidation matter more than chasing high win rates.',
     sections: [
       {
-        heading: 'The Asymmetry of Losses',
-        body: 'In currency trading, losses and gains do not scale symmetrically. A 10% decline requires an 11.1% gain to break even, whereas a 50% drawdown demands a 100% return just to return to the starting balance. Understanding this mathematical reality shifts a learner’s focus from aggressive sizing to steady capital preservation.',
+        heading: 'Asymmetric Losses',
+        body: 'Losses and gains scale unequally. A 10% loss needs an 11.1% gain to recover, while a 50% drawdown requires a 100% return—making steady capital preservation essential.',
       },
       {
-        heading: 'Fixed Fractional Risk in Practice',
-        body: 'Risking a small, consistent percentage of equity per trade—such as 0.5% or 1%—ensures that normal losing streaks remain manageable. Rather than resizing based on confidence or frustration, disciplined traders calculate lot size directly from stop-loss distance.',
+        heading: 'Fixed Fractional Risk',
+        body: 'Risking a fixed 0.5% or 1% per trade keeps losing streaks manageable. Always calculate lot size from your stop-loss distance, never from emotion.',
       },
       {
-        heading: 'Predefined Invalidation',
-        body: 'Every trade idea carries a point where the market proves the thesis wrong. Placing a stop-loss at that structural invalidation level keeps uncertainty bounded before entry.',
+        heading: 'Clear Invalidation',
+        body: 'Every setup has a point where your thesis is wrong. Place your stop-loss there before entering to keep risk strictly defined.',
       },
     ],
   },
   {
     id: 'reading-market-structure-objectively',
-    title: 'Reading Market Structure Without Overcomplicating Your Chart',
+    title: 'Reading Market Structure Clearly',
     category: 'Price Action',
-    sampleLabel: 'Sample Article',
+    sampleLabel: 'Study Guide',
     readTime: '4 min read',
     excerpt:
-      'How to identify true swing highs and swing lows, distinguish pullbacks from structural reversals, and keep charts clean.',
+      'Identify true swing points, separate pullbacks from reversals, and keep your charts uncluttered.',
     sections: [
       {
-        heading: 'Start With Clear Swing Points',
-        body: 'Before drawing zones or looking for entries, step back to the Daily or 4-hour chart and mark the obvious turning points. An uptrend is simply a series of higher highs and higher lows; a downtrend is lower lows and lower highs.',
+        heading: 'Mark Major Swings',
+        body: 'Start on the Daily or 4-hour chart and mark clear turning points. Uptrends form higher highs and higher lows; downtrends form lower lows and lower highs.',
       },
       {
-        heading: 'Respecting Context Over Noise',
-        body: 'Lower-timeframe fluctuations often look dramatic in isolation, yet sit cleanly inside a normal higher-timeframe retracement. Anchoring bias on higher-timeframe structure reduces impulsive counter-trend decisions.',
+        heading: 'Context Over Noise',
+        body: 'Sharp lower-timeframe moves often sit inside normal higher-timeframe pullbacks. Anchor your bias to the bigger picture to avoid impulsive trades.',
       },
     ],
   },
   {
     id: 'understanding-trading-sessions',
-    title: 'Currency Sessions Explained: Tokyo, London, and New York Flows',
+    title: 'Global Forex Trading Sessions',
     category: 'Market Foundations',
-    sampleLabel: 'Sample Article',
+    sampleLabel: 'Study Guide',
     readTime: '4 min read',
     excerpt:
-      'A foundational overview of global Forex trading hours, liquidity overlaps, and why session timing shapes intraday volatility.',
+      'How Tokyo, London, and New York session hours drive liquidity and intraday volatility.',
     sections: [
       {
-        heading: 'A 24-Hour Decentralised Market',
-        body: 'Because foreign exchange trades across major financial centres from Sydney and Tokyo through London and New York, liquidity rises and falls in predictable daily waves.',
+        heading: '24-Hour Market Flow',
+        body: 'Currency trading shifts smoothly across Sydney, Tokyo, London, and New York, creating predictable daily waves of liquidity and volume.',
       },
       {
-        heading: 'Why Session Overlaps Matter',
-        body: 'The London–New York overlap typically brings the deepest participation for major USD and EUR pairs, while quieter hours often produce tighter ranges and wider relative spreads.',
+        heading: 'Session Overlaps',
+        body: 'The London–New York overlap brings peak participation on USD and EUR pairs, whereas quieter hours tend to range with wider spreads.',
       },
     ],
   },
   {
     id: 'patience-and-written-plans',
-    title: 'The Quiet Edge of Patience and a Written Study Plan',
+    title: 'Patience and Written Plans',
     category: 'Risk & Psychology',
-    sampleLabel: 'Sample Article',
+    sampleLabel: 'Study Guide',
     readTime: '5 min read',
     excerpt:
-      'Why sitting on your hands when market conditions are unclear is one of the hardest—and most valuable—habits in Forex education.',
+      'Why waiting on unclear markets is one of the most valuable habits in Forex trading.',
     sections: [
       {
-        heading: 'Not Every Candle Requires Action',
-        body: 'Beginners often equate screen time with productivity. In reality, disciplined traders spend most of their time observing, marking levels, and waiting for price to reach predefined areas of interest.',
+        heading: 'Avoid Overtrading',
+        body: 'Screen time does not equal productivity. Disciplined traders spend most of their time observing, mapping levels, and waiting for price to reach key zones.',
       },
       {
-        heading: 'Evaluating Process Over Single Outcomes',
-        body: 'A single profitable trade taken outside your rules reinforces bad habits, while a small loss taken within your plan is an example of sound execution. Review consistency across dozens of decisions rather than judging one chart.',
+        heading: 'Judge Process, Not Luck',
+        body: 'A lucky win outside your rules reinforces bad habits, while a small planned loss reflects good discipline. Evaluate consistency across many trades.',
       },
     ],
   },
@@ -558,57 +558,57 @@ export const COURSE_TIERS: CourseTier[] = [
   {
     id: 'free-course',
     name: 'Free Course',
-    categoryLabel: 'Foundation Access',
+    categoryLabel: 'Foundation Track',
     priceLabel: 'UGX 0',
-    currencyNote: 'Free starter track',
+    currencyNote: 'Free starter access',
     summary:
-      'Start with core Forex foundations, chart navigation, candlestick basics, and essential capital preservation awareness.',
+      'Build core Forex foundations, chart navigation, candlestick basics, and capital preservation awareness.',
     filterLevel: 'Foundation',
     includes: [
-      'Module 01: Forex Foundations & currency mechanics',
-      'Module 02: Chart Fundamentals & multi-timeframe flow',
-      'Essential risk terminology & study checklists',
-      'Open invitation to the DWAYZ WhatsApp Community',
+      'Module 01: Forex Foundations',
+      'Module 02: Chart Fundamentals',
+      'Core risk guides & checklists',
+      'DWAYZ WhatsApp Community access',
     ],
   },
   {
     id: 'psychological-part',
     name: 'Psychological Part',
-    categoryLabel: 'Mindset & Discipline',
+    categoryLabel: 'Mindset Track',
     priceLabel: 'UGX 100,000',
     currencyNote: 'Ugandan Shillings (UGX)',
     summary:
-      'Focused training on trading psychology, emotional control, patience, and building disciplined review habits alongside Demo Account and Journal workflows.',
+      'Master trading psychology, emotional control, patience, Demo Account drills, and Trading Journal habits.',
     filterLevel: 'Execution & Mindset',
     includes: [
-      'Module 09: Trading Psychology & probability thinking',
-      'Managing FOMO, hesitation & revenge trading',
-      'Pre-trade routine & emotional readiness checklists',
-      'Demo Account & Trading Journal discipline prep',
+      'Module 09: Trading Psychology',
+      'FOMO & impulse control',
+      'Pre-trade routine checklists',
+      'Demo Account & Journal guide',
     ],
   },
   {
     id: 'full-course',
     name: 'Full Course',
-    categoryLabel: 'Complete Academy Track',
+    categoryLabel: 'Complete Academy',
     priceLabel: 'UGX 200,000',
     currencyNote: 'Ugandan Shillings (UGX)',
     recommended: true,
     summary:
-      'Complete 9-module curriculum covering foundations, price action, market structure, supply & demand, fair value gaps, risk management, and psychology.',
+      'Complete 9-module training from Forex foundations and price action to risk management and psychology.',
     filterLevel: 'All',
     includes: [
-      'All 9 structured modules (Foundations to Psychology)',
-      'Full 10-stage progression from charts to execution',
-      'Risk sizing frameworks, checklists & chart drills',
-      'Demo Account, Trading Journal & WhatsApp Community track',
+      'All 9 curriculum modules',
+      '10-stage learning progression',
+      'Risk models, checklists & drills',
+      'Demo, Journal & WhatsApp track',
     ],
   },
 ];
 
 export const FAQ_STARTER_PROMPTS: string[] = [
   'What does the Full Course (UGX 200,000) cover?',
-  'Tell me about the Psychological Part (UGX 100,000)',
+  'What is in the Psychological Part (UGX 100,000)?',
   'What is included in the Free Course?',
   'How do I join the WhatsApp community?',
 ];
@@ -619,9 +619,9 @@ export const HOMEPAGE_INSTRUMENTS: MarketInstrument[] = [
     symbol: 'EUR/USD',
     tvSymbol: 'FX:EURUSD',
     label: 'EUR/USD',
-    category: 'Major Pair · London & NY Flow',
+    category: 'Major · London & NY',
     studyNote:
-      'Study clean higher-timeframe swing structure, London-New York session overlaps, and horizontal support/resistance reactions.',
+      'Study higher-timeframe structure, London–NY overlaps, and key horizontal levels.',
     chartUrl: 'https://www.tradingview.com/chart/?symbol=FX%3AEURUSD',
   },
   {
@@ -629,9 +629,9 @@ export const HOMEPAGE_INSTRUMENTS: MarketInstrument[] = [
     symbol: 'GBP/USD',
     tvSymbol: 'FX:GBPUSD',
     label: 'GBP/USD',
-    category: 'Major Pair · Intraday Liquidity',
+    category: 'Major · Intraday Flow',
     studyNote:
-      'Observe liquidity sweeps around daily highs and lows, impulsive displacement candles, and structured pullback zones.',
+      'Observe daily high/low liquidity sweeps, displacement, and clean pullback zones.',
     chartUrl: 'https://www.tradingview.com/chart/?symbol=FX%3AGBPUSD',
   },
   {
@@ -639,9 +639,9 @@ export const HOMEPAGE_INSTRUMENTS: MarketInstrument[] = [
     symbol: 'USD/JPY',
     tvSymbol: 'FX:USDJPY',
     label: 'USD/JPY',
-    category: 'Major Pair · Tokyo & NY Sessions',
+    category: 'Major · Tokyo & NY',
     studyNote:
-      'Track trend continuation patterns, Asian range boundaries, and clean risk invalidation levels beyond key swing points.',
+      'Track trend continuations, Asian range breaks, and clear stop-loss invalidation.',
     chartUrl: 'https://www.tradingview.com/chart/?symbol=FX%3AUSDJPY',
   },
   {
@@ -649,9 +649,9 @@ export const HOMEPAGE_INSTRUMENTS: MarketInstrument[] = [
     symbol: 'XAU/USD',
     tvSymbol: 'OANDA:XAUUSD',
     label: 'Gold (XAU/USD)',
-    category: 'Commodity · Supply & Demand Study',
+    category: 'Commodity · Supply & Demand',
     studyNote:
-      'Examine high-momentum displacement, fair value gaps, and strict position-sizing discipline on volatile gold swings.',
+      'Analyse sharp displacement, fair value gaps, and strict position sizing on Gold.',
     chartUrl: 'https://www.tradingview.com/chart/?symbol=OANDA%3AXAUUSD',
   },
 ];
@@ -660,17 +660,17 @@ export const COMMUNITY_HIGHLIGHTS = [
   {
     title: 'Live Markets',
     description:
-      'Discuss active London and New York session structure and key levels objectively with peers.',
+      'Discuss active London and New York market structure and key levels.',
   },
   {
-    title: 'Talk to Experienced Traders',
+    title: 'Experienced Mentors',
     description:
-      'Ask structured questions about chart markups, risk ratios, and mindset habits directly inside the group.',
+      'Ask focused questions on chart markups, risk ratios, and trading mindset.',
   },
   {
-    title: 'Make Friends & Grow Together',
+    title: 'Peer Accountability',
     description:
-      'Build accountability alongside focused DWAYZ students committed to steady, patient growth.',
+      'Stay disciplined alongside DWAYZ learners committed to steady growth.',
   },
 ] as const;
 

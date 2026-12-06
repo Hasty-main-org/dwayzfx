@@ -123,10 +123,10 @@ export const AdminRegistrationSection: React.FC<AdminRegistrationSectionProps> =
           ? `Reject ${learner.full_name}`
           : `Suspend ${learner.full_name}`,
       description: isApprove
-        ? `Approving ${learner.email} grants LMS portal access for authorized curriculum and private academy discussions. PostgreSQL records your administrator ID and review timestamp.`
+        ? `Approving ${learner.email} grants portal access for courses and member chat.`
         : isReject
-          ? `Rejecting ${learner.email} blocks LMS lessons, private resources, and community chat while preserving their database profile record.`
-          : `Suspending ${learner.email} immediately revokes LMS access while preserving historical enrollments and lesson progress.`,
+          ? `Rejecting ${learner.email} blocks portal access while keeping their profile record.`
+          : `Suspending ${learner.email} revokes portal access while preserving progress.`,
       confirmLabel: isApprove
         ? 'Confirm Approval'
         : isReject
@@ -173,9 +173,9 @@ export const AdminRegistrationSection: React.FC<AdminRegistrationSectionProps> =
   return (
     <div className="space-y-6">
       <AdminSectionHeader
-        eyebrow="Admissions & Access Control"
-        title="Registration Management"
-        description="Review live learner registrations from public.profiles. Approve verified applicants or reject/suspend accounts with server-enforced administrator audit trails."
+        eyebrow="Admissions"
+        title="Registrations"
+        description="Review learner applications and manage account access."
         actions={
           <button
             type="button"
@@ -251,22 +251,22 @@ export const AdminRegistrationSection: React.FC<AdminRegistrationSectionProps> =
       {error && <AdminErrorBanner message={error} onRetry={() => void onRefresh()} />}
 
       {isLoading && learners.length === 0 ? (
-        <AdminLoadingRows rows={5} message="Querying public.profiles for learner registrations..." />
+        <AdminLoadingRows rows={5} message="Loading learner registrations..." />
       ) : filteredList.length === 0 ? (
         <AdminEmptyState
           title={
             searchQuery.trim()
-              ? 'No Matching Learner Profiles'
+              ? 'No Matching Profiles'
               : activeTab === 'pending'
-                ? 'Pending Registration Queue Is Clear'
-                : `No ${activeTab} Learner Accounts`
+                ? 'Queue Clear'
+                : `No ${activeTab} Accounts`
           }
           description={
             searchQuery.trim()
-              ? `No learner profiles matched "${searchQuery.trim()}" in this view.`
+              ? `No profiles matched "${searchQuery.trim()}".`
               : activeTab === 'pending'
-                ? 'All learner applications in public.profiles have been reviewed. New sign-ups appear here automatically.'
-                : 'Accounts matching this status filter will appear here once recorded in PostgreSQL.'
+                ? 'All learner applications have been reviewed.'
+                : 'No accounts match this filter yet.'
           }
           action={
             searchQuery.trim() ? (

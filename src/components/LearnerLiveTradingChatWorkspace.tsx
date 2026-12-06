@@ -93,7 +93,7 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-semibold tracking-[0.16em] text-[#F4BE2C] uppercase">
-              Live Market &amp; Package Desk
+              Live Desk
             </span>
             {activePackage ? (
               <span className="inline-flex items-center gap-1 rounded border border-emerald-400/40 bg-emerald-950/60 px-2 py-0.5 text-[11px] font-semibold text-emerald-200">
@@ -111,8 +111,8 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
           </div>
           <p className="text-xs text-[#B8C2D2]">
             {selectedRoom
-              ? `Connected to ${selectedRoom.name} — real-time messages are strictly isolated to your active membership tier.`
-              : 'Your chat channel unlocks automatically when an administrator assigns an active package.'}
+              ? `${selectedRoom.name} · Private tier channel`
+              : 'Your chat room unlocks once an active package is assigned.'}
           </p>
         </div>
 
@@ -142,7 +142,7 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Left: TradingView Chart (~60%) */}
         <div className="lg:col-span-7 h-[460px] lg:h-[620px]">
-          <TradingViewChartPanel title="Live TradingView Market Chart" />
+          <TradingViewChartPanel title="Live Market Chart" />
         </div>
 
         {/* Right: Single Authorized Package Chat (~40%) */}
@@ -172,13 +172,13 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
                   <p className="mt-0.5 truncate text-[11px] text-[#8696A0]">
                     {selectedRoom
                       ? isRoomLocked
-                        ? 'Read-only · Locked by administrator'
+                        ? 'Read-only · Locked'
                         : isRoomInactive
                           ? 'Inactive room'
                           : participantsMap.size > 0
-                            ? `${participantsMap.size} members · ${selectedRoom.description || 'Live cohort chat'}`
-                            : selectedRoom.description || 'DWAYZ mentors & cohort members'
-                      : 'Private cohort discussion with DWAYZ mentors & peers'}
+                            ? `${participantsMap.size} members · ${selectedRoom.description || 'Live chat'}`
+                            : selectedRoom.description || 'Mentors & cohort members'
+                      : 'Cohort discussion with mentors & peers'}
                   </p>
                 </div>
               </div>
@@ -259,12 +259,11 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
                 <div className="flex h-full flex-col items-center justify-center px-4 text-center">
                   <Lock className="h-8 w-8 text-[#F4BE2C]/80" aria-hidden="true" />
                   <h3 className="mt-3 text-sm font-bold text-white">
-                    No Authorized Chat Room Available
+                    No Chat Room Assigned
                   </h3>
                   <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-[#8696A0]">
-                    Access unlocks automatically for your assigned package (Free Course → General
-                    Community Chat, Psychological Course → Psychological Course Chat, Full Course →
-                    Full Course Chat).
+                    Access unlocks automatically for your active tier: Free Course, Psychological
+                    Course, or Full Course.
                   </p>
                 </div>
               ) : isLoadingMessages ? (
@@ -384,7 +383,7 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
                 <div className="flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-950/40 px-3.5 py-2 text-xs text-amber-200">
                   <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    This room is currently locked by an administrator (read-only).
+                    This room is read-only.
                   </span>
                 </div>
               ) : isRoomInactive ? (

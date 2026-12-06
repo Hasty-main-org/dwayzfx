@@ -67,19 +67,19 @@ const ADMIN_NAV_GROUPS: { group: string; items: AdminNavItem[] }[] = [
       { id: 'overview', label: 'Overview', shortLabel: 'Overview', icon: LayoutDashboard },
       {
         id: 'registration-approvals',
-        label: 'Registration Management',
+        label: 'Registrations',
         shortLabel: 'Registrations',
         icon: UserCheck,
       },
       {
         id: 'payment-verification',
-        label: 'Payments & Merchant',
+        label: 'Payments',
         shortLabel: 'Payments',
         icon: CreditCard,
       },
       {
         id: 'learner-management',
-        label: 'Learner Management',
+        label: 'Learners',
         shortLabel: 'Learners',
         icon: Users,
       },
@@ -90,42 +90,42 @@ const ADMIN_NAV_GROUPS: { group: string; items: AdminNavItem[] }[] = [
     items: [
       {
         id: 'course-management',
-        label: 'Course Management',
+        label: 'Courses',
         shortLabel: 'Courses',
         icon: BookOpen,
       },
       {
         id: 'lesson-management',
-        label: 'Modules & Lessons',
+        label: 'Curriculum',
         shortLabel: 'Curriculum',
         icon: FileText,
       },
       {
         id: 'learning-resources',
-        label: 'Learning Resources',
+        label: 'Resources',
         shortLabel: 'Resources',
         icon: FolderLock,
       },
       {
         id: 'chat-moderation',
-        label: 'Community Moderation',
+        label: 'Community',
         shortLabel: 'Community',
         icon: MessageSquareWarning,
       },
     ],
   },
   {
-    group: 'Insights & Governance',
+    group: 'Analytics & Settings',
     items: [
       {
         id: 'reports-analytics',
-        label: 'Reports & Analytics',
+        label: 'Analytics',
         shortLabel: 'Analytics',
         icon: BarChart3,
       },
       {
         id: 'platform-settings',
-        label: 'Platform Settings',
+        label: 'Settings',
         shortLabel: 'Settings',
         icon: Settings,
       },
@@ -259,7 +259,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 DWAYZ ADMIN
               </span>
               <span className="mt-1 block truncate text-[10px] font-semibold tracking-[0.16em] text-[#F4BE2C] uppercase">
-                SaaS Control Plane
+                Admin Console
               </span>
             </div>
           )}
@@ -438,7 +438,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
             <div className="min-w-0">
               <p className="text-[10px] font-semibold tracking-[0.16em] text-[#F4BE2C] uppercase">
-                DWAYZ Administrator Portal
+                DWAYZ Admin Portal
               </p>
               <p className="truncate text-sm font-semibold text-white">
                 {activeNavItem.label}

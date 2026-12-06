@@ -26,10 +26,10 @@ function getDestinationForState(state: AccessState): {
   label: string;
 } {
   if (state === 'admin') {
-    return { page: 'admin', label: 'Open Administrator Console' };
+    return { page: 'admin', label: 'Open Admin Console' };
   }
   if (state === 'approved_learner') {
-    return { page: 'dashboard', label: 'Open Learner Dashboard' };
+    return { page: 'dashboard', label: 'Open Learner Portal' };
   }
   if (state === 'rejected' || state === 'suspended') {
     return { page: 'pending-approval', label: 'View Account Status' };
@@ -37,7 +37,7 @@ function getDestinationForState(state: AccessState): {
   if (state === 'profile_unavailable') {
     return { page: 'pending-approval', label: 'Check Profile Status' };
   }
-  return { page: 'pending-approval', label: 'View Pending Approval Status' };
+  return { page: 'pending-approval', label: 'View Approval Status' };
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
@@ -149,10 +149,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
             Session Check
           </p>
           <h2 className="font-display text-2xl font-bold tracking-tight text-white">
-            Restoring Member Session...
+            Restoring Session...
           </h2>
           <p className="text-sm leading-relaxed text-[#B8C2D2]">
-            Verifying your authentication status and database profile.
+            Verifying your account and approval status.
           </p>
         </div>
       ) : accessState !== 'anonymous' ? (
@@ -179,16 +179,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
               <div className="space-y-1">
                 <p className="text-sm font-semibold text-white">
-                  Administrator Console Access Required
+                  Admin Privileges Required
                 </p>
                 <p className="text-amber-100/90">
-                  This account is signed in with role{' '}
+                  This account is signed in as{' '}
                   <span className="font-mono-tabular font-semibold text-white">
                     {profile?.role ?? 'learner'}
                   </span>{' '}
-                  ({profile?.approvalStatus ?? 'pending'}) and does not hold Administrator
-                  privileges. Continue to your authorized portal below or sign out to authenticate
-                  with an administrator account.
+                  ({profile?.approvalStatus ?? 'pending'}). Open your portal below or sign out to
+                  use an administrator account.
                 </p>
               </div>
             </div>
@@ -205,14 +204,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
               </div>
               <div className="min-w-0 space-y-1.5">
                 <p className="text-xs font-semibold tracking-[0.18em] text-[#F4BE2C] uppercase">
-                  {accessState === 'admin'
-                    ? 'Administrator Session Verified'
-                    : 'Active Member Session'}
+                  {accessState === 'admin' ? 'Admin Session' : 'Active Session'}
                 </p>
                 <h2 className="font-display text-2xl font-bold tracking-tight text-white">
-                  {profile
-                    ? `Signed in as ${profile.fullName}`
-                    : 'Signed in — Profile Verification Needed'}
+                  {profile ? `Signed in as ${profile.fullName}` : 'Profile Check Needed'}
                 </h2>
                 {profile ? (
                   <p className="text-sm text-[#B8C2D2]">
@@ -275,16 +270,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
                   <GraduationCap className="h-4 w-4" aria-hidden="true" />
                 )}
                 <span>
-                  {isAdminMode ? 'Administrative Credentials' : 'Learner Portal Credentials'}
+                  {isAdminMode ? 'Admin Credentials' : 'Learner Portal'}
                 </span>
               </div>
               <h2 className="font-display text-[26px] font-bold tracking-tight text-white sm:text-[32px] leading-tight">
-                {isAdminMode ? 'Administrator Console' : 'Welcome Back, Trader'}
+                {isAdminMode ? 'Admin Console' : 'Welcome Back'}
               </h2>
               <p className="max-w-lg text-sm leading-relaxed text-[#B8C2D2]">
                 {isAdminMode
-                  ? 'Authenticate with verified administrator credentials to manage approvals, packages, curriculum, and room moderation.'
-                  : 'Enter your registered email and password to access your DWAYZ Forex Academy workspace.'}
+                  ? 'Sign in with administrator credentials to manage approvals, packages, courses, and community rooms.'
+                  : 'Enter your email and password to open your DWAYZ Forex Academy portal.'}
               </p>
             </div>
 
@@ -512,10 +507,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
               <div className="flex items-start gap-2.5 rounded-xl border border-[#F4BE2C]/25 bg-[#07152B]/80 px-4 py-3 text-xs leading-relaxed text-[#CBD5E1]">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#F4BE2C]" aria-hidden="true" />
                 <p>
-                  Administrator access is enforced directly by your database profile. Only
-                  approved accounts with the{' '}
+                  Only approved accounts with the{' '}
                   <span className="font-mono-tabular font-semibold text-white">admin</span> role
-                  open the Administrator Console.
+                  can open the Admin Console.
                 </p>
               </div>
             )}
@@ -531,8 +525,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
                 {isSubmitting
                   ? 'Signing In...'
                   : isAdminMode
-                    ? 'Sign In to Admin Console'
-                    : 'Sign In to Portal'}
+                    ? 'Sign In as Admin'
+                    : 'Sign In'}
               </span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -543,7 +537,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
                 onClick={() => onNavigate('signup')}
                 className="inline-flex min-h-[44px] items-center justify-center text-sm font-semibold text-[#E2E8F0] transition-colors hover:text-[#F4BE2C] whitespace-nowrap cursor-pointer"
               >
-                New Learner? Register Here
+                New here? Create Account
               </button>
             ) : (
               <button
@@ -551,7 +545,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
                 onClick={handleToggleAdminMode}
                 className="inline-flex min-h-[44px] items-center justify-center text-sm font-semibold text-[#E2E8F0] transition-colors hover:text-[#F4BE2C] whitespace-nowrap cursor-pointer"
               >
-                Return to Learner Sign-In
+                Back to Learner Login
               </button>
             )}
           </div>

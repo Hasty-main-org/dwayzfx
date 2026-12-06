@@ -55,10 +55,10 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({
             </div>
             <div>
               <p className="text-xs font-semibold tracking-[0.16em] text-[#F4BE2C] uppercase">
-                Recovery Link Sent
+                Link Sent
               </p>
               <h2 className="mt-1 font-display text-2xl font-bold text-white">
-                Check Your Email Inbox
+                Check Your Inbox
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-[#B8C2D2]">
                 {submitState.message}
@@ -73,14 +73,14 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({
               className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-6 py-3 text-sm font-bold text-[#030B1C] transition-colors hover:bg-[#D99B13] whitespace-nowrap cursor-pointer"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span>Return to Member Login</span>
+              <span>Back to Login</span>
             </button>
             <button
               type="button"
               onClick={() => setSubmitState(null)}
               className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-white/20 bg-[#030B1C] px-5 py-3 text-sm font-semibold text-white transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] whitespace-nowrap cursor-pointer"
             >
-              Send to a Different Email
+              Use Another Email
             </button>
           </div>
         </div>
@@ -88,11 +88,10 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({
         <form onSubmit={handleSubmit} noValidate className="space-y-5">
           <div>
             <h2 className="font-display text-2xl font-bold text-white sm:text-[28px]">
-              Forgot Your Password?
+              Forgot Password?
             </h2>
             <p className="mt-1.5 text-sm text-[#B8C2D2]">
-              Enter your registered email address and we will send you a secure password reset
-              link.
+              Enter your registered email to receive a password reset link.
             </p>
           </div>
 
@@ -167,7 +166,7 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({
               disabled={isSubmitting}
               className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-7 py-3 text-sm font-bold text-[#030B1C] shadow-[0_10px_28px_-10px_rgba(244,190,44,0.55)] transition-colors hover:bg-[#D99B13] disabled:opacity-60 whitespace-nowrap cursor-pointer"
             >
-              <span>{isSubmitting ? 'Sending Reset Link...' : 'Send Reset Link'}</span>
+              <span>{isSubmitting ? 'Sending...' : 'Send Reset Link'}</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
 
@@ -177,7 +176,7 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({
               className="inline-flex min-h-[44px] items-center justify-center gap-1.5 text-sm font-semibold text-[#E2E8F0] transition-colors hover:text-[#F4BE2C] whitespace-nowrap cursor-pointer"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span>Back to Member Login</span>
+              <span>Back to Login</span>
             </button>
           </div>
         </form>

@@ -145,9 +145,9 @@ export const AdminAnalyticsSection: React.FC<AdminAnalyticsSectionProps> = ({
   return (
     <div className="space-y-6">
       <AdminSectionHeader
-        eyebrow="Operational Telemetry"
+        eyebrow="Analytics"
         title="Reports & Analytics"
-        description="Real-time reporting calculated strictly from Supabase learner registrations, course enrollments, and lesson_progress records."
+        description="Live registration, enrollment, and lesson completion metrics."
         actions={
           <>
             <button
@@ -217,7 +217,7 @@ export const AdminAnalyticsSection: React.FC<AdminAnalyticsSectionProps> = ({
             <div>
               <h2 className="text-base font-bold text-white">Registration Funnel</h2>
               <p className="mt-0.5 text-xs text-[#94A3B8]">
-                Distribution of learner accounts by current approval_status.
+                Learner accounts by approval status.
               </p>
             </div>
 
@@ -258,10 +258,10 @@ export const AdminAnalyticsSection: React.FC<AdminAnalyticsSectionProps> = ({
           <div className="xl:col-span-7 rounded-xl border border-white/10 bg-[#07152B] overflow-hidden">
             <div className="border-b border-white/10 px-5 py-4">
               <h2 className="text-base font-bold text-white">
-                Course Enrollment & Progress Breakdown
+                Course Performance
               </h2>
               <p className="mt-0.5 text-xs text-[#94A3B8]">
-                Counts derived strictly from courses, enrollments, and lesson_progress.
+                Enrollments and lesson completions by course.
               </p>
             </div>
 

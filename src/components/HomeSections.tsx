@@ -14,28 +14,28 @@ const BENEFITS = [
     index: '01.',
     title: 'Structured Learning',
     description:
-      'Step-by-step progression from core market foundations to price-action execution.',
+      'Step-by-step modules from market basics to disciplined execution.',
     Icon: Layers,
   },
   {
     index: '02.',
     title: 'Market Knowledge',
     description:
-      'Objective analysis of currency structure, key levels, and institutional liquidity flows.',
+      'Clear analysis of currency structure, key levels, and liquidity.',
     Icon: TrendingUp,
   },
   {
     index: '03.',
     title: 'Learning Community',
     description:
-      'A focused, moderated academy network built for accountability and thoughtful growth.',
+      'A moderated trader network focused on accountability and growth.',
     Icon: Users,
   },
   {
     index: '04.',
     title: 'Risk Awareness',
     description:
-      'Capital preservation first—grounded in disciplined position sizing and drawdown control.',
+      'Capital protection through position sizing and drawdown limits.',
     Icon: ShieldCheck,
   },
 ] as const;
@@ -61,12 +61,12 @@ export const HomeSections: React.FC<HomeSectionsProps> = () => {
             id="what-you-get-heading"
             className="mt-2.5 font-display text-3xl font-bold tracking-tight text-[#030B1C] sm:text-4xl text-balance"
           >
-            Built for Serious Forex Education
+            Serious Forex Education
           </h2>
           <p className="mt-3 text-base leading-relaxed text-[#334155]">
-            DWAYZ Forex Academy provides practical Forex education in Uganda and online—uniting
-            structured chart analysis, Forex trading psychology, and trading discipline and risk
-            management without unrealistic profit promises.
+            DWAYZ Forex Academy delivers Forex education in Uganda and online—uniting price
+            action, Forex trading psychology, and trading discipline and risk management without
+            hype.
           </p>
         </div>
 

@@ -48,13 +48,13 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
         <div className="mx-auto max-w-[760px] px-4 py-20 text-center sm:px-6">
           <div className="rounded-2xl border border-[#F4BE2C]/30 bg-[#07152B] p-8 sm:p-10">
             <p className="text-xs font-semibold tracking-[0.2em] text-[#F4BE2C] uppercase">
-              Session Verification
+              Session Check
             </p>
             <h1 className="mt-3 font-display text-2xl font-bold text-white">
-              Verifying Member Access...
+              Verifying Access...
             </h1>
             <p className="mt-2 text-sm text-[#B8C2D2]">
-              Checking authentication session and database approval status.
+              Checking your session and approval status.
             </p>
           </div>
         </div>
@@ -73,14 +73,14 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
             </div>
 
             <p className="mt-5 text-xs font-semibold tracking-[0.2em] text-[#F4BE2C] uppercase">
-              Protected Academy Route
+              Protected Route
             </p>
             <h1 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl text-balance">
-              Authentication Required to Enter the DWAYZ LMS
+              Member Login Required
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-[#B8C2D2] sm:text-base">
-              Lessons, private resources, learner dashboards, private community chat, and
-              administration tools are restricted to verified, approved DWAYZ members.
+              Lessons, private resources, member chat, and admin tools require an approved DWAYZ
+              account.
             </p>
 
             {!isSupabaseConfigured && (
@@ -103,7 +103,7 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
                 onClick={() => onNavigate('login')}
                 className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-lg bg-[#F4BE2C] px-6 py-2.5 text-sm font-bold text-[#030B1C] transition-colors hover:bg-[#D99B13] cursor-pointer"
               >
-                <span>Member Login</span>
+                <span>Login</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
 
@@ -113,7 +113,7 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
                 className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-lg border border-white/20 bg-[#030B1C] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] cursor-pointer"
               >
                 <UserPlus className="h-4 w-4 text-[#F4BE2C]" aria-hidden="true" />
-                <span>Create Learner Account</span>
+                <span>Create Account</span>
               </button>
 
               <button
@@ -121,7 +121,7 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
                 onClick={() => onNavigate('home')}
                 className="inline-flex min-h-[46px] items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-[#B8C2D2] hover:text-white cursor-pointer"
               >
-                Return to Home
+                Return Home
               </button>
             </div>
           </div>
@@ -140,14 +140,14 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
               <ShieldAlert className="h-6 w-6" aria-hidden="true" />
             </div>
             <p className="mt-5 text-xs font-semibold tracking-[0.2em] text-[#F4BE2C] uppercase">
-              Profile Verification Required
+              Profile Check
             </p>
             <h1 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">
-              Member Profile Unavailable
+              Profile Unavailable
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-[#B8C2D2]">
               {profileError ??
-                'Protected academy features remain locked until your verified database profile is available.'}
+                'Protected features stay locked until your member profile is verified.'}
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <button
@@ -215,17 +215,17 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
             </p>
             <h1 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">
               {isSuspended
-                ? 'Account Access Suspended'
+                ? 'Account Suspended'
                 : isRejected
-                  ? 'Registration Not Approved'
-                  : 'Account Awaiting Administrator Approval'}
+                  ? 'Registration Declined'
+                  : 'Pending Admin Approval'}
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-[#B8C2D2]">
               {isSuspended
-                ? 'Your account is currently suspended. Lessons, learning resources, and private community chat are disabled.'
+                ? 'Your account is suspended. Lessons, resources, and member chat are disabled.'
                 : isRejected
-                  ? 'This registration was not approved for LMS access. Please contact DWAYZ administration for review.'
-                  : 'Only approved learners can open lessons, private resources, or the private member chat.'}
+                  ? 'Your registration was not approved. Contact DWAYZ administration for assistance.'
+                  : 'Your account must be approved before lessons, resources, and member chat unlock.'}
             </p>
             {profile?.statusReason && (isRejected || isSuspended) && (
               <p className="mt-3 rounded-xl border border-red-400/25 bg-[#030B1C] p-3.5 text-xs text-[#E2E8F0]">
@@ -269,15 +269,14 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
               <ShieldAlert className="h-6 w-6" aria-hidden="true" />
             </div>
             <p className="mt-5 text-xs font-semibold tracking-[0.2em] text-[#F4BE2C] uppercase">
-              Portal Separation
+              Admin Account
             </p>
             <h1 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">
-              Administrator Account Signed In
+              Admin Session Active
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-[#B8C2D2]">
-              The Learner Portal is reserved for learner accounts. Use the standalone DWAYZ
-              Administrator Portal to review registrations, manage courses, upload resources, and
-              moderate community discussions.
+              The Learner Portal is reserved for learners. Use the Admin Console to manage
+              approvals, courses, resources, and community chat.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <button
@@ -285,7 +284,7 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
                 onClick={() => onNavigate('admin')}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#F4BE2C] px-5 py-2.5 text-sm font-bold text-[#030B1C] hover:bg-[#D99B13] cursor-pointer"
               >
-                <span>Open Administrator Portal</span>
+                <span>Open Admin Console</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
               <button
@@ -293,7 +292,7 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
                 onClick={() => onNavigate('home')}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-white/20 px-4 py-2.5 text-sm font-semibold text-white hover:border-[#F4BE2C] cursor-pointer"
               >
-                <span>Public Website</span>
+                <span>Home</span>
               </button>
             </div>
           </div>
@@ -312,14 +311,13 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
               <ShieldAlert className="h-6 w-6" aria-hidden="true" />
             </div>
             <p className="mt-5 text-xs font-semibold tracking-[0.2em] text-[#F4BE2C] uppercase">
-              Administrator Access Only
+              Restricted Area
             </p>
             <h1 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">
-              Restricted Administration Console
+              Admin Access Only
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-[#B8C2D2]">
-              Your account does not carry approved administrator privileges. Role verification is
-              enforced against your database profile and Supabase Row Level Security policies.
+              Your account does not have administrator privileges.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <button
@@ -330,7 +328,7 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#F4BE2C] px-5 py-2.5 text-sm font-bold text-[#030B1C] hover:bg-[#D99B13] cursor-pointer"
               >
                 <span>
-                  {accessState === 'approved_learner' ? 'Go to Learner Dashboard' : 'Return Home'}
+                  {accessState === 'approved_learner' ? 'Open Learner Portal' : 'Return Home'}
                 </span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>

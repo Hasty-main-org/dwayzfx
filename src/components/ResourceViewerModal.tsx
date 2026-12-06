@@ -371,7 +371,7 @@ export const ResourceViewerModal: React.FC<ResourceViewerModalProps> = ({
           {isLoadingUrl ? (
             <div className="flex min-h-[340px] flex-col items-center justify-center gap-3 text-xs text-[#94A3B8]">
               <Loader2 className="h-7 w-7 animate-spin text-[#F4BE2C]" aria-hidden="true" />
-              <span>Opening resource inside DWAYZ Academy...</span>
+              <span>Loading resource...</span>
             </div>
           ) : urlError ? (
             <div
@@ -388,14 +388,14 @@ export const ResourceViewerModal: React.FC<ResourceViewerModalProps> = ({
             <div className="flex min-h-[300px] flex-col items-center justify-center text-center text-xs text-[#94A3B8]">
               <AlertCircle className="h-7 w-7 text-[#F4BE2C]" aria-hidden="true" />
               <p className="mt-2 font-semibold text-white">
-                No attached file or URL was found for this resource.
+                No file or URL found for this resource.
               </p>
             </div>
           ) : viewerKind === 'pdf' ? (
             pdfLoading && !pdfBlobUrl ? (
               <div className="flex min-h-[420px] flex-col items-center justify-center gap-3 text-xs text-[#94A3B8]">
                 <Loader2 className="h-7 w-7 animate-spin text-[#F4BE2C]" aria-hidden="true" />
-                <span>Preparing PDF document preview...</span>
+                <span>Preparing PDF preview...</span>
               </div>
             ) : (
               <iframe
@@ -515,7 +515,7 @@ export const ResourceViewerModal: React.FC<ResourceViewerModalProps> = ({
               />
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#07152B] px-4 py-2.5 text-xs text-[#94A3B8]">
                 <span className="truncate">
-                  Embedded preview of external resource ({resolvedUrl}). Some external sites block framing.
+                  External preview ({resolvedUrl}). Some sites block framing.
                 </span>
                 <a
                   href={resolvedUrl}
@@ -541,7 +541,8 @@ export const ResourceViewerModal: React.FC<ResourceViewerModalProps> = ({
                 <span className="font-mono-tabular text-[#CBD5E1]">{formatBytes(resource.file_size_bytes)}</span>
               </p>
               <p className="mt-3 max-w-md text-xs leading-relaxed text-[#CBD5E1]">
-                This file format ({getExtension(resource.file_name, resolvedUrl) || 'custom binary'}) does not support direct browser rendering. Its record and description remain stored inside DWAYZ Academy without triggering automatic downloads.
+                This format ({getExtension(resource.file_name, resolvedUrl) || 'binary'}) cannot be
+                previewed directly in the browser.
               </p>
             </div>
           )}

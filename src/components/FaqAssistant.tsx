@@ -25,7 +25,7 @@ interface FaqAssistantProps {
 const INITIAL_ASSISTANT_MESSAGE: FaqMessage = {
   id: 'welcome',
   role: 'assistant',
-  content: `Welcome to ${BRAND.name}. Ask me anything about our Free Course, Psychological Part (UGX 100,000), Full Course (UGX 200,000), 9-module curriculum, or joining our live WhatsApp community.`,
+  content: `Welcome to ${BRAND.name}. Ask about our Free Course, Psychological Part (UGX 100,000), Full Course (UGX 200,000), or WhatsApp community.`,
 };
 
 const MAX_INPUT_CHARS = 600;
@@ -237,11 +237,11 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 shrink-0 text-[#F4BE2C]" aria-hidden="true" />
                 <h2 className="truncate font-display text-base font-semibold text-white">
-                  DWAYZ FAQ Assistant
+                  DWAYZ FAQ
                 </h2>
               </div>
               <p className="mt-0.5 text-[11px] text-[#B8C2D2]">
-                Courses, UGX pricing & community guide
+                Courses, UGX fees & community
               </p>
             </div>
 
@@ -271,7 +271,7 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({
 
           {/* Direct Community Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F4BE2C]/20 bg-[#030B1C] px-4 py-2 text-xs">
-            <span className="text-[#B8C2D2]">Live markets & trader peers:</span>
+            <span className="text-[#B8C2D2]">Trader community:</span>
             <a
               href={BRAND.whatsappCommunityUrl}
               target="_blank"
@@ -435,7 +435,7 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({
                 maxLength={MAX_INPUT_CHARS}
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
-                placeholder="Ask about UGX tiers, courses, WhatsApp..."
+                placeholder="Ask about UGX tiers, courses..."
                 disabled={isLoading}
                 className="h-11 min-w-0 flex-1 rounded-lg border border-white/15 bg-[#030B1C] px-3 text-sm text-white placeholder:text-[#94A3B8] focus:border-[#F4BE2C] focus:outline-none disabled:opacity-60"
               />
@@ -449,7 +449,7 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({
               </button>
             </div>
             <p className="mt-1.5 text-[10px] leading-snug text-[#94A3B8]">
-              Educational FAQ only — no trade signals or financial advice.
+              Educational FAQ only — no signals or financial advice.
             </p>
           </form>
         </motion.div>

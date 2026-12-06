@@ -259,18 +259,17 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
           <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
             <div className="lg:col-span-7">
               <p className="text-xs font-semibold tracking-[0.2em] text-[#F4BE2C] uppercase">
-                Public Course Previews
+                Course Previews
               </p>
               <h1 className="mt-3 font-display text-[clamp(1.85rem,5vw,3rem)] font-bold tracking-tight text-white text-balance">
-                Structured Forex Curriculum
+                Forex Curriculum
               </h1>
               <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#B8C2D2] sm:text-lg">
-                Review our public syllabus outlines below. Actual lessons, downloadable materials,
-                and progress tracking open exclusively to approved Learners inside the LMS portal.
+                Browse our public syllabus outlines. Full lessons and study materials unlock for
+                approved learners inside the portal.
               </p>
               <p className="mt-4 text-xs text-[#B8C2D2]">
-                Tuition displayed in Ugandan Shillings (UGX) · Select any module card below for a
-                public syllabus preview.
+                Tuition in Ugandan Shillings (UGX) · Select any module to preview its syllabus.
               </p>
             </div>
 
@@ -355,10 +354,10 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div>
               <p className="text-xs font-semibold tracking-[0.2em] text-[#D99B13] uppercase">
-                Study Tracks & Tuition
+                Study Tracks
               </p>
               <h2 className="mt-2 font-display text-2xl font-bold tracking-tight text-[#030B1C] sm:text-3xl">
-                Choose Your Learning Path (UGX)
+                Choose Your Track (UGX)
               </h2>
             </div>
             <a
@@ -398,14 +397,14 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
               let buttonLabel =
                 tier.id === 'free-course'
                   ? 'Access Free Track'
-                  : `Enroll & Pay (${displayPrice})`;
+                  : `Enroll (${displayPrice})`;
               let ButtonIcon: React.ComponentType<{ className?: string }> = ArrowRight;
 
               if (isChecking) {
                 buttonLabel = 'Checking Access...';
                 ButtonIcon = RefreshCw;
               } else if (accessState === 'admin') {
-                buttonLabel = 'Open Administrator Portal';
+                buttonLabel = 'Open Admin Portal';
                 ButtonIcon = ArrowRight;
               } else if (
                 accessState === 'pending_learner' ||
@@ -413,23 +412,23 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                 accessState === 'suspended' ||
                 accessState === 'profile_unavailable'
               ) {
-                buttonLabel = 'View Account Approval Status';
+                buttonLabel = 'Approval Status';
                 ButtonIcon = Clock;
               } else if (accessState === 'approved_learner') {
                 if (hasPaidAccess) {
-                  buttonLabel = 'Go to Learning Portal';
+                  buttonLabel = 'Go to Portal';
                   ButtonIcon = ArrowRight;
                 } else if (pendingPayment) {
                   buttonLabel =
                     pendingPayment.provider === 'lworxpay'
-                      ? 'Awaiting Mobile Money PIN · Check Status'
-                      : 'Payment Pending · View Status';
+                      ? 'Awaiting PIN · Check Status'
+                      : 'Pending · Check Status';
                   ButtonIcon = Clock;
                 } else if (rejectedPayment) {
-                  buttonLabel = 'Retry Mobile Money Payment';
+                  buttonLabel = 'Retry Payment';
                   ButtonIcon = Smartphone;
                 } else {
-                  buttonLabel = `Pay with Mobile Money (${displayPrice})`;
+                  buttonLabel = `Pay (${displayPrice})`;
                   ButtonIcon = Smartphone;
                 }
               }
@@ -527,7 +526,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                           : 'border-[#07152B]/20 text-[#030B1C] hover:border-[#D99B13]'
                       }`}
                     >
-                      <span>Preview Included Syllabus</span>
+                      <span>Preview Syllabus</span>
                       <ArrowDown className="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -611,11 +610,11 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                 >
                   {promptState.kind === 'auth_required'
                     ? promptState.tier.id === 'free-course'
-                      ? 'Sign In or Register for Free Access'
-                      : 'Sign In to Pay or Enter Learning Portal'
+                      ? 'Sign In for Free Access'
+                      : 'Sign In or Enroll'
                     : promptState.kind === 'approval_required'
-                      ? 'Learner Account Approval Required'
-                      : 'Unable to Open Payment Instructions'}
+                      ? 'Approval Required'
+                      : 'Payment Unavailable'}
                 </h2>
               </div>
               <button
@@ -634,8 +633,8 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                   <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#D99B13]" />
                   <p>
                     {promptState.tier.id === 'free-course'
-                      ? 'Already have an approved learner account? Sign in to go straight to your Learning Portal, or register a new account to begin.'
-                      : `Already paid for ${promptState.tier.name}? Sign in to enter your Learning Portal. If you have not paid yet, sign in to submit your MTN Mobile Money or Airtel Money payment (${promptState.tier.priceLabel}).`}
+                      ? 'Sign in with an approved account to open the Learning Portal, or register to begin.'
+                      : `Sign in to access your portal or pay ${promptState.tier.priceLabel} via MTN or Airtel Mobile Money for ${promptState.tier.name}.`}
                   </p>
                 </div>
 
@@ -650,8 +649,8 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                   >
                     <span>
                       {promptState.tier.id === 'free-course'
-                        ? 'Sign In to Learning Portal'
-                        : 'Sign In (Pay or Open Portal)'}
+                        ? 'Sign In to Portal'
+                        : 'Sign In to Pay or Open Portal'}
                     </span>
                     <ArrowRight className="h-4 w-4" />
                   </button>
@@ -665,7 +664,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                     className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-[#07152B]/20 bg-white px-4 py-2 text-xs font-semibold text-[#030B1C] hover:border-[#D99B13] cursor-pointer"
                   >
                     <UserPlus className="h-3.5 w-3.5 text-[#D99B13]" />
-                    <span>New Learner? Create Account</span>
+                    <span>Create Account</span>
                   </button>
                 </div>
               </div>
@@ -678,8 +677,8 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                   <p>
                     {profile?.approvalStatus === 'rejected' ||
                     profile?.approvalStatus === 'suspended'
-                      ? 'Your learner account is not currently approved for course access or mobile money submissions. Review your account status for details.'
-                      : 'Your learner registration is currently pending administrator approval. Once approved, you can enter the Learning Portal or submit MTN / Airtel Mobile Money payment for paid packages.'}
+                      ? 'Your account is not approved for course access or payments. Check your status for details.'
+                      : 'Your registration is awaiting admin approval. Once approved, you can open the portal or submit Mobile Money payments.'}
                   </p>
                 </div>
 
@@ -724,7 +723,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                     }}
                     className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-lg bg-[#030B1C] px-4 py-2 text-xs font-bold text-[#F4BE2C] hover:bg-[#0B1B36] cursor-pointer"
                   >
-                    <span>Open Learning Portal</span>
+                    <span>Open Portal</span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 </div>

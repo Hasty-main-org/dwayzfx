@@ -74,15 +74,14 @@ export const ResourcesPage: React.FC = () => {
       <section className="border-b border-[#F4BE2C]/30 bg-[#030B1C] text-white">
         <div className="mx-auto max-w-[1320px] px-4 py-14 sm:px-6 sm:py-18 lg:px-8">
           <p className="text-xs font-semibold tracking-[0.2em] text-[#F4BE2C] uppercase">
-            Public Resource Previews
+            Study Previews
           </p>
           <h1 className="mt-3 font-display text-3xl font-bold tracking-tight text-white sm:text-5xl text-balance">
-            Structured Reference & Study Previews
+            Reference & Study Guides
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#B8C2D2] sm:text-lg">
-            Explore public study previews including sample checklists, risk drawdown math, and
-            terminology. Private member workbooks and full academy resources unlock inside the
-            approved Learner Dashboard.
+            Explore sample checklists, drawdown math, and core Forex terms. Full workbooks unlock
+            inside the approved Learner Portal.
           </p>
 
           {/* Quick Category Jump Bar */}
@@ -118,20 +117,20 @@ export const ResourcesPage: React.FC = () => {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.12 }}
           transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
-          className="mx-auto max-w-[1320px] px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
+          className="mx-auto max-w-[1320px] rounded-3xl border border-[#07152B]/10 bg-gradient-to-br from-[#DCE5F2] via-[#F8FAFC] to-[#FDE68A]/75 px-6 py-12 sm:px-10 sm:py-16 lg:px-12"
         >
           <RiskExpectancyLab />
         </motion.div>
       </section>
 
       {/* Six Resource Categories Overview */}
-      <section className="mx-auto max-w-[1320px] px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+      <section className="w-full bg-gradient-to-br from-[#DCE5F2] via-[#F8FAFC] to-[#FDE68A]/75 px-4 py-12 sm:px-6 sm:py-16 lg:px-[max(2rem,calc(50%-628px))]">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {RESOURCE_CATEGORIES.map((category, idx) => (
             <div
               key={category.id}
               id={`resource-${category.id}`}
-              className="scroll-mt-24 flex flex-col justify-between rounded-2xl border border-[#07152B]/15 bg-white p-6"
+              className="scroll-mt-24 flex flex-col justify-between rounded-2xl border border-[#07152B]/15 bg-white p-6 shadow-[0_16px_44px_4px_rgba(3,11,28,0.20),0_6px_24px_2px_rgba(217,155,19,0.20)] transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:border-[#D99B13]/60 hover:shadow-[0_22px_54px_6px_rgba(3,11,28,0.28),0_10px_30px_4px_rgba(217,155,19,0.26)]"
             >
               <div>
                 <div className="flex items-center gap-2 text-xs font-medium text-[#64748B]">
@@ -164,7 +163,7 @@ export const ResourcesPage: React.FC = () => {
 
       {/* Interactive Study Previews: Chart Illustrations & Pre-Session Checklist */}
       <section className="border-t border-[#07152B]/10 bg-white">
-        <div className="mx-auto max-w-[1320px] px-4 py-14 sm:px-6 sm:py-16 lg:px-8">
+        <div className="mx-auto max-w-[1320px] rounded-3xl border border-[#07152B]/10 bg-gradient-to-br from-[#DCE5F2] via-[#F8FAFC] to-[#FDE68A]/75 px-6 py-14 sm:px-10 sm:py-16 lg:px-12">
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
             {/* Interactive Chart Illustrations Preview */}
             <div className="lg:col-span-7">
@@ -172,7 +171,7 @@ export const ResourcesPage: React.FC = () => {
                 Chart Illustrations
               </p>
               <h2 className="mt-2 font-display text-2xl font-bold text-[#030B1C] sm:text-3xl">
-                Interactive Concept Diagrams
+                Concept Diagrams
               </h2>
 
               <div className="mt-5 flex flex-wrap gap-2">
@@ -213,7 +212,7 @@ export const ResourcesPage: React.FC = () => {
                     Trading Checklists
                   </p>
                   <h2 className="mt-2 font-display text-2xl font-bold text-[#030B1C]">
-                    Sample Pre-Session Review
+                    Pre-Session Review
                   </h2>
                 </div>
                 {checkedItems.length > 0 && (
@@ -268,7 +267,7 @@ export const ResourcesPage: React.FC = () => {
 
       {/* Risk Management Table & Searchable Glossary */}
       <section className="border-t border-[#07152B]/10 bg-[#F6F8FB]">
-        <div className="mx-auto max-w-[1320px] px-4 py-14 sm:px-6 sm:py-16 lg:px-8">
+        <div className="mx-auto max-w-[1320px] rounded-3xl border border-[#07152B]/10 bg-gradient-to-br from-[#DCE5F2] via-[#F8FAFC] to-[#FDE68A]/75 px-6 py-14 sm:px-10 sm:py-16 lg:px-12">
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
             {/* Risk Management Reference Table */}
             <div className="lg:col-span-5">
@@ -276,10 +275,10 @@ export const ResourcesPage: React.FC = () => {
                 Risk Management
               </p>
               <h2 className="mt-2 font-display text-2xl font-bold text-[#030B1C]">
-                Drawdown Asymmetry Reference
+                Drawdown Recovery Math
               </h2>
               <p className="mt-2 text-sm text-[#475569]">
-                Understanding why protecting capital matters mathematically before chasing returns.
+                Why protecting capital comes before chasing returns.
               </p>
 
               {/* Mobile Card View (320px–639px) */}
@@ -353,7 +352,7 @@ export const ResourcesPage: React.FC = () => {
                     Glossary
                   </p>
                   <h2 className="mt-2 font-display text-2xl font-bold text-[#030B1C]">
-                    Core Forex Terminology
+                    Forex Terminology
                   </h2>
                 </div>
 

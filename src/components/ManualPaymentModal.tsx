@@ -433,16 +433,16 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
           <div className="mt-5 space-y-4 text-xs">
             <div className="space-y-1">
               <p className="text-sm font-bold text-[#030B1C]">
-                Choose your mobile money network
+                Choose Mobile Money Network
               </p>
               <p className="text-[#475569]">
-                Select MTN Mobile Money or Airtel Money to view DWAYZ&apos;s merchant pay code.
+                Pick MTN or Airtel to view the DWAYZ merchant code.
               </p>
             </div>
 
             {activePackageName && (
               <div className="rounded-xl border border-[#07152B]/10 bg-[#F8FAFC] p-3 text-[11px] text-[#475569]">
-                Once verified by an administrator, your active package will switch from{' '}
+                Once verified, your plan switches from{' '}
                 <strong className="text-[#030B1C]">{activePackageName}</strong> to{' '}
                 <strong className="text-[#030B1C]">{targetPackage.name}</strong>.
               </div>
@@ -455,8 +455,7 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
                 <span>
-                  MTN and Airtel merchant codes have not yet been published by the administrator.
-                  Please contact DWAYZ support or check back shortly.
+                  Merchant codes are not published yet. Contact DWAYZ support or check back soon.
                 </span>
               </div>
             ) : (
@@ -597,8 +596,7 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
               <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-900">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
                 <span>
-                  Merchant code copied. Pay on your phone, then continue to confirm your SMS
-                  details.
+                  Code copied. Pay on your phone, then enter your SMS details next.
                 </span>
               </div>
             )}
@@ -635,7 +633,7 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 font-bold text-[#030B1C]">
                   <Sparkles className="h-3.5 w-3.5 text-[#D99B13]" />
-                  <span>Auto-Fill From Confirmation SMS</span>
+                  <span>Auto-Fill From SMS</span>
                 </div>
                 <button
                   type="button"
@@ -647,11 +645,9 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
                 </button>
               </div>
               <p className="text-[11px] leading-relaxed text-[#475569]">
-                For phone privacy, browsers cannot read your SMS inbox silently. Copy your{' '}
-                {selectedMerchant.display_name} SMS and tap{' '}
-                <strong className="text-[#030B1C]">Paste &amp; Detect SMS</strong> (or paste it
-                directly into the Transaction ID field) to auto-fill your Transaction ID and phone
-                number.
+                Copy your {selectedMerchant.display_name} confirmation SMS and tap{' '}
+                <strong className="text-[#030B1C]">Paste &amp; Detect SMS</strong> to fill your
+                Transaction ID and phone number automatically.
               </p>
 
               {!showSmsPasteBox ? (
@@ -773,8 +769,8 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
             <div className="flex items-center gap-2 rounded-lg border border-[#07152B]/10 bg-[#F8FAFC] px-3 py-2 text-[11px] text-[#475569]">
               <ShieldCheck className="h-4 w-4 shrink-0 text-[#D99B13]" />
               <span>
-                An administrator verifies your incoming {selectedMerchant.display_name} payment
-                before unlocking your package.
+                An administrator verifies your {selectedMerchant.display_name} transfer before
+                unlocking access.
               </span>
             </div>
 
@@ -785,7 +781,7 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#07152B]/20 px-3.5 py-2 font-semibold text-[#334155] hover:bg-[#F8FAFC] cursor-pointer"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Back to Code</span>
+                <span>Back</span>
               </button>
               <button
                 type="submit"
@@ -804,14 +800,14 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
           <div className="py-12 text-center space-y-3">
             <Loader2 className="mx-auto h-8 w-8 animate-spin text-[#D99B13]" />
             <h3 className="font-display text-base font-bold text-[#030B1C]">
-              Recording Your Payment Submission...
+              Submitting Payment...
             </h3>
             <p className="text-xs text-[#475569]">
-              Validating Transaction ID{' '}
+              Recording Transaction ID{' '}
               <span className="font-mono-tabular font-semibold text-[#030B1C]">
                 {txValidation.normalized}
-              </span>{' '}
-              with the DWAYZ database.
+              </span>
+              .
             </p>
           </div>
         )}
@@ -823,24 +819,22 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
               <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-2 text-amber-950">
                 <div className="flex items-center gap-2 font-bold">
                   <Clock className="h-4 w-4 text-amber-700" />
-                  <span>Payment Submitted — Pending Administrator Verification</span>
+                  <span>Submitted — Pending Verification</span>
                 </div>
                 <p className="leading-relaxed">
-                  We recorded your{' '}
-                  <strong>{formatPaymentMethodLabel(receipt.payment_method)}</strong> submission
-                  for <strong>{receipt.package_name}</strong>. Your package remains locked until an
-                  administrator confirms the incoming merchant transfer.
+                  Recorded your <strong>{formatPaymentMethodLabel(receipt.payment_method)}</strong>{' '}
+                  payment for <strong>{receipt.package_name}</strong>. Access unlocks after admin
+                  verification.
                 </p>
               </div>
             ) : inspectRecord?.verification_status === 'verified' ? (
               <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 space-y-2 text-emerald-950">
                 <div className="flex items-center gap-2 font-bold text-emerald-800">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  <span>Payment Verified &amp; Package Active</span>
+                  <span>Verified &amp; Active</span>
                 </div>
                 <p className="leading-relaxed">
-                  Your <strong>{targetPackage.name}</strong> payment has been verified and your
-                  curriculum &amp; exclusive chat room are unlocked.
+                  Your <strong>{targetPackage.name}</strong> lessons and member chat are unlocked.
                 </p>
               </div>
             ) : inspectRecord?.verification_status === 'rejected' ? (
@@ -850,35 +844,34 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
               >
                 <div className="flex items-center gap-2 font-bold text-red-800">
                   <AlertCircle className="h-4 w-4 shrink-0" />
-                  <span>Payment Submission Rejected</span>
+                  <span>Payment Rejected</span>
                 </div>
                 <p className="leading-relaxed">
                   {inspectRecord.rejection_reason ||
                     inspectRecord.verification_notes ||
-                    'This transaction ID could not be matched to an incoming merchant transfer.'}
+                    'Transaction ID could not be matched to an incoming transfer.'}
                 </p>
               </div>
             ) : inspectRecord?.review_flagged ? (
               <div className="rounded-xl border border-orange-300 bg-orange-50 p-4 space-y-2 text-orange-950">
                 <div className="flex items-center gap-2 font-bold text-orange-800">
                   <Flag className="h-4 w-4 shrink-0" />
-                  <span>Flagged for Additional Finance Review</span>
+                  <span>Under Finance Review</span>
                 </div>
                 <p className="leading-relaxed">
                   {inspectRecord.flagged_reason ||
                     inspectRecord.verification_notes ||
-                    'An administrator is verifying additional details on your mobile money transaction.'}
+                    'An administrator is reviewing your payment details.'}
                 </p>
               </div>
             ) : (
               <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-2 text-amber-950">
                 <div className="flex items-center gap-2 font-bold">
                   <Clock className="h-4 w-4 text-amber-700" />
-                  <span>Pending Administrator Verification</span>
+                  <span>Pending Verification</span>
                 </div>
                 <p className="leading-relaxed">
-                  Your submission is queued for DWAYZ Finance verification against the incoming
-                  merchant statement.
+                  Queued for verification against the incoming merchant statement.
                 </p>
               </div>
             )}

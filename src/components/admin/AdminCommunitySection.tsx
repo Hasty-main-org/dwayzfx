@@ -421,7 +421,7 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
           : targetStatus === 'hidden'
             ? 'Hide Chat Message'
             : 'Remove Chat Message',
-      description: `Update message from ${sender?.full_name ?? 'Member'} to "${targetStatus}". PostgreSQL records your administrator ID and moderation timestamp.`,
+      description: `Set message from ${sender?.full_name ?? 'Member'} to "${targetStatus}".`,
       confirmLabel:
         targetStatus === 'visible'
           ? 'Restore Message'
@@ -452,9 +452,9 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
   return (
     <div className="space-y-6">
       <AdminSectionHeader
-        eyebrow="Curriculum & Community"
-        title="Live Market & Community Moderation"
-        description="Analyze live TradingView charts side-by-side while exchanging live messages and moderating all three package rooms (Free Pool, Psychological Course, and Full Course)."
+        eyebrow="Community"
+        title="Live Charts & Moderation"
+        description="Monitor live charts while moderating all three package rooms."
         actions={
           <>
             <button
@@ -497,7 +497,7 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
           {/* Desktop ~60% (7/12 cols): Shared Live TradingView Chart */}
           <div className="lg:col-span-7 lg:h-[620px]">
-            <TradingViewChartPanel title="Live TradingView Market Workspace" />
+            <TradingViewChartPanel title="Live Market Chart" />
           </div>
 
           {/* Desktop ~40% (5/12 cols): WhatsApp-Style Package Rooms Live Chat & Moderation */}
@@ -657,8 +657,7 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
                       No Messages in {selectedRoom.name}
                     </p>
                     <p className="mt-1 max-w-xs text-xs text-[#8696A0]">
-                      Send an administrator chart update below to start the conversation
-                      for members in this tier.
+                      Send a message below to start the conversation.
                     </p>
                   </div>
                 ) : (
@@ -849,8 +848,7 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
               >
                 {selectedRoom.is_locked && (
                   <p className="px-1 text-[11px] text-amber-200">
-                    Room is locked for learners. Administrators retain live posting &amp;
-                    moderation access.
+                    Read-only for learners. Admins can still post and moderate.
                   </p>
                 )}
 

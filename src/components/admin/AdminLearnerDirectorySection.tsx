@@ -386,10 +386,10 @@ export const AdminLearnerDirectorySection: React.FC<
       title: `${labelMap[nextStatus]}: ${learner.full_name}`,
       description:
         nextStatus === 'suspended'
-          ? `Suspending ${learner.email} blocks LMS access immediately while preserving all memberships, payments, enrollments, and lesson progress.`
+          ? `Suspending ${learner.email} blocks portal access while keeping all records and progress.`
           : nextStatus === 'rejected'
-            ? `Rejecting ${learner.email} marks their registration rejected while keeping their profile record intact.`
-            : `Updating ${learner.email} to "${nextStatus}" updates LMS authorization via PostgreSQL RLS.`,
+            ? `Rejecting ${learner.email} marks their registration rejected while keeping their profile.`
+            : `Updating ${learner.email} to "${nextStatus}" updates portal access.`,
       confirmLabel: labelMap[nextStatus],
       tone: nextStatus === 'approved' ? 'gold' : 'danger',
       showReasonField: true,
@@ -538,8 +538,8 @@ export const AdminLearnerDirectorySection: React.FC<
       title: `${actionLabel}: ${pkg.name}`,
       description:
         nextStatus === 'active'
-          ? `Restoring "${pkg.name}" for ${learner.full_name} activates it as their sole active package and supersedes any other active tier.`
-          : `${nextStatus === 'suspended' ? 'Suspending' : 'Revoking'} "${pkg.name}" immediately removes ${learner.full_name}'s access to lessons, resources, and the "${pkg.name}" chat room.`,
+          ? `Restoring "${pkg.name}" activates it as ${learner.full_name}'s active tier.`
+          : `${nextStatus === 'suspended' ? 'Suspending' : 'Revoking'} "${pkg.name}" removes ${learner.full_name}'s access to lessons, resources, and "${pkg.name}" chat.`,
       confirmLabel: actionLabel,
       tone: nextStatus === 'active' ? 'gold' : 'danger',
       showReasonField: true,
@@ -739,8 +739,8 @@ export const AdminLearnerDirectorySection: React.FC<
     <div className="space-y-6">
       <AdminSectionHeader
         eyebrow="Member Governance"
-        title="Learner & Membership Management"
-        description="Inspect learner profiles, manage single-active-package memberships (Free Course, Psychological Course, Full Course), verify manual payments, and review full audit history."
+        title="Learners & Memberships"
+        description="Manage learner profiles, active packages, manual payments, and audit history."
         actions={
           <button
             type="button"
@@ -809,7 +809,7 @@ export const AdminLearnerDirectorySection: React.FC<
       ) : filteredLearners.length === 0 ? (
         <AdminEmptyState
           title="No Learner Profiles Found"
-          description="No learner records match the selected filter or search query in public.profiles."
+          description="No learner records match the selected filter or search query."
         />
       ) : (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
@@ -978,12 +978,11 @@ export const AdminLearnerDirectorySection: React.FC<
                     <div>
                       <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#F4BE2C] uppercase">
                         <Layers className="h-4 w-4" aria-hidden="true" />
-                        <span>Membership Management (Single Active Package)</span>
+                        <span>Membership Management</span>
                       </div>
                       <p className="mt-1 text-xs text-[#94A3B8]">
-                        Every approved learner holds strictly one active package at a time. Tap any
-                        package below to switch the learner immediately—no payment verification
-                        required. Payment timestamp, expiry date, and verification notes are optional.
+                        Approved learners hold one active package at a time. Select any tier below
+                        to switch access immediately.
                       </p>
                     </div>
                   </div>
@@ -1832,11 +1831,10 @@ export const AdminLearnerDirectorySection: React.FC<
 
             <form onSubmit={(e) => void handleSubmitPaymentModal(e)} className="mt-4 space-y-4">
               <div className="rounded-xl border border-[#F4BE2C]/30 bg-[#030B1C] p-3 text-xs leading-relaxed text-[#CBD5E1]">
-                Paid courses require verified manual payment before activation. Verifying and
-                activating <strong className="text-white">{paymentModal.pkg.name}</strong>{' '}
-                immediately supersedes any previous active package for this learner. Recording as{' '}
-                <strong className="text-white">Pending Verification</strong> logs the reference
-                without switching package access.
+                Verifying <strong className="text-white">{paymentModal.pkg.name}</strong> replaces
+                any prior active tier. Recording as{' '}
+                <strong className="text-white">Pending</strong> logs the reference without granting
+                access.
               </div>
 
               {/* Action Mode */}
