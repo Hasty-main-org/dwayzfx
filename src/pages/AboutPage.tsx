@@ -105,7 +105,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.12 }}
           transition={{ duration: 0.38, ease: EASE_OUT_EXPO }}
-          className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8"
+          className="mx-auto max-w-[1320px] rounded-3xl border border-[#07152B]/10 bg-gradient-to-br from-[#DCE5F2] via-[#F8FAFC] to-[#FDE68A]/75 px-6 py-16 sm:px-10 sm:py-20 lg:px-12"
         >
           <div className="max-w-2xl">
             <p className="text-xs font-semibold tracking-[0.2em] text-[#D99B13] uppercase">
@@ -126,7 +126,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
                 key={item.title}
                 whileHover={{ y: -2 }}
                 transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
-                className="rounded-2xl border border-[#07152B]/12 bg-white p-6 flex flex-col justify-between"
+                className="rounded-2xl border border-[#07152B]/12 bg-white p-6 flex flex-col justify-between shadow-[0_16px_44px_4px_rgba(3,11,28,0.20),0_6px_24px_2px_rgba(217,155,19,0.22)] hover:shadow-[0_22px_54px_6px_rgba(3,11,28,0.28),0_10px_30px_4px_rgba(217,155,19,0.28)] transition-shadow duration-150"
               >
                 <div>
                   <span className="font-mono-tabular text-xs font-semibold text-[#D99B13]">
@@ -146,13 +146,13 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
       </section>
 
       {/* Our Approach: Learn -> Understand -> Practice -> Evaluate -> Improve */}
-      <section className="bg-white text-[#030B1C]">
+      <section className="bg-white py-6 sm:py-8 text-[#030B1C]">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.12 }}
           transition={{ duration: 0.38, ease: EASE_OUT_EXPO }}
-          className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 sm:py-20 lg:px-8"
+          className="mx-auto max-w-[1320px] rounded-3xl border border-[#07152B]/10 bg-gradient-to-br from-[#DCE5F2] via-[#F8FAFC] to-[#FDE68A]/75 px-6 py-16 sm:px-10 sm:py-20 lg:px-12"
         >
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
@@ -177,7 +177,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
                 key={stage.step}
                 whileHover={{ y: -2 }}
                 transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
-                className="rounded-2xl border border-[#07152B]/15 bg-[#030B1C] p-6 text-white"
+                className="rounded-2xl border border-[#07152B]/15 bg-[#030B1C] p-6 text-white shadow-[0_18px_46px_4px_rgba(3,11,28,0.42),0_6px_26px_2px_rgba(244,190,44,0.22)] hover:shadow-[0_24px_56px_6px_rgba(3,11,28,0.55),0_10px_32px_4px_rgba(244,190,44,0.30)] transition-shadow duration-150"
               >
                 <span className="font-mono-tabular text-xs font-semibold text-[#F4BE2C]">
                   Step {stage.step}
@@ -192,7 +192,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
             ))}
           </div>
 
-          <div className="mt-12 flex flex-col items-start justify-between gap-6 rounded-2xl border border-[#07152B]/15 bg-[#F6F8FB] p-8 sm:flex-row sm:items-center">
+          <div className="mt-12 flex flex-col items-start justify-between gap-6 rounded-2xl border border-[#07152B]/12 bg-white p-8 shadow-[0_16px_44px_4px_rgba(3,11,28,0.18),0_6px_24px_2px_rgba(217,155,19,0.20)] sm:flex-row sm:items-center">
             <div>
               <h3 className="font-display text-2xl font-bold text-[#030B1C]">
                 Ready to explore the curriculum?

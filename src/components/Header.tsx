@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Menu, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Compass, Home, Layers, Mail, Menu, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { PageId } from '../types';
 import { BrandLogo } from './BrandLogo';
@@ -12,12 +12,16 @@ interface HeaderProps {
 
 const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
 
-const NAV_ITEMS: { id: PageId; label: string }[] = [
-  { id: 'home', label: 'Home' },
-  { id: 'courses', label: 'Courses' },
-  { id: 'about', label: 'About' },
-  { id: 'resources', label: 'Resources' },
-  { id: 'contact', label: 'Contact' },
+const NAV_ITEMS: {
+  id: PageId;
+  label: string;
+  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+}[] = [
+  { id: 'home', label: 'Home', Icon: Home },
+  { id: 'courses', label: 'Courses', Icon: BookOpen },
+  { id: 'about', label: 'About', Icon: Compass },
+  { id: 'resources', label: 'Resources', Icon: Layers },
+  { id: 'contact', label: 'Contact', Icon: Mail },
 ];
 
 export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
@@ -69,8 +73,10 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
   };
 
   const navLinkClass = (isActive: boolean) =>
-    `relative px-2.5 xl:px-3 py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
-      isActive ? 'text-[#F4BE2C]' : 'text-[#E2E8F0] hover:text-white'
+    `group relative inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 xl:px-4 py-2 text-sm whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer active:translate-y-0 ${
+      isActive
+        ? 'border-[#F4BE2C] bg-[#F4BE2C] font-bold text-[#030B1C] shadow-[0_8px_24px_-4px_rgba(244,190,44,0.45)] hover:bg-[#E5AC1A]'
+        : 'border-white/15 bg-[#07152B] font-semibold text-[#E2E8F0] shadow-[0_4px_14px_-4px_rgba(0,0,0,0.45)] hover:-translate-y-0.5 hover:border-[#F4BE2C]/75 hover:bg-[#0E2142] hover:text-white hover:shadow-[0_10px_22px_-6px_rgba(244,190,44,0.28)]'
     }`;
 
   return (
@@ -79,11 +85,15 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
         {/* Zone 1: Brand */}
         <BrandLogo onClick={() => handleNav('home')} />
 
-        {/* Zone 2: Minimal Navigation */}
-        <nav className="hidden lg:flex items-center gap-4 xl:gap-6" aria-label="Primary Navigation">
+        {/* Zone 2: Button Navigation */}
+        <nav
+          className="hidden lg:flex items-center gap-2 xl:gap-2.5"
+          aria-label="Primary Navigation"
+        >
           {NAV_ITEMS.map((item) => {
             const isActive = activePage === item.id;
             const href = item.id === 'home' ? '/' : `/${item.id}`;
+            const { Icon } = item;
             return (
               <a
                 key={item.id}
@@ -97,15 +107,16 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
                 aria-current={isActive ? 'page' : undefined}
                 className={navLinkClass(isActive)}
               >
+                <Icon
+                  className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                    isActive
+                      ? 'text-[#030B1C]'
+                      : 'text-[#F4BE2C] group-hover:scale-110'
+                  }`}
+                  strokeWidth={2.2}
+                  aria-hidden="true"
+                />
                 <span>{item.label}</span>
-                {isActive && (
-                  <motion.span
-                    layoutId="header-nav-indicator"
-                    transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                    className="absolute inset-x-2.5 xl:inset-x-3 -bottom-[1px] h-[2px] rounded-full bg-[#F4BE2C]"
-                    aria-hidden="true"
-                  />
-                )}
               </a>
             );
           })}
@@ -166,11 +177,13 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
             className="max-h-[calc(100vh-4rem)] overflow-y-auto border-t border-white/10 bg-[#030B1C] lg:hidden"
           >
             <nav
-              className="mx-auto flex max-w-[1280px] flex-col divide-y divide-white/10 px-4 py-3 sm:px-6"
+              className="mx-auto flex max-w-[1280px] flex-col gap-2.5 px-4 py-4 sm:px-6"
               aria-label="Mobile Navigation"
             >
               {NAV_ITEMS.map((item) => {
+                const isActive = activePage === item.id;
                 const href = item.id === 'home' ? '/' : `/${item.id}`;
+                const { Icon } = item;
                 return (
                   <a
                     key={item.id}
@@ -181,22 +194,43 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
                         handleNav(item.id);
                       }
                     }}
-                    aria-current={activePage === item.id ? 'page' : undefined}
-                    className={`flex min-h-[46px] items-center justify-between py-2 text-left text-base font-medium cursor-pointer ${
-                      activePage === item.id ? 'text-[#F4BE2C]' : 'text-white'
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`group flex min-h-[48px] items-center justify-between rounded-xl border px-4 py-2.5 text-base transition-all duration-150 cursor-pointer active:translate-y-0 ${
+                      isActive
+                        ? 'border-[#F4BE2C] bg-[#F4BE2C] font-bold text-[#030B1C] shadow-[0_8px_24px_-4px_rgba(244,190,44,0.45)] hover:bg-[#E5AC1A]'
+                        : 'border-white/15 bg-[#07152B] font-semibold text-[#E2E8F0] shadow-[0_4px_14px_-4px_rgba(0,0,0,0.45)] hover:-translate-y-0.5 hover:border-[#F4BE2C]/75 hover:bg-[#0E2142] hover:text-white hover:shadow-[0_10px_22px_-6px_rgba(244,190,44,0.28)]'
                     }`}
                   >
-                    <span>{item.label}</span>
+                    <span className="flex items-center gap-3">
+                      <Icon
+                        className={`h-4 w-4 transition-transform duration-150 ${
+                          isActive
+                            ? 'text-[#030B1C]'
+                            : 'text-[#F4BE2C] group-hover:scale-110'
+                        }`}
+                        strokeWidth={2.2}
+                        aria-hidden="true"
+                      />
+                      <span>{item.label}</span>
+                    </span>
+                    <ArrowRight
+                      className={`h-4 w-4 transition-transform duration-150 ${
+                        isActive
+                          ? 'text-[#030B1C]'
+                          : 'text-[#94A3B8] group-hover:translate-x-0.5 group-hover:text-[#F4BE2C]'
+                      }`}
+                      aria-hidden="true"
+                    />
                   </a>
                 );
               })}
 
-              <div className="flex flex-col gap-3 pt-4 pb-2">
+              <div className="flex flex-col gap-2.5 pt-2 pb-1">
                 {accessState === 'anonymous' ? (
                   <button
                     type="button"
                     onClick={() => handleNav('login')}
-                    className="flex min-h-[46px] w-full items-center justify-center rounded-full border border-white/20 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] cursor-pointer"
+                    className="flex min-h-[46px] w-full items-center justify-center rounded-xl border border-white/20 bg-[#07152B]/60 px-5 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 hover:border-[#F4BE2C] hover:bg-[#0E2142] hover:text-[#F4BE2C] cursor-pointer"
                   >
                     Login
                   </button>
@@ -204,7 +238,7 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
                   <button
                     type="button"
                     onClick={() => void handleSignOut()}
-                    className="flex min-h-[46px] w-full items-center justify-center rounded-full border border-white/20 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] cursor-pointer"
+                    className="flex min-h-[46px] w-full items-center justify-center rounded-xl border border-white/20 bg-[#07152B]/60 px-5 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 hover:border-[#F4BE2C] hover:bg-[#0E2142] hover:text-[#F4BE2C] cursor-pointer"
                   >
                     Sign Out
                   </button>
@@ -212,7 +246,7 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
                 <button
                   type="button"
                   onClick={() => handleNav(portalTarget)}
-                  className="flex min-h-[48px] w-full items-center justify-center rounded-full bg-[#F4BE2C] px-5 py-3 text-sm font-bold text-[#030B1C] transition-colors hover:bg-[#D99B13] cursor-pointer"
+                  className="flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[#F4BE2C] px-5 py-3 text-sm font-bold text-[#030B1C] shadow-[0_8px_24px_-4px_rgba(244,190,44,0.4)] transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#D99B13] cursor-pointer"
                 >
                   {portalLabel}
                 </button>
