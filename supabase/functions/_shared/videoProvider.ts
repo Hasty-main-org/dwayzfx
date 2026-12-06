@@ -36,39 +36,11 @@ export interface ProviderTokenResult {
   expiresAtEpoch: number;
 }
 
-export interface DailyWebhookSummary {
-  uuid: string;
-  url: string;
-  eventTypes: string[];
-  state: string;
-  failedCount: number;
-  createdAt: string | null;
-  updatedAt: string | null;
-}
-
-export interface RegisterWebhookParams {
-  url: string;
-  eventTypes: string[];
-  hmacSecretBase64: string;
-}
-
-export interface RegisterWebhookResult {
-  actionTaken: 'created' | 'updated' | 'already_configured';
-  webhook: DailyWebhookSummary;
-}
-
 export interface VideoClassroomProvider {
   readonly providerName: 'daily';
   createPrivateRoom(params: CreateRoomParams): Promise<ProviderRoomResult>;
   createMeetingToken(params: CreateMeetingTokenParams): Promise<ProviderTokenResult>;
   deleteRoom(roomName: string): Promise<void>;
-  listWebhooks(): Promise<DailyWebhookSummary[]>;
-  registerOrSyncWebhook(params: RegisterWebhookParams): Promise<RegisterWebhookResult>;
-  verifyWebhookSignature(
-    req: Request,
-    rawBytes: Uint8Array,
-    secret: string
-  ): Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
 export class ProviderConfigurationError extends Error {

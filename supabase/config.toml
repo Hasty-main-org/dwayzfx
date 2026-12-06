@@ -25,6 +25,3 @@ verify_jwt = true
 
 [functions.live-classroom-session]
 verify_jwt = true
-
-[functions.live-classroom-webhook]
-verify_jwt = false

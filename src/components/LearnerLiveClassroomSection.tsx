@@ -14,12 +14,14 @@ import {
 } from 'lucide-react';
 import { getSupabaseClient } from '../lib/supabaseConfig';
 import {
+  HEARTBEAT_INTERVAL_MS,
   LearnerPackageSessionOverview,
   learnerGetPackageLiveSession,
   learnerJoinLiveClassSession,
   learnerUpdateLiveAttendance,
   LiveClassActionError,
   LiveClassJoinCredentials,
+  sendKeepaliveLeaveSignal,
 } from '../services/liveClassroomService';
 import { LearnerSectionId } from '../types';
 import {
@@ -167,21 +169,42 @@ export const LearnerLiveClassroomSection: React.FC<
     return () => window.clearInterval(timer);
   }, [overview?.liveSession?.id]);
 
-  // Attendance heartbeat while joined
+  // Application-level attendance heartbeat (30s) & graceful ended/expired detection
   useEffect(() => {
     const sessionId = joinCreds?.session.id;
     if (!sessionId) return;
 
-    const interval = window.setInterval(() => {
-      void learnerUpdateLiveAttendance(sessionId, 'heartbeat').catch(
-        () => undefined
-      );
-    }, 45000);
+    const sendBeat = () => {
+      void learnerUpdateLiveAttendance(sessionId, 'heartbeat')
+        .then((res) => {
+          if (res.sessionEnded && joinedSessionIdRef.current === sessionId) {
+            setJoinCreds(null);
+            setCallState('idle');
+            setSessionEndedNotice(
+              'This live classroom session has ended or expired.'
+            );
+            void loadOverview();
+          }
+        })
+        .catch(() => undefined);
+    };
+
+    if (callState === 'joined') {
+      sendBeat();
+    }
+
+    const interval = window.setInterval(sendBeat, HEARTBEAT_INTERVAL_MS);
+
+    const handlePageHide = () => {
+      void sendKeepaliveLeaveSignal('learner', sessionId);
+    };
+    window.addEventListener('pagehide', handlePageHide);
 
     return () => {
       window.clearInterval(interval);
+      window.removeEventListener('pagehide', handlePageHide);
     };
-  }, [joinCreds?.session.id]);
+  }, [joinCreds?.session.id, callState, loadOverview]);
 
   // Leave attendance cleanup on unmount if still joined
   useEffect(() => {
@@ -471,7 +494,10 @@ export const LearnerLiveClassroomSection: React.FC<
                         sessionTitle={liveSession.title}
                         onConnectionChange={setCallState}
                         onLeftCall={handleLeftCall}
-                        onCallError={(msg) => setJoinError(msg)}
+                        onCallError={(msg) => {
+                          setJoinError(msg);
+                          void loadOverview();
+                        }}
                       />
                     </div>
 

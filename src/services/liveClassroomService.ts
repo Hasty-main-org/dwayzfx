@@ -97,6 +97,16 @@ export class LiveClassActionError extends Error {
   }
 }
 
+export const HEARTBEAT_INTERVAL_MS = 30_000;
+export const ATTENDANCE_STALE_WINDOW_MS = 90_000;
+
+export function isAttendanceHeartbeatFresh(row: LiveClassAttendanceRow): boolean {
+  if (!row.is_currently_present) return false;
+  const lastSeenMs = new Date(row.last_seen_at).getTime();
+  if (Number.isNaN(lastSeenMs)) return false;
+  return Date.now() - lastSeenMs <= ATTENDANCE_STALE_WINDOW_MS;
+}
+
 function requireClient() {
   const client = getSupabaseClient();
   if (!client) {
@@ -339,88 +349,58 @@ export async function adminGetLiveClassToken(
   };
 }
 
-export interface DailyWebhookInfo {
-  uuid: string;
-  url: string;
-  eventTypes: string[];
-  state: string;
-  failedCount: number;
-  createdAt: string | null;
-  updatedAt: string | null;
-}
-
-export interface DailyWebhookStatusResponse {
-  dailyApiKeyConfigured: boolean;
-  webhookSecretConfigured: boolean;
-  webhookUrl: string;
-  requiredEvents: string[];
-  webhook: DailyWebhookInfo | null;
-  actionTaken?: 'created' | 'updated' | 'already_configured';
-}
-
-export async function adminGetDailyWebhookStatus(): Promise<DailyWebhookStatusResponse> {
+export async function adminUpdateLiveAttendance(
+  sessionId: string,
+  action: 'heartbeat' | 'leave_session'
+): Promise<{ sessionEnded: boolean }> {
   const client = requireClient();
-  const { data, error } = await client.functions.invoke('live-classroom-admin', {
-    body: { action: 'get_webhook_status' },
+  const { data } = await client.functions.invoke('live-classroom-admin', {
+    body: { action, sessionId },
   });
-
-  if (error) {
-    const parsed = await parseEdgeError(
-      error,
-      'Unable to check Daily webhook configuration.'
-    );
-    throw new LiveClassActionError(parsed.message, parsed.code);
-  }
-
-  const payload = data as Partial<
-    DailyWebhookStatusResponse & { ok?: boolean; error?: string }
-  > | null;
-  if (!payload?.ok || !payload.webhookUrl) {
-    throw new LiveClassActionError(
-      payload?.error || 'Webhook status response was incomplete.'
-    );
-  }
-
-  return {
-    dailyApiKeyConfigured: Boolean(payload.dailyApiKeyConfigured),
-    webhookSecretConfigured: Boolean(payload.webhookSecretConfigured),
-    webhookUrl: payload.webhookUrl,
-    requiredEvents: payload.requiredEvents ?? [],
-    webhook: payload.webhook ?? null,
-  };
+  const payload = data as { sessionEnded?: boolean } | null;
+  return { sessionEnded: Boolean(payload?.sessionEnded) };
 }
 
-export async function adminRegisterDailyWebhook(): Promise<DailyWebhookStatusResponse> {
-  const client = requireClient();
-  const { data, error } = await client.functions.invoke('live-classroom-admin', {
-    body: { action: 'register_webhook' },
-  });
+export async function sendKeepaliveLeaveSignal(
+  role: 'instructor' | 'learner',
+  sessionId: string
+): Promise<void> {
+  const client = getSupabaseClient();
+  const supabaseUrl =
+    (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
+  const publishableKey =
+    (
+      (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) ??
+      (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)
+    )?.trim() ?? '';
 
-  if (error) {
-    const parsed = await parseEdgeError(
-      error,
-      'Unable to register Daily webhook.'
-    );
-    throw new LiveClassActionError(parsed.message, parsed.code);
+  if (!client || !supabaseUrl || !publishableKey || !sessionId) return;
+
+  try {
+    const { data } = await client.auth.getSession();
+    const accessToken = data.session?.access_token;
+    if (!accessToken) return;
+
+    const fnName =
+      role === 'instructor' ? 'live-classroom-admin' : 'live-classroom-session';
+    const endpoint = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/${fnName}`;
+
+    await fetch(endpoint, {
+      method: 'POST',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: publishableKey,
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        action: 'leave_session',
+        sessionId,
+      }),
+    });
+  } catch {
+    // Best-effort unload signal
   }
-
-  const payload = data as Partial<
-    DailyWebhookStatusResponse & { ok?: boolean; error?: string }
-  > | null;
-  if (!payload?.ok || !payload.webhookUrl) {
-    throw new LiveClassActionError(
-      payload?.error || 'Daily webhook registration did not complete.'
-    );
-  }
-
-  return {
-    dailyApiKeyConfigured: Boolean(payload.dailyApiKeyConfigured),
-    webhookSecretConfigured: Boolean(payload.webhookSecretConfigured),
-    webhookUrl: payload.webhookUrl,
-    requiredEvents: payload.requiredEvents ?? [],
-    webhook: payload.webhook ?? null,
-    actionTaken: payload.actionTaken,
-  };
 }
 
 export async function learnerGetPackageLiveSession(): Promise<LearnerPackageSessionOverview> {
@@ -491,11 +471,13 @@ export async function learnerJoinLiveClassSession(
 export async function learnerUpdateLiveAttendance(
   sessionId: string,
   action: 'heartbeat' | 'leave_session'
-): Promise<void> {
+): Promise<{ sessionEnded: boolean }> {
   const client = requireClient();
-  await client.functions.invoke('live-classroom-session', {
+  const { data } = await client.functions.invoke('live-classroom-session', {
     body: { action, sessionId },
   });
+  const payload = data as { sessionEnded?: boolean } | null;
+  return { sessionEnded: Boolean(payload?.sessionEnded) };
 }
 
 export async function fetchLiveClassMessages(

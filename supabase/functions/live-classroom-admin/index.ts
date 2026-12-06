@@ -25,23 +25,6 @@ import {
 
 const ROOM_DURATION_SECONDS = 6 * 60 * 60; // 6 hours max private room lifetime
 const ADMIN_TOKEN_DURATION_SECONDS = 3 * 60 * 60; // 3 hours owner token
-const REQUIRED_DAILY_WEBHOOK_EVENTS = [
-  'meeting.started',
-  'meeting.ended',
-  'participant.joined',
-  'participant.left',
-];
-
-function isValidBase64String(value: string): boolean {
-  try {
-    const clean = value.trim();
-    if (!clean) return false;
-    atob(clean);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === 'OPTIONS') {
@@ -169,76 +152,63 @@ Deno.serve(async (req: Request): Promise<Response> => {
       });
     }
 
-    if (action === 'get_webhook_status') {
-      const dailyApiKeyConfigured = Boolean(Deno.env.get('DAILY_API_KEY')?.trim());
-      const webhookSecretConfigured = Boolean(
-        Deno.env.get('DAILY_WEBHOOK_SECRET')?.trim()
-      );
-      const webhookUrl = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/live-classroom-webhook`;
-      const normalizedWebhookUrl = webhookUrl.replace(/\/+$/, '');
-
-      let matchedWebhook = null;
-      if (dailyApiKeyConfigured) {
-        const provider = createVideoClassroomProvider();
-        const hooks = await provider.listWebhooks();
-        matchedWebhook =
-          hooks.find(
-            (h) => h.url.trim().replace(/\/+$/, '') === normalizedWebhookUrl
-          ) ?? null;
+    if (action === 'heartbeat' || action === 'leave_session') {
+      if (!isValidUuid(body.sessionId)) {
+        return classroomJsonResponse(req, 400, {
+          ok: false,
+          error: 'Valid sessionId is required.',
+        });
       }
 
-      return classroomJsonResponse(req, 200, {
-        ok: true,
-        dailyApiKeyConfigured,
-        webhookSecretConfigured,
-        webhookUrl,
-        requiredEvents: REQUIRED_DAILY_WEBHOOK_EVENTS,
-        webhook: matchedWebhook,
-      });
+      const nowIso = new Date().toISOString();
+      const targetSessionId = body.sessionId.trim();
+
+      const { data: sessionRow } = await adminClient
+        .from('live_class_sessions')
+        .select('id, status')
+        .eq('id', targetSessionId)
+        .maybeSingle();
+
+      if (action === 'heartbeat' && sessionRow?.status !== 'live') {
+        await adminClient
+          .from('live_class_attendance')
+          .update({
+            is_currently_present: false,
+            left_at: nowIso,
+            last_seen_at: nowIso,
+          })
+          .eq('session_id', targetSessionId)
+          .eq('user_id', profile.id);
+
+        return classroomJsonResponse(req, 200, {
+          ok: true,
+          sessionEnded: true,
+        });
+      }
+
+      const patch =
+        action === 'leave_session'
+          ? {
+              is_currently_present: false,
+              left_at: nowIso,
+              last_seen_at: nowIso,
+            }
+          : {
+              is_currently_present: true,
+              left_at: null,
+              last_seen_at: nowIso,
+            };
+
+      await adminClient
+        .from('live_class_attendance')
+        .update(patch)
+        .eq('session_id', targetSessionId)
+        .eq('user_id', profile.id);
+
+      return classroomJsonResponse(req, 200, { ok: true });
     }
 
     const provider = createVideoClassroomProvider();
-
-    if (action === 'register_webhook') {
-      const webhookSecret = Deno.env.get('DAILY_WEBHOOK_SECRET')?.trim() ?? '';
-      const webhookUrl = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/live-classroom-webhook`;
-
-      if (!webhookSecret) {
-        return classroomJsonResponse(req, 412, {
-          ok: false,
-          code: 'webhook_secret_missing',
-          error:
-            'DAILY_WEBHOOK_SECRET is not set in Supabase Edge Function secrets. Edge Functions cannot write project secrets at runtime; set a Base64 32-byte DAILY_WEBHOOK_SECRET in Supabase Secrets first so Daily and live-classroom-webhook share the exact same signing key.',
-          webhookUrl,
-          requiredEvents: REQUIRED_DAILY_WEBHOOK_EVENTS,
-        });
-      }
-
-      if (!isValidBase64String(webhookSecret)) {
-        return classroomJsonResponse(req, 400, {
-          ok: false,
-          code: 'invalid_webhook_secret_format',
-          error:
-            'DAILY_WEBHOOK_SECRET must be a valid Base64-encoded secret (e.g. generated via openssl rand -base64 32).',
-        });
-      }
-
-      const result = await provider.registerOrSyncWebhook({
-        url: webhookUrl,
-        eventTypes: REQUIRED_DAILY_WEBHOOK_EVENTS,
-        hmacSecretBase64: webhookSecret,
-      });
-
-      return classroomJsonResponse(req, 200, {
-        ok: true,
-        actionTaken: result.actionTaken,
-        webhook: result.webhook,
-        dailyApiKeyConfigured: true,
-        webhookSecretConfigured: true,
-        webhookUrl,
-        requiredEvents: REQUIRED_DAILY_WEBHOOK_EVENTS,
-      });
-    }
 
     if (action === 'start_session') {
       if (!isValidUuid(body.packageId)) {
@@ -469,9 +439,22 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       const nowEpoch = Math.floor(Date.now() / 1000);
       const roomExpEpoch = Math.floor(new Date(endpoint.expires_at).getTime() / 1000);
+      if (roomExpEpoch <= nowEpoch) {
+        await provider.deleteRoom(endpoint.provider_room_name).catch(() => undefined);
+        await adminClient.rpc('live_class_atomic_end_session', {
+          p_session_id: session.id,
+          p_reason: 'room_expired',
+        });
+        return classroomJsonResponse(req, 410, {
+          ok: false,
+          code: 'session_expired',
+          error: 'This live classroom room has expired. Start a new session to broadcast.',
+        });
+      }
+
       const tokenExpEpoch = Math.min(
         nowEpoch + ADMIN_TOKEN_DURATION_SECONDS,
-        roomExpEpoch > nowEpoch ? roomExpEpoch : nowEpoch + ADMIN_TOKEN_DURATION_SECONDS
+        roomExpEpoch
       );
 
       const tokenResult = await provider.createMeetingToken({

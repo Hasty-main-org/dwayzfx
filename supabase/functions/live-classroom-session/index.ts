@@ -141,7 +141,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         });
       }
 
-      const { data: liveSession } = await adminClient
+      let { data: liveSession } = await adminClient
         .from('live_class_sessions')
         .select(
           'id, package_id, instructor_id, instructor_name, title, description, provider, status, tradingview_enabled, tradingview_symbol, started_at, ended_at, created_at'
@@ -149,6 +149,22 @@ Deno.serve(async (req: Request): Promise<Response> => {
         .eq('package_id', verifiedPackageId)
         .eq('status', 'live')
         .maybeSingle();
+
+      if (liveSession) {
+        const { data: endpoint } = await adminClient
+          .from('live_class_room_endpoints')
+          .select('expires_at')
+          .eq('session_id', liveSession.id)
+          .maybeSingle();
+
+        if (!endpoint || endpoint.expires_at <= nowIso) {
+          await adminClient.rpc('live_class_atomic_end_session', {
+            p_session_id: liveSession.id,
+            p_reason: 'room_expired',
+          });
+          liveSession = null;
+        }
+      }
 
       const { data: recentSessions } = await adminClient
         .from('live_class_sessions')
@@ -233,6 +249,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const nowEpoch = Math.floor(Date.now() / 1000);
       const roomExpEpoch = Math.floor(new Date(endpoint.expires_at).getTime() / 1000);
       if (roomExpEpoch <= nowEpoch) {
+        await adminClient.rpc('live_class_atomic_end_session', {
+          p_session_id: session.id,
+          p_reason: 'room_expired',
+        });
         return classroomJsonResponse(req, 410, {
           ok: false,
           code: 'session_expired',
@@ -309,22 +329,83 @@ Deno.serve(async (req: Request): Promise<Response> => {
         });
       }
 
-      const patch =
-        action === 'leave_session'
-          ? {
+      const targetSessionId = body.sessionId.trim();
+
+      if (action === 'heartbeat') {
+        const { data: sessionRow } = await adminClient
+          .from('live_class_sessions')
+          .select('id, package_id, status')
+          .eq('id', targetSessionId)
+          .maybeSingle();
+
+        const { data: endpoint } = sessionRow
+          ? await adminClient
+              .from('live_class_room_endpoints')
+              .select('expires_at')
+              .eq('session_id', targetSessionId)
+              .maybeSingle()
+          : { data: null };
+
+        const isRoomExpired = Boolean(
+          sessionRow?.status === 'live' &&
+            (!endpoint || endpoint.expires_at <= nowIso)
+        );
+        if (isRoomExpired && sessionRow) {
+          await adminClient.rpc('live_class_atomic_end_session', {
+            p_session_id: sessionRow.id,
+            p_reason: 'room_expired',
+          });
+        }
+
+        const isActiveForLearner = Boolean(
+          sessionRow &&
+            sessionRow.status === 'live' &&
+            !isRoomExpired &&
+            verifiedPackageId &&
+            sessionRow.package_id === verifiedPackageId
+        );
+
+        if (!isActiveForLearner) {
+          await adminClient
+            .from('live_class_attendance')
+            .update({
               is_currently_present: false,
               left_at: nowIso,
               last_seen_at: nowIso,
-            }
-          : {
-              is_currently_present: true,
-              last_seen_at: nowIso,
-            };
+            })
+            .eq('session_id', targetSessionId)
+            .eq('user_id', profile.id);
+
+          return classroomJsonResponse(req, 200, {
+            ok: true,
+            sessionEnded: true,
+          });
+        }
+
+        await adminClient
+          .from('live_class_attendance')
+          .update({
+            is_currently_present: true,
+            left_at: null,
+            last_seen_at: nowIso,
+          })
+          .eq('session_id', targetSessionId)
+          .eq('user_id', profile.id);
+
+        return classroomJsonResponse(req, 200, {
+          ok: true,
+          sessionEnded: false,
+        });
+      }
 
       await adminClient
         .from('live_class_attendance')
-        .update(patch)
-        .eq('session_id', body.sessionId.trim())
+        .update({
+          is_currently_present: false,
+          left_at: nowIso,
+          last_seen_at: nowIso,
+        })
+        .eq('session_id', targetSessionId)
         .eq('user_id', profile.id);
 
       return classroomJsonResponse(req, 200, { ok: true });

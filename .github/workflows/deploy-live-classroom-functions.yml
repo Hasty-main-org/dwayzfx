@@ -44,8 +44,6 @@ jobs:
           test -f supabase/functions/live-classroom-admin/deno.json
           test -f supabase/functions/live-classroom-session/index.ts
           test -f supabase/functions/live-classroom-session/deno.json
-          test -f supabase/functions/live-classroom-webhook/index.ts
-          test -f supabase/functions/live-classroom-webhook/deno.json
           test -f supabase/functions/_shared/videoProvider.ts
           test -f supabase/functions/_shared/dailyProvider.ts
 
@@ -54,6 +52,3 @@ jobs:
 
       - name: Deploy live-classroom-session
         run: supabase functions deploy live-classroom-session --project-ref "$SUPABASE_PROJECT_REF" --yes
-
-      - name: Deploy live-classroom-webhook
-        run: supabase functions deploy live-classroom-webhook --project-ref "$SUPABASE_PROJECT_REF" --yes

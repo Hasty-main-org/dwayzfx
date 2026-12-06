@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CandlestickChart,
@@ -15,23 +15,23 @@ import {
   Square,
   Users,
   Video,
-  Webhook,
   X,
 } from 'lucide-react';
 import { getSupabaseClient } from '../../lib/supabaseConfig';
 import {
   adminEndLiveClassSession,
-  adminGetDailyWebhookStatus,
   adminGetLiveClassToken,
-  adminRegisterDailyWebhook,
   adminStartLiveClassSession,
+  adminUpdateLiveAttendance,
   adminUpdateLiveClassSession,
-  DailyWebhookStatusResponse,
   fetchAdminLiveClassroomSnapshot,
+  HEARTBEAT_INTERVAL_MS,
+  isAttendanceHeartbeatFresh,
   LiveClassActionError,
   LiveClassAttendanceRow,
   LiveClassJoinCredentials,
   LiveClassSessionRow,
+  sendKeepaliveLeaveSignal,
 } from '../../services/liveClassroomService';
 import {
   formatPackagePriceUgx,
@@ -76,6 +76,16 @@ function formatDurationSeconds(startedAt: string | null, endedAt?: string | null
   return [hrs, mins, secs].map((v) => String(v).padStart(2, '0')).join(':');
 }
 
+function formatHeartbeatAge(iso: string): string {
+  const seenMs = new Date(iso).getTime();
+  if (Number.isNaN(seenMs)) return 'unknown';
+  const diffSec = Math.max(0, Math.floor((Date.now() - seenMs) / 1000));
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  return `${Math.floor(diffMin / 60)}h ago`;
+}
+
 export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps> = ({
   currentAdminId,
   currentAdminName,
@@ -106,11 +116,8 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
   const [rightTab, setRightTab] = useState<'chat' | 'participants'>('chat');
   const [durationTick, setDurationTick] = useState(0);
 
-  const [webhookStatus, setWebhookStatus] =
-    useState<DailyWebhookStatusResponse | null>(null);
-  const [isLoadingWebhook, setIsLoadingWebhook] = useState(false);
-  const [isRegisteringWebhook, setIsRegisteringWebhook] = useState(false);
-  const [webhookError, setWebhookError] = useState<string | null>(null);
+  const activeJoinedSessionIdRef = useRef<string | null>(null);
+  activeJoinedSessionIdRef.current = activeJoinCreds?.session.id ?? null;
 
   const orderedPackages = useMemo(() => {
     return [...packages].sort((a, b) => {
@@ -172,27 +179,9 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
     }
   }, []);
 
-  const loadWebhookStatus = useCallback(async () => {
-    setIsLoadingWebhook(true);
-    setWebhookError(null);
-    try {
-      const status = await adminGetDailyWebhookStatus();
-      setWebhookStatus(status);
-    } catch (err) {
-      setWebhookError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to verify Daily webhook registration status.'
-      );
-    } finally {
-      setIsLoadingWebhook(false);
-    }
-  }, []);
-
   useEffect(() => {
     void loadSnapshot();
-    void loadWebhookStatus();
-  }, [loadSnapshot, loadWebhookStatus]);
+  }, [loadSnapshot]);
 
   // Pre-fill default title when package or live session ID changes
   useEffect(() => {
@@ -260,6 +249,53 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
       setSdkParticipants([]);
     }
   }, [liveSession, activeJoinCreds]);
+
+  // Instructor attendance heartbeat (30s) & keepalive leave signal
+  useEffect(() => {
+    const sessionId = activeJoinCreds?.session.id;
+    if (!sessionId) return;
+
+    const sendBeat = () => {
+      void adminUpdateLiveAttendance(sessionId, 'heartbeat')
+        .then((res) => {
+          if (res.sessionEnded && activeJoinedSessionIdRef.current === sessionId) {
+            setActiveJoinCreds(null);
+            setSdkParticipants([]);
+            setCallState('idle');
+            void loadSnapshot();
+          }
+        })
+        .catch(() => undefined);
+    };
+
+    if (callState === 'joined') {
+      sendBeat();
+    }
+
+    const interval = window.setInterval(sendBeat, HEARTBEAT_INTERVAL_MS);
+
+    const handlePageHide = () => {
+      void sendKeepaliveLeaveSignal('instructor', sessionId);
+    };
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [activeJoinCreds?.session.id, callState, loadSnapshot]);
+
+  // Mark instructor absent if navigating away while connected
+  useEffect(() => {
+    return () => {
+      const activeId = activeJoinedSessionIdRef.current;
+      if (activeId) {
+        void adminUpdateLiveAttendance(activeId, 'leave_session').catch(
+          () => undefined
+        );
+      }
+    };
+  }, []);
 
   const executeStartSession = async (
     targetPkg: MembershipPackageRow,
@@ -387,46 +423,21 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
     }
   };
 
-  const handleRegisterWebhook = async () => {
-    if (isRegisteringWebhook) return;
-    setIsRegisteringWebhook(true);
-    setWebhookError(null);
-    try {
-      const result = await adminRegisterDailyWebhook();
-      setWebhookStatus(result);
-      const label =
-        result.actionTaken === 'created'
-          ? 'Daily webhook registered'
-          : result.actionTaken === 'updated'
-            ? 'Daily webhook updated and synced'
-            : 'Daily webhook already active';
-      onNotify(
-        'success',
-        `${label} (UUID: ${result.webhook?.uuid ?? 'verified'}, State: ${
-          result.webhook?.state ?? 'ACTIVE'
-        }).`
-      );
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Unable to register Daily webhook.';
-      setWebhookError(msg);
-      onNotify('error', msg);
-    } finally {
-      setIsRegisteringWebhook(false);
-    }
-  };
-
   const liveAttendance = useMemo(() => {
     if (!liveSession) return [];
     return attendance.filter((a) => a.session_id === liveSession.id);
   }, [attendance, liveSession]);
 
-  const activeParticipantCount = useMemo(() => {
-    if (sdkParticipants.length > 0) return sdkParticipants.length;
-    return liveAttendance.filter((a) => a.is_currently_present).length;
-  }, [sdkParticipants.length, liveAttendance]);
+  const freshHeartbeatAttendance = useMemo(
+    () => liveAttendance.filter(isAttendanceHeartbeatFresh),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [liveAttendance, durationTick]
+  );
+
+  const isStageConnected = callState === 'joined' && sdkParticipants.length > 0;
+  const activeParticipantCount = isStageConnected
+    ? sdkParticipants.length
+    : freshHeartbeatAttendance.length;
 
   const attendanceBySessionCount = useMemo(() => {
     const map = new Map<string, number>();
@@ -542,7 +553,11 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
                     ·
                   </span>
                   <span className="font-mono-tabular text-[#CBD5E1]">
-                    {activeParticipantCount} active
+                    {isStageConnected
+                      ? `${sdkParticipants.length} in call (Daily stage)`
+                      : `${freshHeartbeatAttendance.length} recent heartbeat${
+                          freshHeartbeatAttendance.length === 1 ? '' : 's'
+                        } (~90s)`}
                   </span>
                 </>
               )}
@@ -793,8 +808,19 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
               sessionTitle={activeJoinCreds.session.title}
               onConnectionChange={setCallState}
               onParticipantsChange={setSdkParticipants}
-              onLeftCall={() => setActiveJoinCreds(null)}
-              onCallError={(msg) => setActionError(msg)}
+              onLeftCall={() => {
+                const leftSessionId = activeJoinCreds.session.id;
+                setActiveJoinCreds(null);
+                setSdkParticipants([]);
+                setCallState('idle');
+                void adminUpdateLiveAttendance(leftSessionId, 'leave_session')
+                  .then(() => loadSnapshot())
+                  .catch(() => undefined);
+              }}
+              onCallError={(msg) => {
+                setActionError(msg);
+                void loadSnapshot();
+              }}
             />
           ) : (
             <div className="flex min-h-[380px] flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-[#061124] p-8 text-center">
@@ -899,15 +925,15 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
                   <span>Live Classroom Roster</span>
                 </div>
                 <span className="font-mono-tabular text-xs text-[#94A3B8]">
-                  {callState === 'joined' ? 'Live Sync' : 'DB Roster'}
+                  {isStageConnected ? 'Daily Stage Verified' : 'Heartbeat (~90s)'}
                 </span>
               </div>
 
               {!liveSession ? (
                 <p className="py-12 text-center text-xs text-[#64748B]">
-                  Start a session to track live learners in real time.
+                  Start a session to track live learners via authenticated heartbeats or stage sync.
                 </p>
-              ) : sdkParticipants.length > 0 ? (
+              ) : isStageConnected ? (
                 <div className="divide-y divide-white/10">
                   {sdkParticipants.map((p) => (
                     <div
@@ -929,170 +955,56 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
                   ))}
                 </div>
               ) : liveAttendance.length > 0 ? (
-                <div className="divide-y divide-white/10">
-                  {liveAttendance.map((row) => (
-                    <div
-                      key={row.id}
-                      className="flex items-center justify-between gap-2 py-2.5 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-white">
-                          {row.participant_name}
-                        </p>
-                        <p className="text-[11px] text-[#94A3B8]">
-                          {row.role_in_session === 'instructor'
-                            ? 'Instructor'
-                            : 'Learner'}
-                        </p>
-                      </div>
-                      <span
-                        className={`text-[11px] font-semibold ${
-                          row.is_currently_present
-                            ? 'text-emerald-300'
-                            : 'text-[#64748B]'
-                        }`}
-                      >
-                        {row.is_currently_present ? 'In Class' : 'Left'}
-                      </span>
-                    </div>
-                  ))}
+                <div className="space-y-2.5">
+                  <p className="rounded-lg border border-white/10 bg-[#030B1C] px-3 py-2 text-[11px] leading-relaxed text-[#94A3B8]">
+                    Showing app-level heartbeats (~90s freshness window). Connect Instructor Stage above to verify exact live room participants.
+                  </p>
+                  <div className="divide-y divide-white/10">
+                    {liveAttendance.map((row) => {
+                      const isFresh = isAttendanceHeartbeatFresh(row);
+                      return (
+                        <div
+                          key={row.id}
+                          className="flex items-center justify-between gap-2 py-2.5 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-white">
+                              {row.participant_name}
+                            </p>
+                            <p className="text-[11px] text-[#94A3B8]">
+                              {row.role_in_session === 'instructor'
+                                ? 'Instructor'
+                                : 'Learner'}
+                            </p>
+                          </div>
+                          <span
+                            className={`text-[11px] font-semibold font-mono-tabular ${
+                              isFresh
+                                ? 'text-emerald-300'
+                                : row.is_currently_present
+                                  ? 'text-amber-300'
+                                  : 'text-[#64748B]'
+                            }`}
+                          >
+                            {isFresh
+                              ? `Active (${formatHeartbeatAge(row.last_seen_at)})`
+                              : row.is_currently_present
+                                ? `Stale (${formatHeartbeatAge(row.last_seen_at)})`
+                                : 'Left'}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               ) : (
                 <p className="py-12 text-center text-xs text-[#64748B]">
-                  Waiting for package learners to join...
+                  No learner join heartbeats recorded yet for this session.
                 </p>
               )}
             </div>
           )}
         </div>
-      </div>
-
-      {/* Daily Webhook Registration & Verification (Admin-Only, Idempotent) */}
-      <div className="rounded-xl border border-white/10 bg-[#07152B] p-5 space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-white/10 pb-3.5">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-bold text-white uppercase tracking-wider">
-              <Webhook className="h-4 w-4 text-sky-400" aria-hidden="true" />
-              <span>Daily Webhook Sync</span>
-            </div>
-            <p className="text-xs text-[#94A3B8]">
-              Idempotently registers or verifies the Daily.co event webhook via REST API using your Supabase server secrets.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => void loadWebhookStatus()}
-              disabled={isLoadingWebhook || isRegisteringWebhook}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#030B1C] px-3 py-1.5 text-xs font-semibold text-[#CBD5E1] hover:border-sky-400 hover:text-white cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${isLoadingWebhook ? 'animate-spin' : ''}`}
-                aria-hidden="true"
-              />
-              <span>Check Status</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleRegisterWebhook()}
-              disabled={isRegisteringWebhook}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#F4BE2C] px-3.5 py-1.5 text-xs font-bold text-[#030B1C] hover:bg-[#eab308] cursor-pointer disabled:opacity-50"
-            >
-              {isRegisteringWebhook ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              <span>
-                {isRegisteringWebhook
-                  ? 'Registering...'
-                  : webhookStatus?.webhook
-                    ? 'Verify / Sync Webhook'
-                    : 'Register Daily Webhook'}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {webhookError && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-lg border border-amber-400/35 bg-amber-950/40 p-3 text-xs text-amber-100"
-          >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
-            <span>{webhookError}</span>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 text-xs">
-          <div className="rounded-lg border border-white/10 bg-[#030B1C] p-3">
-            <p className="text-[11px] text-[#94A3B8]">Server Secrets</p>
-            <p className="mt-1 font-semibold text-white">
-              DAILY_API_KEY: {webhookStatus?.dailyApiKeyConfigured ? 'Set' : 'Unknown / Missing'}
-            </p>
-            <p className="mt-0.5 font-semibold text-[#CBD5E1]">
-              DAILY_WEBHOOK_SECRET:{' '}
-              <span
-                className={
-                  webhookStatus?.webhookSecretConfigured
-                    ? 'text-emerald-300'
-                    : 'text-amber-300'
-                }
-              >
-                {webhookStatus?.webhookSecretConfigured ? 'Configured' : 'Not Set'}
-              </span>
-            </p>
-          </div>
-
-          <div className="rounded-lg border border-white/10 bg-[#030B1C] p-3">
-            <p className="text-[11px] text-[#94A3B8]">Webhook State</p>
-            <p
-              className={`mt-1 font-mono-tabular font-bold ${
-                webhookStatus?.webhook?.state === 'ACTIVE'
-                  ? 'text-emerald-300'
-                  : webhookStatus?.webhook
-                    ? 'text-amber-300'
-                    : 'text-[#64748B]'
-              }`}
-            >
-              {webhookStatus?.webhook?.state ?? 'Not Registered'}
-            </p>
-            {webhookStatus?.webhook && (
-              <p className="mt-0.5 font-mono-tabular text-[11px] text-[#94A3B8]">
-                Failures: {webhookStatus.webhook.failedCount}
-              </p>
-            )}
-          </div>
-
-          <div className="rounded-lg border border-white/10 bg-[#030B1C] p-3 sm:col-span-2">
-            <p className="text-[11px] text-[#94A3B8]">Registered Endpoint &amp; UUID</p>
-            <p className="mt-1 truncate font-mono-tabular text-[11px] text-sky-300">
-              {webhookStatus?.webhookUrl ??
-                'https://dmqkxvxybclbrlpjsrwh.supabase.co/functions/v1/live-classroom-webhook'}
-            </p>
-            <p className="mt-0.5 truncate font-mono-tabular text-[11px] text-[#CBD5E1]">
-              UUID: {webhookStatus?.webhook?.uuid || '—'}
-            </p>
-          </div>
-        </div>
-
-        {webhookStatus && !webhookStatus.webhookSecretConfigured && (
-          <div className="rounded-lg border border-white/10 bg-[#030B1C] p-3.5 text-xs text-[#CBD5E1] space-y-1.5">
-            <p className="font-semibold text-[#F4BE2C]">
-              Manual Secret Prerequisite (Required Once)
-            </p>
-            <p className="leading-relaxed text-[#94A3B8]">
-              Supabase Edge Functions cannot write their own project secrets at runtime. Generate a
-              Base64 HMAC secret on your machine and save it in Supabase Edge Function Secrets as{' '}
-              <code className="font-mono-tabular text-white">DAILY_WEBHOOK_SECRET</code> before clicking{' '}
-              <strong className="text-white">Register Daily Webhook</strong>:
-            </p>
-            <pre className="overflow-x-auto rounded bg-[#061124] px-3 py-2 font-mono-tabular text-[11px] text-sky-200">
-              supabase secrets set DAILY_WEBHOOK_SECRET=&quot;$(openssl rand -base64 32)&quot; --project-ref dmqkxvxybclbrlpjsrwh
-            </pre>
-          </div>
-        )}
       </div>
 
       {/* Session History Table */}
@@ -1121,7 +1033,7 @@ export const AdminLiveClassroomSection: React.FC<AdminLiveClassroomSectionProps>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Started</th>
                   <th className="px-4 py-3 text-right">Duration</th>
-                  <th className="px-4 py-3 text-right">Attendance</th>
+                  <th className="px-4 py-3 text-right">Recorded Joins</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/10">
