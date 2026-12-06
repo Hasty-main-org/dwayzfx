@@ -43,6 +43,7 @@ export interface MemberProfile {
 
 export type LearnerSectionId =
   | 'overview'
+  | 'live-classroom'
   | 'my-courses'
   | 'lessons'
   | 'learning-progress'
@@ -52,6 +53,7 @@ export type LearnerSectionId =
 
 export type AdminSectionId =
   | 'overview'
+  | 'live-classroom'
   | 'registration-approvals'
   | 'payment-verification'
   | 'learner-management'

@@ -14,6 +14,7 @@ import {
   LogOut,
   Menu,
   MessageSquareWarning,
+  Radio,
   RefreshCw,
   Settings,
   ShieldCheck,
@@ -21,6 +22,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { AdminLiveClassroomSection } from '../components/admin/AdminLiveClassroomSection';
 import { useAuth } from '../contexts/AuthContext';
 import { ASSETS } from '../data/academyData';
 import {
@@ -65,6 +67,12 @@ const ADMIN_NAV_GROUPS: { group: string; items: AdminNavItem[] }[] = [
     group: 'Operations',
     items: [
       { id: 'overview', label: 'Overview', shortLabel: 'Overview', icon: LayoutDashboard },
+      {
+        id: 'live-classroom',
+        label: 'Live Classroom',
+        shortLabel: 'Classroom',
+        icon: Radio,
+      },
       {
         id: 'registration-approvals',
         label: 'Registrations',
@@ -536,6 +544,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               error={loadError}
               onRefresh={() => void loadSnapshot()}
               onNavigateSection={handleSelectSection}
+            />
+          )}
+
+          {activeSection === 'live-classroom' && (
+            <AdminLiveClassroomSection
+              currentAdminId={profile?.id ?? ''}
+              currentAdminName={profile?.fullName ?? 'DWAYZ Instructor'}
+              onNotify={handleNotify}
             />
           )}
 

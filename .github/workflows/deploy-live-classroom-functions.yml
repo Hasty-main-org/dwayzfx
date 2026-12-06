@@ -1,0 +1,59 @@
+name: Deploy Live Classroom Edge Functions
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'supabase/functions/live-classroom-*/**'
+      - 'supabase/functions/_shared/videoProvider.ts'
+      - 'supabase/functions/_shared/dailyProvider.ts'
+      - '.github/workflows/deploy-live-classroom-functions.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-live-classroom-functions-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Live Classroom Functions to Supabase
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: dmqkxvxybclbrlpjsrwh
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Verify SUPABASE_ACCESS_TOKEN secret
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "Missing GitHub repository secret: SUPABASE_ACCESS_TOKEN"
+            exit 1
+          fi
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Verify Live Classroom Edge Function files exist
+        run: |
+          test -f supabase/functions/live-classroom-admin/index.ts
+          test -f supabase/functions/live-classroom-admin/deno.json
+          test -f supabase/functions/live-classroom-session/index.ts
+          test -f supabase/functions/live-classroom-session/deno.json
+          test -f supabase/functions/live-classroom-webhook/index.ts
+          test -f supabase/functions/live-classroom-webhook/deno.json
+          test -f supabase/functions/_shared/videoProvider.ts
+          test -f supabase/functions/_shared/dailyProvider.ts
+
+      - name: Deploy live-classroom-admin
+        run: supabase functions deploy live-classroom-admin --project-ref "$SUPABASE_PROJECT_REF" --yes
+
+      - name: Deploy live-classroom-session
+        run: supabase functions deploy live-classroom-session --project-ref "$SUPABASE_PROJECT_REF" --yes
+
+      - name: Deploy live-classroom-webhook
+        run: supabase functions deploy live-classroom-webhook --project-ref "$SUPABASE_PROJECT_REF" --yes

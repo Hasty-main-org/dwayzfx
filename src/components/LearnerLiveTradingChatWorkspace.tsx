@@ -141,12 +141,12 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
       {/* Side-by-Side 60% Chart / 40% WhatsApp-Style Package Chat Grid */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Left: TradingView Chart (~60%) */}
-        <div className="lg:col-span-7 h-[460px] lg:h-[620px]">
+        <div className="lg:col-span-7 h-[560px] lg:h-[640px]">
           <TradingViewChartPanel title="Live Market Chart" />
         </div>
 
         {/* Right: Single Authorized Package Chat (~40%) */}
-        <div className="lg:col-span-5 flex h-[540px] lg:h-[620px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#111B21] text-[#E9EDEF] shadow-xl">
+        <div className="lg:col-span-5 flex h-[560px] lg:h-[640px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#111B21] text-[#E9EDEF] shadow-xl">
           {/* WhatsApp Chat Header */}
           <div className="border-b border-white/10 bg-[#202C33] px-4 py-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2.5">

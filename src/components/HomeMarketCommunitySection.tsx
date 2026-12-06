@@ -121,9 +121,6 @@ export const HomeMarketCommunitySection: React.FC<HomeMarketCommunitySectionProp
     script.type = 'text/javascript';
     script.async = true;
 
-    const compactToolbar =
-      typeof window !== 'undefined' ? window.innerWidth < 640 : false;
-
     script.innerHTML = JSON.stringify({
       autosize: true,
       symbol: activeInstrument.tvSymbol,
@@ -136,8 +133,18 @@ export const HomeMarketCommunitySection: React.FC<HomeMarketCommunitySectionProp
       gridColor: 'rgba(184, 194, 210, 0.08)',
       allow_symbol_change: true,
       withdateranges: true,
-      hide_side_toolbar: compactToolbar,
-      calendar: false,
+      hide_top_toolbar: false,
+      hide_side_toolbar: false,
+      hide_legend: false,
+      hide_volume: false,
+      details: true,
+      hotlist: true,
+      calendar: true,
+      show_popup_button: true,
+      popup_width: '1280',
+      popup_height: '780',
+      save_image: true,
+      watchlist: HOMEPAGE_INSTRUMENTS.map((item) => item.tvSymbol),
       support_host: 'https://www.tradingview.com',
     });
 
@@ -432,7 +439,7 @@ export const HomeMarketCommunitySection: React.FC<HomeMarketCommunitySectionProp
                   </div>
 
                   {/* TradingView Chart Container */}
-                  <div className="relative h-[380px] sm:h-[460px] lg:h-[520px] w-full overflow-hidden rounded-xl border border-white/10 bg-[#030B1C]">
+                  <div className="relative h-[460px] sm:h-[560px] lg:h-[640px] w-full overflow-hidden rounded-xl border border-white/10 bg-[#030B1C]">
                     <div
                       ref={widgetHostRef}
                       className="h-full w-full"

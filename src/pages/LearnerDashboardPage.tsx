@@ -17,11 +17,13 @@ import {
   LogOut,
   Menu,
   MessagesSquare,
+  Radio,
   RefreshCw,
   Smartphone,
   User,
   X,
 } from 'lucide-react';
+import { LearnerLiveClassroomSection } from '../components/LearnerLiveClassroomSection';
 import { LearnerLiveTradingChatWorkspace } from '../components/LearnerLiveTradingChatWorkspace';
 import { PackageCheckoutModal } from '../components/PackageCheckoutModal';
 import { ResourceViewerModal } from '../components/ResourceViewerModal';
@@ -63,6 +65,7 @@ const LEARNER_NAV_ITEMS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'live-classroom', label: 'Live Classroom', icon: Radio },
   { id: 'my-courses', label: 'My Courses', icon: BookOpen },
   { id: 'lessons', label: 'Lessons', icon: FileText },
   { id: 'learning-progress', label: 'Progress', icon: BarChart3 },
@@ -1049,7 +1052,24 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                 }}
               />
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('live-classroom')}
+                  className="rounded-xl border border-[#07152B]/15 bg-[#030B1C] p-5 text-left text-white transition-colors hover:border-[#F4BE2C] cursor-pointer"
+                >
+                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#F4BE2C] uppercase">
+                    <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Live Classes</span>
+                  </p>
+                  <p className="mt-1 font-display text-lg font-bold text-white">
+                    Open Live Classroom
+                  </p>
+                  <p className="mt-1 text-xs text-[#94A3B8]">
+                    Join live video teaching, screen shares, and Q&amp;A for your active package.
+                  </p>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setActiveSection('my-courses')}
@@ -1083,6 +1103,17 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                 </button>
               </div>
             </div>
+          )}
+
+          {/* LIVE CLASSROOM (DAILY PREBUILT + PACKAGE ISOLATION) */}
+          {activeSection === 'live-classroom' && (
+            <LearnerLiveClassroomSection
+              userId={profile?.id ?? ''}
+              userName={profile?.fullName ?? 'Learner'}
+              activePackageId={activePackage?.id ?? null}
+              activePackageName={activePackage?.name ?? null}
+              onNavigateSection={handleSelectSection}
+            />
           )}
 
           {/* MY COURSES (SINGLE ACTIVE PACKAGE PER LEARNER) */}

@@ -81,6 +81,7 @@ const VALID_PAGES: PageId[] = [
 
 const ADMIN_SECTION_SLUGS: Record<AdminSectionId, string> = {
   overview: 'overview',
+  'live-classroom': 'live-classroom',
   'registration-approvals': 'registrations',
   'payment-verification': 'payments',
   'learner-management': 'learners',

@@ -143,6 +143,16 @@ export const TradingViewChartPanel: React.FC<TradingViewChartPanelProps> = ({
   };
 
   useEffect(() => {
+    const matched = WORKSPACE_TRADINGVIEW_INSTRUMENTS.find(
+      (i) => i.id === initialInstrumentId
+    );
+    if (matched) {
+      setSelectedInstrumentId(matched.id);
+      setActiveAssetClass(matched.assetClass);
+    }
+  }, [initialInstrumentId]);
+
+  useEffect(() => {
     const host = widgetHostRef.current;
     if (!host) return;
 
@@ -161,9 +171,6 @@ export const TradingViewChartPanel: React.FC<TradingViewChartPanelProps> = ({
     widgetSlot.style.height = '100%';
     widgetContainer.appendChild(widgetSlot);
 
-    const compactToolbar =
-      typeof window !== 'undefined' ? window.innerWidth < 640 : false;
-
     const script = document.createElement('script');
     script.src =
       'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
@@ -181,8 +188,18 @@ export const TradingViewChartPanel: React.FC<TradingViewChartPanelProps> = ({
       gridColor: 'rgba(148, 163, 184, 0.08)',
       allow_symbol_change: true,
       withdateranges: true,
-      hide_side_toolbar: compactToolbar,
-      calendar: false,
+      hide_top_toolbar: false,
+      hide_side_toolbar: false,
+      hide_legend: false,
+      hide_volume: false,
+      details: true,
+      hotlist: true,
+      calendar: true,
+      show_popup_button: true,
+      popup_width: '1280',
+      popup_height: '780',
+      save_image: true,
+      watchlist: WORKSPACE_TRADINGVIEW_INSTRUMENTS.map((i) => i.tvSymbol),
       support_host: 'https://www.tradingview.com',
     });
 
@@ -220,7 +237,7 @@ export const TradingViewChartPanel: React.FC<TradingViewChartPanelProps> = ({
   return (
     <section
       aria-label={title}
-      className={`flex h-full min-h-[440px] flex-col overflow-hidden rounded-xl border border-white/10 bg-[#07152B] text-white ${className}`}
+      className={`flex h-full min-h-[560px] flex-col overflow-hidden rounded-xl border border-white/10 bg-[#07152B] text-white ${className}`}
     >
       {/* Top Toolbar */}
       <div className="flex flex-col gap-2.5 border-b border-white/10 bg-[#07152B] px-4 py-3">
@@ -332,7 +349,7 @@ export const TradingViewChartPanel: React.FC<TradingViewChartPanelProps> = ({
       </div>
 
       {/* Chart Canvas */}
-      <div className="relative flex-1 min-h-[340px] bg-[#030B1C]">
+      <div className="relative flex-1 min-h-[460px] bg-[#030B1C]">
         <div
           ref={widgetHostRef}
           className="h-full w-full"

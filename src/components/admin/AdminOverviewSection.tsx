@@ -7,6 +7,7 @@ import {
   CreditCard,
   FolderLock,
   MessageSquareWarning,
+  Radio,
   RefreshCw,
   UserCheck,
   Users,
@@ -298,6 +299,12 @@ export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
 
                 <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-1">
                   {[
+                    {
+                      section: 'live-classroom' as AdminSectionId,
+                      title: 'Live Classroom Control Room',
+                      meta: 'Start & host package video classes',
+                      icon: Radio,
+                    },
                     {
                       section: 'registration-approvals' as AdminSectionId,
                       title: 'Pending Registrations Queue',
