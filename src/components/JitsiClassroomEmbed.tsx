@@ -163,13 +163,19 @@ function formatJitsiErrorEvent(payload: unknown): {
       isFatal?: unknown;
     };
     const inner = rec.error ?? rec;
+    const rawName = typeof inner.name === 'string' ? inner.name.trim() : '';
     const rawMsg =
       typeof inner.message === 'string' && inner.message.trim()
         ? inner.message.trim()
-        : typeof inner.name === 'string' && inner.name.trim()
-          ? inner.name.trim()
-          : '';
-    const isFatal = inner.isFatal !== false;
+        : rawName;
+    const lowerName = rawName.toLowerCase();
+    const isMediaDeviceWarning =
+      lowerName.startsWith('gum.') ||
+      lowerName.includes('notallowed') ||
+      lowerName.includes('notfound') ||
+      lowerName.includes('devicenotfound');
+    const isFatal =
+      inner.isFatal === true || (!isMediaDeviceWarning && inner.isFatal !== false);
     if (rawMsg) {
       return { message: rawMsg, isFatal };
     }
@@ -333,10 +339,16 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
           },
           configOverwrite: {
             prejoinPageEnabled: false,
+            prejoinConfig: {
+              enabled: false,
+            },
             startWithAudioMuted: role === 'learner',
             startWithVideoMuted: role === 'learner',
             disableDeepLinking: true,
             enableWelcomePage: false,
+            welcomePage: {
+              disabled: true,
+            },
             enableClosePage: false,
           },
           interfaceConfigOverwrite: {
@@ -384,8 +396,10 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
           new Set([...existingAllow, ...requiredPermissions])
         );
         iframe.setAttribute('allow', mergedPermissions.join('; '));
+        iframe.style.display = 'block';
         iframe.style.width = '100%';
         iframe.style.height = '100%';
+        iframe.style.minHeight = '100%';
         iframe.style.border = '0';
 
         iframe.addEventListener('load', markIframeReady, { once: true });
@@ -469,9 +483,9 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
   };
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-white/12 bg-[#030B1C]">
+    <div className="flex flex-1 min-h-0 h-full w-full flex-col overflow-hidden rounded-xl border border-white/12 bg-[#030B1C]">
       {!compact && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#061124] px-3.5 py-2.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#061124] px-3.5 py-2.5">
           <div className="flex items-center gap-2 min-w-0">
             <span
               className={`text-xs font-semibold ${
@@ -523,7 +537,7 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
       {errorMessage && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-red-400/30 bg-red-950/60 px-3.5 py-2 text-xs text-red-100"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-red-400/30 bg-red-950/60 px-3.5 py-2 text-xs text-red-100"
         >
           <span className="flex items-start gap-2">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" aria-hidden="true" />
@@ -563,7 +577,7 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
             </button>
           </div>
         )}
-        <div ref={containerRef} className="h-full w-full" />
+        <div ref={containerRef} className="absolute inset-0 h-full w-full" />
       </div>
     </div>
   );

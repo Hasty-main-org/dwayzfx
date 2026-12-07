@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { useLiveClassroom } from '../contexts/LiveClassroomContext';
 
 interface LiveClassroomStageSlotProps {
@@ -17,7 +17,7 @@ export const LiveClassroomStageSlot: React.FC<LiveClassroomStageSlotProps> = ({
   const slotRef = useRef<HTMLDivElement | null>(null);
   const { registerStageSlot } = useLiveClassroom();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active) {
       registerStageSlot(null);
       return;

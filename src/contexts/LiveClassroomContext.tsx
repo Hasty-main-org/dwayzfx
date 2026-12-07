@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -222,7 +223,7 @@ export const LiveClassroomProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   // Measure docked classroom slot geometry without moving the Jitsi iframe in the DOM
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!stageElement || !activeCall || isMinimized) {
       setDockRect(null);
       return;
@@ -271,6 +272,9 @@ export const LiveClassroomProvider: React.FC<{ children: React.ReactNode }> = ({
         ? new ResizeObserver(() => measure())
         : null;
     resizeObserver?.observe(stageElement);
+    if (document.body) {
+      resizeObserver?.observe(document.body);
+    }
 
     window.addEventListener('scroll', measure, { capture: true, passive: true });
     window.addEventListener('resize', measure, { passive: true });
@@ -806,12 +810,12 @@ export const LiveClassroomProvider: React.FC<{ children: React.ReactNode }> = ({
           <div
             className={
               !isDocked && isMinimized
-                ? 'h-[180px] w-full opacity-0 pointer-events-none shrink-0'
-                : 'flex-1 min-h-0 w-full'
+                ? 'relative flex h-[180px] w-full flex-col opacity-0 pointer-events-none shrink-0'
+                : 'relative flex flex-1 min-h-0 w-full flex-col'
             }
           >
             <JitsiClassroomEmbed
-              key={`${activeCall.creds.session.id}:${activeCall.creds.roomName}`}
+              key={`${activeCall.creds.session.id}:${activeCall.creds.roomName}:${activeCall.role}:${activeCall.userId}`}
               domain={activeCall.creds.jitsiDomain}
               roomName={activeCall.creds.roomName}
               displayName={activeCall.displayName}
