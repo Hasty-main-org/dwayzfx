@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Loader2, PhoneOff, RotateCcw } from 'lucide-react';
+import { AlertCircle, Loader2, Minimize2, PhoneOff, RotateCcw } from 'lucide-react';
 
 interface JitsiExternalApiInstance {
   addListener: (event: string, listener: (...args: unknown[]) => void) => void;
@@ -33,6 +33,8 @@ declare global {
     JitsiMeetExternalAPI?: JitsiExternalApiConstructor;
   }
 }
+
+export type JitsiConnState = 'loading' | 'ready' | 'joined' | 'error';
 
 const VALID_HOSTNAME_REGEX =
   /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
@@ -185,6 +187,9 @@ interface JitsiClassroomEmbedProps {
   jwt?: string | null;
   role: 'instructor' | 'learner';
   sessionTitle: string;
+  compact?: boolean;
+  onMinimize?: () => void;
+  onConnStateChange?: (state: JitsiConnState) => void;
   onLeftCall?: () => void;
   onCallError?: (message: string) => void;
 }
@@ -196,6 +201,9 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
   jwt,
   role,
   sessionTitle,
+  compact = false,
+  onMinimize,
+  onConnStateChange,
   onLeftCall,
   onCallError,
 }) => {
@@ -203,12 +211,18 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
   const apiRef = useRef<JitsiExternalApiInstance | null>(null);
   const onLeftCallRef = useRef(onLeftCall);
   const onCallErrorRef = useRef(onCallError);
+  const onConnStateChangeRef = useRef(onConnStateChange);
   onLeftCallRef.current = onLeftCall;
   onCallErrorRef.current = onCallError;
+  onConnStateChangeRef.current = onConnStateChange;
 
-  const [connState, setConnState] = useState<'loading' | 'ready' | 'joined' | 'error'>('loading');
+  const [connState, setConnState] = useState<JitsiConnState>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
+
+  useEffect(() => {
+    onConnStateChangeRef.current?.(connState);
+  }, [connState]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -440,58 +454,76 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
 
   const handleLeaveClick = () => {
     const api = apiRef.current;
-    if (api) {
+    if (api && connState === 'joined') {
       try {
         api.executeCommand('hangup');
+        window.setTimeout(() => {
+          onLeftCallRef.current?.();
+        }, 450);
+        return;
       } catch {
-        onLeftCallRef.current?.();
+        // Fall through to immediate leave
       }
-    } else {
-      onLeftCallRef.current?.();
     }
+    onLeftCallRef.current?.();
   };
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-xl border border-white/12 bg-[#030B1C]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#061124] px-3.5 py-2.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <span
-            className={`text-xs font-semibold ${
-              connState === 'joined'
-                ? 'text-emerald-300'
-                : connState === 'error'
-                  ? 'text-red-300'
-                  : 'text-sky-300'
-            }`}
-          >
-            {connState === 'joined'
-              ? 'In Call'
-              : connState === 'ready'
-                ? 'Classroom Ready'
-                : connState === 'error'
-                  ? 'Connection Error'
-                  : 'Loading...'}
-          </span>
-          <span className="text-[#475569]" aria-hidden="true">
-            ·
-          </span>
-          <span className="truncate text-xs text-[#CBD5E1]">{sessionTitle}</span>
-        </div>
+    <div className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-white/12 bg-[#030B1C]">
+      {!compact && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#061124] px-3.5 py-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`text-xs font-semibold ${
+                connState === 'joined'
+                  ? 'text-emerald-300'
+                  : connState === 'error'
+                    ? 'text-red-300'
+                    : 'text-sky-300'
+              }`}
+            >
+              {connState === 'joined'
+                ? 'In Call'
+                : connState === 'ready'
+                  ? 'Classroom Ready'
+                  : connState === 'error'
+                    ? 'Connection Error'
+                    : 'Loading...'}
+            </span>
+            <span className="text-[#475569]" aria-hidden="true">
+              ·
+            </span>
+            <span className="truncate text-xs text-[#CBD5E1]">{sessionTitle}</span>
+          </div>
 
-        <button
-          type="button"
-          onClick={handleLeaveClick}
-          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-red-400/35 bg-red-950/40 px-3 py-1 text-xs font-semibold text-red-200 hover:bg-red-500 hover:text-white cursor-pointer"
-        >
-          <PhoneOff className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Leave Call</span>
-        </button>
-      </div>
+          <div className="flex items-center gap-2">
+            {onMinimize && (
+              <button
+                type="button"
+                onClick={onMinimize}
+                title="Float mini classroom player"
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#07152B] px-2.5 py-1 text-xs font-semibold text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white cursor-pointer"
+              >
+                <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Float</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleLeaveClick}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-red-400/35 bg-red-950/40 px-3 py-1 text-xs font-semibold text-red-200 hover:bg-red-500 hover:text-white cursor-pointer"
+            >
+              <PhoneOff className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Leave Call</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {errorMessage && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-red-400/30 bg-red-950/60 px-3.5 py-2.5 text-xs text-red-100"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-red-400/30 bg-red-950/60 px-3.5 py-2 text-xs text-red-100"
         >
           <span className="flex items-start gap-2">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" aria-hidden="true" />
@@ -508,7 +540,7 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
         </div>
       )}
 
-      <div className="relative h-[340px] w-full bg-[#030B1C] sm:h-[440px] lg:h-[520px]">
+      <div className="relative flex-1 min-h-0 w-full bg-[#030B1C]">
         {connState === 'loading' && (
           <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#030B1C]/85 text-xs text-[#CBD5E1]">
             <Loader2 className="h-6 w-6 animate-spin text-sky-400" aria-hidden="true" />
@@ -516,15 +548,15 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
           </div>
         )}
         {connState === 'error' && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#030B1C]/95 p-6 text-center">
-            <AlertCircle className="h-8 w-8 text-red-300" aria-hidden="true" />
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#030B1C]/95 p-4 text-center">
+            <AlertCircle className="h-7 w-7 text-red-300" aria-hidden="true" />
             <p className="max-w-md text-xs text-red-100">
               {errorMessage || 'Unable to initialize the embedded video classroom.'}
             </p>
             <button
               type="button"
               onClick={handleRetry}
-              className="inline-flex min-h-[38px] items-center gap-2 rounded-xl bg-[#F4BE2C] px-4 py-2 text-xs font-bold text-[#030B1C] hover:bg-[#eab308] cursor-pointer"
+              className="inline-flex min-h-[36px] items-center gap-2 rounded-xl bg-[#F4BE2C] px-4 py-1.5 text-xs font-bold text-[#030B1C] hover:bg-[#eab308] cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Retry</span>

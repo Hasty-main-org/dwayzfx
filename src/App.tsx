@@ -5,8 +5,12 @@
 
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { AdminSectionId, CourseItem, PageId } from './types';
+import { AdminSectionId, CourseItem, LearnerSectionId, PageId } from './types';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import {
+  LiveClassroomProvider,
+  useLiveClassroom,
+} from './contexts/LiveClassroomContext';
 import { ProtectedRouteGate } from './components/ProtectedRouteGate';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
@@ -132,11 +136,14 @@ function getInitialLocationState(): { page: PageId; adminSection: AdminSectionId
 
 function AppShell() {
   const { accessState, isPasswordRecovery } = useAuth();
+  const { registerReturnHandler } = useLiveClassroom();
   const [initialLocation] = useState(getInitialLocationState);
   const [activePage, setActivePage] = useState<PageId>(initialLocation.page);
   const [activeAdminSection, setActiveAdminSection] = useState<AdminSectionId>(
     initialLocation.adminSection
   );
+  const [activeLearnerSection, setActiveLearnerSection] =
+    useState<LearnerSectionId>('overview');
   const [selectedCourse, setSelectedCourse] = useState<CourseItem | null>(null);
   const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
 
@@ -204,6 +211,25 @@ function AppShell() {
       window.history.pushState(null, '', nextPath);
     }
   }, []);
+
+  const handleSelectLearnerSection = useCallback((section: LearnerSectionId) => {
+    setActiveLearnerSection(section);
+    setActivePage('dashboard');
+    if (window.location.pathname !== '/dashboard' || window.location.hash) {
+      window.history.pushState(null, '', '/dashboard');
+    }
+  }, []);
+
+  useEffect(() => {
+    return registerReturnHandler((role) => {
+      if (role === 'instructor') {
+        handleSelectAdminSection('live-classroom');
+      } else {
+        handleSelectLearnerSection('live-classroom');
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }, [registerReturnHandler, handleSelectAdminSection, handleSelectLearnerSection]);
 
   useEffect(() => {
     if (isPasswordRecovery && activePage !== 'reset-password') {
@@ -308,7 +334,11 @@ function AppShell() {
                       requiredLevel="approved_learner"
                       onNavigate={handleNavigate}
                     >
-                      <LearnerDashboardPage onNavigate={handleNavigate} />
+                      <LearnerDashboardPage
+                        onNavigate={handleNavigate}
+                        activeSection={activeLearnerSection}
+                        onSelectSection={handleSelectLearnerSection}
+                      />
                     </ProtectedRouteGate>
                   )}
 
@@ -352,7 +382,9 @@ function AppShell() {
 export default function App() {
   return (
     <AuthProvider>
-      <AppShell />
+      <LiveClassroomProvider>
+        <AppShell />
+      </LiveClassroomProvider>
     </AuthProvider>
   );
 }

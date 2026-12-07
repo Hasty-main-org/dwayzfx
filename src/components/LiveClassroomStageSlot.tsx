@@ -1,0 +1,38 @@
+import React, { useEffect, useRef } from 'react';
+import { useLiveClassroom } from '../contexts/LiveClassroomContext';
+
+interface LiveClassroomStageSlotProps {
+  active: boolean;
+}
+
+/**
+ * Placeholder layout slot inside the Live Classroom page.
+ * Instead of mounting or reparenting the Jitsi iframe inside route components,
+ * it reports its viewport rect to LiveClassroomProvider so the single persistent
+ * Jitsi container docks seamlessly here while this view is mounted.
+ */
+export const LiveClassroomStageSlot: React.FC<LiveClassroomStageSlotProps> = ({
+  active,
+}) => {
+  const slotRef = useRef<HTMLDivElement | null>(null);
+  const { registerStageSlot } = useLiveClassroom();
+
+  useEffect(() => {
+    if (!active) {
+      registerStageSlot(null);
+      return;
+    }
+    registerStageSlot(slotRef.current);
+    return () => {
+      registerStageSlot(null);
+    };
+  }, [active, registerStageSlot]);
+
+  return (
+    <div
+      ref={slotRef}
+      aria-label="Live Classroom Video Stage"
+      className="h-[395px] w-full rounded-xl border border-white/10 bg-[#030B1C] sm:h-[495px] lg:h-[575px]"
+    />
+  );
+};

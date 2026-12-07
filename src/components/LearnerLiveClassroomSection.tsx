@@ -1,29 +1,28 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  Info,
   Loader2,
   Lock,
+  Maximize2,
+  PhoneOff,
   Play,
   Radio,
   RefreshCw,
   Video,
   X,
 } from 'lucide-react';
+import { useLiveClassroom } from '../contexts/LiveClassroomContext';
 import { getSupabaseClient } from '../lib/supabaseConfig';
 import {
-  HEARTBEAT_INTERVAL_MS,
   LearnerPackageSessionOverview,
   learnerGetPackageLiveSession,
-  learnerJoinLiveClassSession,
-  learnerUpdateLiveAttendance,
   LiveClassActionError,
-  LiveClassJoinCredentials,
-  sendKeepaliveLeaveSignal,
 } from '../services/liveClassroomService';
 import { LearnerSectionId } from '../types';
-import { JitsiClassroomEmbed } from './JitsiClassroomEmbed';
 import { LiveClassroomChatPanel } from './LiveClassroomChatPanel';
+import { LiveClassroomStageSlot } from './LiveClassroomStageSlot';
 
 interface LearnerLiveClassroomSectionProps {
   userId: string;
@@ -42,6 +41,20 @@ export const LearnerLiveClassroomSection: React.FC<
   activePackageName,
   onNavigateSection,
 }) => {
+  const {
+    activeCall,
+    isMinimized,
+    recoveryNotice,
+    endedNotice,
+    callError,
+    dismissRecoveryNotice,
+    dismissEndedNotice,
+    clearCallError,
+    setCallMinimized,
+    joinLearnerCall,
+    leaveCall,
+  } = useLiveClassroom();
+
   const [overview, setOverview] = useState<LearnerPackageSessionOverview | null>(
     null
   );
@@ -50,15 +63,7 @@ export const LearnerLiveClassroomSection: React.FC<
 
   const [isJoining, setIsJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
-  const [joinCreds, setJoinCreds] = useState<LiveClassJoinCredentials | null>(
-    null
-  );
-  const [sessionEndedNotice, setSessionEndedNotice] = useState<string | null>(
-    null
-  );
-
-  const joinedSessionIdRef = useRef<string | null>(null);
-  joinedSessionIdRef.current = joinCreds?.session.id ?? null;
+  const [localEndedNotice, setLocalEndedNotice] = useState<string | null>(null);
 
   const loadOverview = useCallback(async () => {
     if (!userId) {
@@ -70,16 +75,6 @@ export const LearnerLiveClassroomSection: React.FC<
     try {
       const data = await learnerGetPackageLiveSession();
       setOverview(data);
-
-      const activeJoinedId = joinedSessionIdRef.current;
-      if (activeJoinedId) {
-        const stillLive =
-          data.liveSession && data.liveSession.id === activeJoinedId;
-        if (!stillLive) {
-          setJoinCreds(null);
-          setSessionEndedNotice('The live class has ended.');
-        }
-      }
     } catch (err) {
       setLoadError(
         err instanceof Error
@@ -122,57 +117,17 @@ export const LearnerLiveClassroomSection: React.FC<
     };
   }, [verifiedPackageId, loadOverview]);
 
-  useEffect(() => {
-    const sessionId = joinCreds?.session.id;
-    if (!sessionId) return;
-
-    const sendBeat = () => {
-      void learnerUpdateLiveAttendance(sessionId, 'heartbeat')
-        .then((res) => {
-          if (res.sessionEnded && joinedSessionIdRef.current === sessionId) {
-            setJoinCreds(null);
-            setSessionEndedNotice('The live class has ended.');
-            void loadOverview();
-          }
-        })
-        .catch(() => undefined);
-    };
-
-    sendBeat();
-    const interval = window.setInterval(sendBeat, HEARTBEAT_INTERVAL_MS);
-
-    const handlePageHide = () => {
-      void sendKeepaliveLeaveSignal('learner', sessionId);
-    };
-    window.addEventListener('pagehide', handlePageHide);
-
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener('pagehide', handlePageHide);
-    };
-  }, [joinCreds?.session.id, loadOverview]);
-
-  useEffect(() => {
-    return () => {
-      const activeId = joinedSessionIdRef.current;
-      if (activeId) {
-        void learnerUpdateLiveAttendance(activeId, 'leave_session').catch(
-          () => undefined
-        );
-      }
-    };
-  }, []);
-
   const handleJoinLiveClass = async () => {
     const targetSession = overview?.liveSession;
     if (!targetSession || isJoining) return;
     setIsJoining(true);
     setJoinError(null);
-    setSessionEndedNotice(null);
+    clearCallError();
+    setLocalEndedNotice(null);
+    dismissEndedNotice();
 
     try {
-      const creds = await learnerJoinLiveClassSession(targetSession.id);
-      setJoinCreds(creds);
+      await joinLearnerCall(targetSession.id);
     } catch (err) {
       if (
         err instanceof LiveClassActionError &&
@@ -180,7 +135,7 @@ export const LearnerLiveClassroomSection: React.FC<
           err.code === 'session_expired' ||
           err.code === 'session_not_live')
       ) {
-        setSessionEndedNotice('This live class has ended.');
+        setLocalEndedNotice('This live class has ended.');
         void loadOverview();
       } else {
         setJoinError(
@@ -194,20 +149,17 @@ export const LearnerLiveClassroomSection: React.FC<
     }
   };
 
-  const handleLeftCall = useCallback(() => {
-    const activeId = joinedSessionIdRef.current;
-    setJoinCreds(null);
-    if (activeId) {
-      void learnerUpdateLiveAttendance(activeId, 'leave_session').catch(
-        () => undefined
-      );
-    }
-    void loadOverview();
-  }, [loadOverview]);
-
   const liveSession = overview?.liveSession ?? null;
   const resolvedPackageName =
     overview?.activePackage?.name ?? activePackageName ?? 'Your Package';
+  const activeCallMatchesSession = Boolean(
+    activeCall &&
+      activeCall.role === 'learner' &&
+      liveSession &&
+      activeCall.creds.session.id === liveSession.id
+  );
+  const displayedEndedNotice = localEndedNotice || endedNotice;
+  const displayedCallError = joinError || callError;
 
   return (
     <div className="space-y-5">
@@ -237,15 +189,38 @@ export const LearnerLiveClassroomSection: React.FC<
           </button>
         </div>
 
-        {sessionEndedNotice && (
+        {recoveryNotice && (
+          <div
+            role="status"
+            className="flex items-start justify-between gap-3 rounded-xl border border-sky-400/35 bg-sky-950/45 px-4 py-3 text-xs text-sky-100"
+          >
+            <span className="flex items-start gap-2">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" aria-hidden="true" />
+              <span>{recoveryNotice}</span>
+            </span>
+            <button
+              type="button"
+              onClick={dismissRecoveryNotice}
+              aria-label="Dismiss notice"
+              className="text-sky-200 hover:text-white cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {displayedEndedNotice && (
           <div
             role="status"
             className="flex items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-950/50 px-4 py-3 text-xs text-amber-100"
           >
-            <span>{sessionEndedNotice}</span>
+            <span>{displayedEndedNotice}</span>
             <button
               type="button"
-              onClick={() => setSessionEndedNotice(null)}
+              onClick={() => {
+                setLocalEndedNotice(null);
+                dismissEndedNotice();
+              }}
               aria-label="Dismiss notice"
               className="text-amber-200 hover:text-white cursor-pointer"
             >
@@ -299,22 +274,42 @@ export const LearnerLiveClassroomSection: React.FC<
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-            {/* Embedded Jitsi Video Stage */}
+            {/* Docked Persistent Jitsi Video Stage */}
             <div className="xl:col-span-8 space-y-3">
-              {joinCreds && liveSession ? (
-                <JitsiClassroomEmbed
-                  domain={joinCreds.jitsiDomain}
-                  roomName={joinCreds.roomName}
-                  displayName={userName || 'Learner'}
-                  jwt={joinCreds.jwt}
-                  role="learner"
-                  sessionTitle={liveSession.title}
-                  onLeftCall={handleLeftCall}
-                  onCallError={(msg) => {
-                    setJoinError(msg);
-                    void loadOverview();
-                  }}
-                />
+              {activeCallMatchesSession ? (
+                isMinimized ? (
+                  <div className="flex h-[395px] sm:h-[495px] lg:h-[575px] flex-col items-center justify-center rounded-xl border border-emerald-400/35 bg-[#061124] p-6 text-center space-y-4">
+                    <Radio className="h-8 w-8 text-emerald-300 animate-pulse" aria-hidden="true" />
+                    <div className="space-y-1">
+                      <p className="text-sm font-bold text-white">
+                        Live call is running in the floating mini-player
+                      </p>
+                      <p className="text-xs text-[#94A3B8]">
+                        Return video here or keep browsing lessons and resources while listening.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setCallMinimized(false)}
+                        className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#F4BE2C] px-4 py-2 text-xs font-bold text-[#030B1C] hover:bg-[#eab308] cursor-pointer"
+                      >
+                        <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                        <span>Dock Video Here</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void leaveCall()}
+                        className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-red-400/35 bg-red-950/40 px-4 py-2 text-xs font-semibold text-red-200 hover:bg-red-500 hover:text-white cursor-pointer"
+                      >
+                        <PhoneOff className="h-4 w-4" aria-hidden="true" />
+                        <span>Leave Call</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <LiveClassroomStageSlot active={true} />
+                )
               ) : liveSession ? (
                 <div className="flex min-h-[320px] flex-col items-center justify-center rounded-xl border border-emerald-400/35 bg-[#061124] p-6 text-center space-y-5">
                   <div className="space-y-1.5">
@@ -341,13 +336,13 @@ export const LearnerLiveClassroomSection: React.FC<
                     <span>{isJoining ? 'Joining...' : 'Join Live Class'}</span>
                   </button>
 
-                  {joinError && (
+                  {displayedCallError && (
                     <div
                       role="alert"
                       className="flex items-start gap-2 rounded-lg border border-red-400/35 bg-red-950/50 p-3 text-xs text-red-100"
                     >
                       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" />
-                      <span>{joinError}</span>
+                      <span>{displayedCallError}</span>
                     </div>
                   )}
                 </div>

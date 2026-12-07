@@ -57,6 +57,8 @@ import { LearnerSectionId, PageId } from '../types';
 
 interface LearnerDashboardPageProps {
   onNavigate: (page: PageId) => void;
+  activeSection?: LearnerSectionId;
+  onSelectSection?: (section: LearnerSectionId) => void;
 }
 
 const LEARNER_NAV_ITEMS: {
@@ -87,9 +89,13 @@ function formatShortDate(iso: string | null | undefined): string {
 
 export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
   onNavigate,
+  activeSection: controlledSection,
+  onSelectSection,
 }) => {
   const { profile, signOut } = useAuth();
-  const [activeSection, setActiveSection] = useState<LearnerSectionId>('overview');
+  const [internalSection, setInternalSection] =
+    useState<LearnerSectionId>('overview');
+  const activeSection = controlledSection ?? internalSection;
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [snapshot, setSnapshot] = useState<LearnerPortalSnapshot | null>(null);
@@ -538,16 +544,20 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
     LEARNER_NAV_ITEMS.find((item) => item.id === activeSection) ??
     LEARNER_NAV_ITEMS[0];
 
-  const handleSelectSection = (id: LearnerSectionId) => {
-    setActiveSection(id);
-    setDrawerOpen(false);
-  };
+  const handleSelectSection = useCallback(
+    (id: LearnerSectionId) => {
+      setInternalSection(id);
+      onSelectSection?.(id);
+      setDrawerOpen(false);
+    },
+    [onSelectSection]
+  );
 
   const handleContinueCourse = (courseId?: string) => {
     if (courseId) {
       setSelectedCourseId(courseId);
     }
-    setActiveSection('lessons');
+    handleSelectSection('lessons');
   };
 
   const handleOpenLessonMedia = async () => {
@@ -1055,7 +1065,7 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <button
                   type="button"
-                  onClick={() => setActiveSection('live-classroom')}
+                  onClick={() => handleSelectSection('live-classroom')}
                   className="rounded-xl border border-[#07152B]/15 bg-[#030B1C] p-5 text-left text-white transition-colors hover:border-[#F4BE2C] cursor-pointer"
                 >
                   <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#F4BE2C] uppercase">
@@ -1072,7 +1082,7 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setActiveSection('my-courses')}
+                  onClick={() => handleSelectSection('my-courses')}
                   className="rounded-xl border border-[#07152B]/12 bg-white p-5 text-left transition-colors hover:border-[#D99B13] cursor-pointer"
                 >
                   <p className="text-xs font-semibold tracking-wider text-[#D99B13] uppercase">
@@ -1088,7 +1098,7 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setActiveSection('lessons')}
+                  onClick={() => handleSelectSection('lessons')}
                   className="rounded-xl border border-[#07152B]/12 bg-white p-5 text-left transition-colors hover:border-[#D99B13] cursor-pointer"
                 >
                   <p className="text-xs font-semibold tracking-wider text-[#D99B13] uppercase">
@@ -1983,7 +1993,7 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
           setManualInspectPayment(null);
         }}
         onRefreshWorkspace={loadWorkspace}
-        onOpenPackageChat={() => setActiveSection('private-chat')}
+        onOpenPackageChat={() => handleSelectSection('private-chat')}
       />
 
       <ResourceViewerModal
