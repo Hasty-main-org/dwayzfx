@@ -1,13 +1,14 @@
 /**
- * DWAYZ Forex Academy — Live Classroom Learner Access Edge Function (Google Meet)
+ * DWAYZ Forex Academy — Live Classroom Learner Access Edge Function (Jitsi Meet)
  *
  * Security Guarantees:
  *   - Verifies authenticated Supabase user via Bearer JWT.
  *   - Independently resolves caller's approval_status and active, non-expired
  *     package membership from PostgreSQL (never trusts browser packageId).
- *   - Never exposes a package's Google Meet URL to unauthorized learners or
- *     after a session ends or expires.
- *   - Records application-level DWAYZ join clicks, heartbeats, and leave events.
+ *   - Only issues Jitsi room details to learners whose verified package matches
+ *     the currently live session and before the session ends or expires.
+ *   - Note: Public meet.jit.si rooms are intended for development/testing; switch
+ *     JITSI_DOMAIN + provider JWT signing for production room enforcement.
  */
 
 import { createClient } from '@supabase/supabase-js';
@@ -17,8 +18,11 @@ import {
   classroomJsonResponse,
   extractBearerToken,
   isValidUuid,
-  validateGoogleMeetUrl,
 } from '../_shared/classroom.ts';
+import {
+  createJitsiVideoProvider,
+  extractJitsiEndpointDetails,
+} from '../_shared/jitsiProvider.ts';
 
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === 'OPTIONS') {
@@ -125,6 +129,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   const action = typeof body.action === 'string' ? body.action.trim() : '';
+  const videoProvider = createJitsiVideoProvider();
 
   try {
     if (action === 'get_package_session') {
@@ -232,14 +237,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       const { data: endpoint, error: endpointErr } = await adminClient
         .from('live_class_room_endpoints')
-        .select('room_url, expires_at')
+        .select('room_url, provider_room_id, provider_room_name, expires_at')
         .eq('session_id', session.id)
         .maybeSingle();
 
       if (endpointErr || !endpoint) {
         return classroomJsonResponse(req, 404, {
           ok: false,
-          error: 'Google Meet link is not configured for this classroom.',
+          error: 'Video classroom room configuration is missing.',
         });
       }
 
@@ -255,13 +260,27 @@ Deno.serve(async (req: Request): Promise<Response> => {
         });
       }
 
-      const validatedUrl = validateGoogleMeetUrl(endpoint.room_url);
-      if (!validatedUrl.ok) {
+      const parsedEndpoint = extractJitsiEndpointDetails(
+        endpoint.room_url,
+        endpoint.provider_room_id,
+        endpoint.provider_room_name
+      );
+      if (!parsedEndpoint) {
         return classroomJsonResponse(req, 500, {
           ok: false,
-          error: 'Stored Google Meet link failed validation. Ask your instructor to update it.',
+          error: 'Classroom room configuration is invalid. Ask your instructor to restart the session.',
         });
       }
+
+      const expiresAtEpoch = Math.floor(new Date(endpoint.expires_at).getTime() / 1000);
+      const joinCreds = await videoProvider.issueJoinCredentials({
+        roomName: parsedEndpoint.roomName,
+        domain: parsedEndpoint.domain,
+        userId: profile.id,
+        userName: profile.full_name || 'DWAYZ Learner',
+        isModerator: false,
+        expiresAtEpoch,
+      });
 
       const { data: existingAtt } = await adminClient
         .from('live_class_attendance')
@@ -289,7 +308,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
       return classroomJsonResponse(req, 200, {
         ok: true,
         session,
-        meetingUrl: validatedUrl.value.normalizedUrl,
+        jitsiDomain: joinCreds.domain,
+        roomName: joinCreds.roomName,
+        jwt: joinCreds.jwt,
         expiresAt: endpoint.expires_at,
       });
     }

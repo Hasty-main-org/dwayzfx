@@ -2,9 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
-  ExternalLink,
   Loader2,
   Lock,
+  Play,
   Radio,
   RefreshCw,
   Video,
@@ -22,6 +22,7 @@ import {
   sendKeepaliveLeaveSignal,
 } from '../services/liveClassroomService';
 import { LearnerSectionId } from '../types';
+import { JitsiClassroomEmbed } from './JitsiClassroomEmbed';
 import { LiveClassroomChatPanel } from './LiveClassroomChatPanel';
 
 interface LearnerLiveClassroomSectionProps {
@@ -52,7 +53,6 @@ export const LearnerLiveClassroomSection: React.FC<
   const [joinCreds, setJoinCreds] = useState<LiveClassJoinCredentials | null>(
     null
   );
-  const [popupBlockedNotice, setPopupBlockedNotice] = useState(false);
   const [sessionEndedNotice, setSessionEndedNotice] = useState<string | null>(
     null
   );
@@ -77,7 +77,6 @@ export const LearnerLiveClassroomSection: React.FC<
           data.liveSession && data.liveSession.id === activeJoinedId;
         if (!stillLive) {
           setJoinCreds(null);
-          setPopupBlockedNotice(false);
           setSessionEndedNotice('The live class has ended.');
         }
       }
@@ -132,7 +131,6 @@ export const LearnerLiveClassroomSection: React.FC<
         .then((res) => {
           if (res.sessionEnded && joinedSessionIdRef.current === sessionId) {
             setJoinCreds(null);
-            setPopupBlockedNotice(false);
             setSessionEndedNotice('The live class has ended.');
             void loadOverview();
           }
@@ -165,26 +163,16 @@ export const LearnerLiveClassroomSection: React.FC<
     };
   }, []);
 
-  const handleJoinGoogleMeet = async () => {
+  const handleJoinLiveClass = async () => {
     const targetSession = overview?.liveSession;
     if (!targetSession || isJoining) return;
     setIsJoining(true);
     setJoinError(null);
-    setPopupBlockedNotice(false);
     setSessionEndedNotice(null);
 
     try {
       const creds = await learnerJoinLiveClassSession(targetSession.id);
       setJoinCreds(creds);
-
-      const opened = window.open(
-        creds.meetingUrl,
-        '_blank',
-        'noopener,noreferrer'
-      );
-      if (!opened) {
-        setPopupBlockedNotice(true);
-      }
     } catch (err) {
       if (
         err instanceof LiveClassActionError &&
@@ -198,13 +186,24 @@ export const LearnerLiveClassroomSection: React.FC<
         setJoinError(
           err instanceof Error
             ? err.message
-            : 'Unable to open Google Meet.'
+            : 'Unable to join the live classroom.'
         );
       }
     } finally {
       setIsJoining(false);
     }
   };
+
+  const handleLeftCall = useCallback(() => {
+    const activeId = joinedSessionIdRef.current;
+    setJoinCreds(null);
+    if (activeId) {
+      void learnerUpdateLiveAttendance(activeId, 'leave_session').catch(
+        () => undefined
+      );
+    }
+    void loadOverview();
+  }, [loadOverview]);
 
   const liveSession = overview?.liveSession ?? null;
   const resolvedPackageName =
@@ -299,12 +298,26 @@ export const LearnerLiveClassroomSection: React.FC<
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            {/* Simple Join Card */}
-            <div className="lg:col-span-6 space-y-4">
-              {liveSession ? (
-                <div className="rounded-xl border border-emerald-400/35 bg-[#061124] p-6 space-y-5">
-                  <div className="space-y-1">
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+            {/* Embedded Jitsi Video Stage */}
+            <div className="xl:col-span-8 space-y-3">
+              {joinCreds && liveSession ? (
+                <JitsiClassroomEmbed
+                  domain={joinCreds.jitsiDomain}
+                  roomName={joinCreds.roomName}
+                  displayName={userName || 'Learner'}
+                  jwt={joinCreds.jwt}
+                  role="learner"
+                  sessionTitle={liveSession.title}
+                  onLeftCall={handleLeftCall}
+                  onCallError={(msg) => {
+                    setJoinError(msg);
+                    void loadOverview();
+                  }}
+                />
+              ) : liveSession ? (
+                <div className="flex min-h-[320px] flex-col items-center justify-center rounded-xl border border-emerald-400/35 bg-[#061124] p-6 text-center space-y-5">
+                  <div className="space-y-1.5">
                     <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300">
                       <Radio className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>LIVE NOW</span>
@@ -316,35 +329,17 @@ export const LearnerLiveClassroomSection: React.FC<
 
                   <button
                     type="button"
-                    onClick={() => void handleJoinGoogleMeet()}
+                    onClick={() => void handleJoinLiveClass()}
                     disabled={isJoining}
-                    className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-5 py-3 text-sm font-bold text-[#030B1C] transition-colors hover:bg-[#eab308] cursor-pointer disabled:opacity-55"
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-6 py-3 text-sm font-bold text-[#030B1C] transition-colors hover:bg-[#eab308] cursor-pointer disabled:opacity-55"
                   >
                     {isJoining ? (
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                     ) : (
-                      <Video className="h-4 w-4" aria-hidden="true" />
+                      <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                     )}
-                    <span>
-                      {isJoining ? 'Opening...' : 'Join Google Meet'}
-                    </span>
-                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{isJoining ? 'Joining...' : 'Join Live Class'}</span>
                   </button>
-
-                  {popupBlockedNotice && joinCreds && (
-                    <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-400/35 bg-amber-950/40 px-3.5 py-2.5 text-xs text-amber-100">
-                      <span>Pop-up blocked. Open directly:</span>
-                      <a
-                        href={joinCreds.meetingUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex shrink-0 items-center gap-1 font-bold text-[#F4BE2C] hover:underline"
-                      >
-                        <span>Open Meet</span>
-                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                      </a>
-                    </div>
-                  )}
 
                   {joinError && (
                     <div
@@ -357,20 +352,20 @@ export const LearnerLiveClassroomSection: React.FC<
                   )}
                 </div>
               ) : (
-                <div className="flex min-h-[200px] flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-[#061124] p-6 text-center space-y-2">
-                  <Video className="h-6 w-6 text-[#64748B]" aria-hidden="true" />
+                <div className="flex min-h-[300px] flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-[#061124] p-6 text-center space-y-2">
+                  <Video className="h-7 w-7 text-[#64748B]" aria-hidden="true" />
                   <p className="text-sm font-semibold text-white">
                     No active live class
                   </p>
                   <p className="text-xs text-[#94A3B8]">
-                    Your Join Google Meet button will appear here when your instructor starts a session.
+                    The video call will appear here when your instructor starts a session.
                   </p>
                 </div>
               )}
             </div>
 
             {/* Separate DWAYZ Chat */}
-            <div className="lg:col-span-6">
+            <div className="xl:col-span-4">
               <LiveClassroomChatPanel
                 session={liveSession}
                 currentUserId={userId}

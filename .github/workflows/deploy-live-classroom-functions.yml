@@ -7,6 +7,7 @@ on:
     paths:
       - 'supabase/functions/live-classroom-*/**'
       - 'supabase/functions/_shared/classroom.ts'
+      - 'supabase/functions/_shared/jitsiProvider.ts'
       - '.github/workflows/deploy-live-classroom-functions.yml'
   workflow_dispatch:
 
@@ -44,6 +45,7 @@ jobs:
           test -f supabase/functions/live-classroom-session/index.ts
           test -f supabase/functions/live-classroom-session/deno.json
           test -f supabase/functions/_shared/classroom.ts
+          test -f supabase/functions/_shared/jitsiProvider.ts
 
       - name: Deploy live-classroom-admin
         run: supabase functions deploy live-classroom-admin --project-ref "$SUPABASE_PROJECT_REF" --yes

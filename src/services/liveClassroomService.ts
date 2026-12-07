@@ -12,7 +12,7 @@ export interface LiveClassSessionRow {
   instructor_name: string;
   title: string;
   description: string;
-  provider: 'google_meet' | 'daily';
+  provider: 'jitsi' | 'google_meet' | 'daily';
   provider_room_name?: string;
   status: LiveSessionStatus;
   tradingview_enabled: boolean;
@@ -57,7 +57,9 @@ export interface LiveClassMessageRow {
 
 export interface LiveClassJoinCredentials {
   session: LiveClassSessionRow;
-  meetingUrl: string;
+  jitsiDomain: string;
+  roomName: string;
+  jwt: string | null;
   expiresAt: string;
 }
 
@@ -76,8 +78,6 @@ export interface AdminLiveClassroomSnapshot {
   packages: MembershipPackageRow[];
   sessions: LiveClassSessionRow[];
   attendance: LiveClassAttendanceRow[];
-  activeMeetingUrl: string | null;
-  activeSessionExpiresAt: string | null;
   schemaMissing: boolean;
   schemaWarning: string | null;
 }
@@ -106,94 +106,6 @@ export function isAttendanceHeartbeatFresh(row: LiveClassAttendanceRow): boolean
   const lastSeenMs = new Date(row.last_seen_at).getTime();
   if (Number.isNaN(lastSeenMs)) return false;
   return Date.now() - lastSeenMs <= ATTENDANCE_STALE_WINDOW_MS;
-}
-
-const STANDARD_MEET_CODE_REGEX = /^\/([a-z]{3,4}-[a-z]{3,5}-[a-z]{3,4})$/i;
-const LOOKUP_MEET_CODE_REGEX = /^\/lookup\/([a-z0-9][a-z0-9_-]{2,63})$/i;
-const RESERVED_MEET_PATHS = new Set([
-  '',
-  '/',
-  '/new',
-  '/landing',
-  '/calling',
-  '/about',
-  '/pricing',
-  '/support',
-]);
-
-export function validateGoogleMeetUrl(
-  rawInput: string
-): { ok: true; normalizedUrl: string } | { ok: false; error: string } {
-  const trimmed = rawInput.trim();
-  if (!trimmed) {
-    return { ok: false, error: 'Enter a Google Meet URL.' };
-  }
-
-  if (trimmed.length > 500 || /\s/.test(trimmed)) {
-    return { ok: false, error: 'Google Meet URL cannot contain spaces.' };
-  }
-
-  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^https:\/\//i.test(trimmed)) {
-    return {
-      ok: false,
-      error: 'Google Meet URL must start with https://meet.google.com/.',
-    };
-  }
-
-  const candidate = /^https:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-
-  let parsed: URL;
-  try {
-    parsed = new URL(candidate);
-  } catch {
-    return {
-      ok: false,
-      error: 'Enter a valid Google Meet link (e.g. https://meet.google.com/abc-defg-hij).',
-    };
-  }
-
-  if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== 'meet.google.com') {
-    return {
-      ok: false,
-      error: 'Only official https://meet.google.com/ meeting links are allowed.',
-    };
-  }
-
-  if (parsed.username || parsed.password || parsed.port) {
-    return {
-      ok: false,
-      error: 'Google Meet URL cannot contain credentials or a custom port.',
-    };
-  }
-
-  const cleanPath = parsed.pathname.replace(/\/+$/, '');
-  if (RESERVED_MEET_PATHS.has(cleanPath.toLowerCase())) {
-    return {
-      ok: false,
-      error: 'Include the full Google Meet session code (e.g. https://meet.google.com/abc-defg-hij).',
-    };
-  }
-
-  const standardMatch = cleanPath.match(STANDARD_MEET_CODE_REGEX);
-  if (standardMatch) {
-    return {
-      ok: true,
-      normalizedUrl: `https://meet.google.com/${standardMatch[1].toLowerCase()}`,
-    };
-  }
-
-  const lookupMatch = cleanPath.match(LOOKUP_MEET_CODE_REGEX);
-  if (lookupMatch) {
-    return {
-      ok: true,
-      normalizedUrl: `https://meet.google.com/lookup/${lookupMatch[1]}`,
-    };
-  }
-
-  return {
-    ok: false,
-    error: 'Invalid Google Meet link format. Expected https://meet.google.com/xxx-yyyy-zzz.',
-  };
 }
 
 function requireClient() {
@@ -287,41 +199,18 @@ export async function fetchAdminLiveClassroomSnapshot(): Promise<AdminLiveClassr
         packages: (packagesRes.data ?? []) as MembershipPackageRow[],
         sessions: [],
         attendance: [],
-        activeMeetingUrl: null,
-        activeSessionExpiresAt: null,
         schemaMissing: true,
         schemaWarning:
-          'Apply migrations 0013_live_classroom_system.sql and 0014_live_classroom_google_meet.sql in Supabase to enable live classroom persistence.',
+          'Apply migrations 0013_live_classroom_system.sql, 0014_live_classroom_google_meet.sql, and 0015_live_classroom_jitsi.sql in Supabase to enable live classroom persistence.',
       };
     }
     throw new Error(sessionsRes.error.message || 'Unable to load live classroom sessions.');
   }
 
-  const sessions = (sessionsRes.data ?? []) as LiveClassSessionRow[];
-  const liveSession = sessions.find((s) => s.status === 'live') ?? null;
-
-  let activeMeetingUrl: string | null = null;
-  let activeSessionExpiresAt: string | null = null;
-
-  if (liveSession) {
-    const { data: endpoint } = await client
-      .from('live_class_room_endpoints')
-      .select('room_url, expires_at')
-      .eq('session_id', liveSession.id)
-      .maybeSingle();
-
-    if (endpoint?.room_url) {
-      activeMeetingUrl = endpoint.room_url;
-      activeSessionExpiresAt = endpoint.expires_at ?? null;
-    }
-  }
-
   return {
     packages: (packagesRes.data ?? []) as MembershipPackageRow[],
-    sessions,
+    sessions: (sessionsRes.data ?? []) as LiveClassSessionRow[],
     attendance: (attendanceRes.data ?? []) as LiveClassAttendanceRow[],
-    activeMeetingUrl,
-    activeSessionExpiresAt,
     schemaMissing: false,
     schemaWarning: null,
   };
@@ -329,24 +218,18 @@ export async function fetchAdminLiveClassroomSnapshot(): Promise<AdminLiveClassr
 
 export async function adminStartLiveClassSession(input: {
   packageId: string;
-  title: string;
+  title?: string;
   description?: string;
-  meetingUrl: string;
   confirmSwitch?: boolean;
-  tradingviewEnabled?: boolean;
-  tradingviewSymbol?: string;
 }): Promise<LiveClassJoinCredentials> {
   const client = requireClient();
   const { data, error } = await client.functions.invoke('live-classroom-admin', {
     body: {
       action: 'start_session',
       packageId: input.packageId,
-      title: input.title,
+      title: input.title ?? '',
       description: input.description ?? '',
-      meetingUrl: input.meetingUrl,
       confirmSwitch: Boolean(input.confirmSwitch),
-      tradingviewEnabled: Boolean(input.tradingviewEnabled),
-      tradingviewSymbol: input.tradingviewSymbol ?? 'FX:EURUSD',
     },
   });
 
@@ -361,15 +244,54 @@ export async function adminStartLiveClassSession(input: {
   const payload = data as Partial<
     LiveClassJoinCredentials & { ok?: boolean; error?: string }
   > | null;
-  if (!payload?.ok || !payload.session || !payload.meetingUrl) {
+  if (!payload?.ok || !payload.session || !payload.jitsiDomain || !payload.roomName) {
     throw new LiveClassActionError(
-      payload?.error || 'Live classroom service did not return a valid Google Meet session.'
+      payload?.error || 'Live classroom service did not return a valid Jitsi room.'
     );
   }
 
   return {
     session: payload.session,
-    meetingUrl: payload.meetingUrl,
+    jitsiDomain: payload.jitsiDomain,
+    roomName: payload.roomName,
+    jwt: payload.jwt ?? null,
+    expiresAt: payload.expiresAt ?? '',
+  };
+}
+
+export async function adminGetLiveStageAccess(
+  sessionId: string
+): Promise<LiveClassJoinCredentials> {
+  const client = requireClient();
+  const { data, error } = await client.functions.invoke('live-classroom-admin', {
+    body: {
+      action: 'get_stage_access',
+      sessionId,
+    },
+  });
+
+  if (error) {
+    const parsed = await parseEdgeError(
+      error,
+      'Unable to connect to the active Jitsi classroom.'
+    );
+    throw new LiveClassActionError(parsed.message, parsed.code);
+  }
+
+  const payload = data as Partial<
+    LiveClassJoinCredentials & { ok?: boolean; error?: string }
+  > | null;
+  if (!payload?.ok || !payload.session || !payload.jitsiDomain || !payload.roomName) {
+    throw new LiveClassActionError(
+      payload?.error || 'Live classroom video configuration was incomplete.'
+    );
+  }
+
+  return {
+    session: payload.session,
+    jitsiDomain: payload.jitsiDomain,
+    roomName: payload.roomName,
+    jwt: payload.jwt ?? null,
     expiresAt: payload.expiresAt ?? '',
   };
 }
@@ -400,43 +322,6 @@ export async function adminEndLiveClassSession(
   }
 
   return payload.session;
-}
-
-export async function adminUpdateLiveClassSession(input: {
-  sessionId: string;
-  title?: string;
-  description?: string;
-  meetingUrl?: string;
-  tradingviewEnabled?: boolean;
-  tradingviewSymbol?: string;
-}): Promise<{ session: LiveClassSessionRow; meetingUrl: string }> {
-  const client = requireClient();
-  const { data, error } = await client.functions.invoke('live-classroom-admin', {
-    body: {
-      action: 'update_session',
-      ...input,
-    },
-  });
-
-  if (error) {
-    const parsed = await parseEdgeError(error, 'Unable to update live classroom settings.');
-    throw new LiveClassActionError(parsed.message, parsed.code);
-  }
-
-  const payload = data as {
-    ok?: boolean;
-    session?: LiveClassSessionRow;
-    meetingUrl?: string;
-    error?: string;
-  } | null;
-  if (!payload?.ok || !payload.session) {
-    throw new LiveClassActionError(payload?.error || 'Failed to update classroom session.');
-  }
-
-  return {
-    session: payload.session,
-    meetingUrl: payload.meetingUrl ?? '',
-  };
 }
 
 export async function adminUpdateLiveAttendance(
@@ -546,15 +431,17 @@ export async function learnerJoinLiveClassSession(
   const payload = data as Partial<
     LiveClassJoinCredentials & { ok?: boolean; error?: string }
   > | null;
-  if (!payload?.ok || !payload.session || !payload.meetingUrl) {
+  if (!payload?.ok || !payload.session || !payload.jitsiDomain || !payload.roomName) {
     throw new LiveClassActionError(
-      payload?.error || 'Google Meet link was not issued for this classroom.'
+      payload?.error || 'Video classroom join details were not issued.'
     );
   }
 
   return {
     session: payload.session,
-    meetingUrl: payload.meetingUrl,
+    jitsiDomain: payload.jitsiDomain,
+    roomName: payload.roomName,
+    jwt: payload.jwt ?? null,
     expiresAt: payload.expiresAt ?? '',
   };
 }
