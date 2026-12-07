@@ -163,7 +163,7 @@ export const LearnerLiveClassroomSection: React.FC<
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl border border-white/12 bg-[#030B1C] p-5 sm:p-6 text-white space-y-5">
+      <div className="rounded-2xl border border-white/12 bg-[#030B1C] p-3 sm:p-6 text-white space-y-4 sm:space-y-5">
         {/* Minimal Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
           <div className="min-w-0">

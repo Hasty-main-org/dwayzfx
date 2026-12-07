@@ -15,7 +15,7 @@ export const LiveClassroomStageSlot: React.FC<LiveClassroomStageSlotProps> = ({
   active,
 }) => {
   const slotRef = useRef<HTMLDivElement | null>(null);
-  const { registerStageSlot } = useLiveClassroom();
+  const { registerStageSlot, isScreenSharing } = useLiveClassroom();
 
   useLayoutEffect(() => {
     if (!active) {
@@ -32,7 +32,11 @@ export const LiveClassroomStageSlot: React.FC<LiveClassroomStageSlotProps> = ({
     <div
       ref={slotRef}
       aria-label="Live Classroom Video Stage"
-      className="h-[395px] w-full rounded-xl border border-white/10 bg-[#030B1C] sm:h-[495px] lg:h-[575px]"
+      className={`w-full rounded-xl border border-white/10 bg-[#030B1C] sm:h-[495px] sm:min-h-0 sm:max-h-none lg:h-[575px] ${
+        isScreenSharing
+          ? 'h-[62dvh] min-h-[420px] max-h-[560px]'
+          : 'h-[395px]'
+      }`}
     />
   );
 };

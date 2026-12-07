@@ -6,6 +6,9 @@ interface JitsiExternalApiInstance {
   removeListener: (event: string, listener: (...args: unknown[]) => void) => void;
   executeCommand: (command: string, ...args: unknown[]) => void;
   getIFrame?: () => HTMLIFrameElement | null;
+  getContentSharingParticipants?: () => Promise<{
+    sharingParticipantIds?: string[];
+  }>;
   dispose: () => void;
 }
 
@@ -40,7 +43,36 @@ const VALID_HOSTNAME_REGEX =
   /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
 const SCRIPT_LOAD_TIMEOUT_MS = 15_000;
 const IFRAME_READY_TIMEOUT_MS = 18_000;
+const MOBILE_BREAKPOINT_QUERY = '(max-width: 767px)';
 const scriptLoaderCache = new Map<string, Promise<JitsiExternalApiConstructor>>();
+
+function isCompactMobileViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.matchMedia(MOBILE_BREAKPOINT_QUERY).matches;
+}
+
+function extractSharingParticipantIds(payload: unknown): string[] {
+  if (Array.isArray(payload)) {
+    return payload.filter((id): id is string => typeof id === 'string' && id.length > 0);
+  }
+  if (payload && typeof payload === 'object') {
+    const rec = payload as {
+      data?: unknown;
+      sharingParticipantIds?: unknown;
+    };
+    if (Array.isArray(rec.data)) {
+      return rec.data.filter(
+        (id): id is string => typeof id === 'string' && id.length > 0
+      );
+    }
+    if (Array.isArray(rec.sharingParticipantIds)) {
+      return rec.sharingParticipantIds.filter(
+        (id): id is string => typeof id === 'string' && id.length > 0
+      );
+    }
+  }
+  return [];
+}
 
 function loadJitsiExternalApi(
   domain: string
@@ -196,6 +228,7 @@ interface JitsiClassroomEmbedProps {
   compact?: boolean;
   onMinimize?: () => void;
   onConnStateChange?: (state: JitsiConnState) => void;
+  onScreenShareChange?: (isScreenSharing: boolean) => void;
   onLeftCall?: () => void;
   onCallError?: (message: string) => void;
 }
@@ -210,6 +243,7 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
   compact = false,
   onMinimize,
   onConnStateChange,
+  onScreenShareChange,
   onLeftCall,
   onCallError,
 }) => {
@@ -218,9 +252,11 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
   const onLeftCallRef = useRef(onLeftCall);
   const onCallErrorRef = useRef(onCallError);
   const onConnStateChangeRef = useRef(onConnStateChange);
+  const onScreenShareChangeRef = useRef(onScreenShareChange);
   onLeftCallRef.current = onLeftCall;
   onCallErrorRef.current = onCallError;
   onConnStateChangeRef.current = onConnStateChange;
+  onScreenShareChangeRef.current = onScreenShareChange;
 
   const [connState, setConnState] = useState<JitsiConnState>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -250,8 +286,17 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
     let iframeReadyTimer: number | null = null;
     let attachedIframe: HTMLIFrameElement | null = null;
 
+    let isMobileViewport = isCompactMobileViewport();
+    let localParticipantId: string | null = null;
+    let sharingParticipantIds: string[] = [];
+    let tileViewEnabled = false;
+    let filmstripVisible = true;
+    let autoCollapsedFilmstripForShare = false;
+    let previousTileViewBeforeShare: boolean | null = null;
+
     setConnState('loading');
     setErrorMessage(null);
+    onScreenShareChangeRef.current?.(false);
 
     const clearReadyTimer = () => {
       if (iframeReadyTimer !== null) {
@@ -263,6 +308,7 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
     const failWithError = (msg: string) => {
       if (disposed) return;
       clearReadyTimer();
+      onScreenShareChangeRef.current?.(false);
       setConnState('error');
       setErrorMessage(msg);
       onCallErrorRef.current?.(msg);
@@ -278,18 +324,136 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
       if (disposed || leftHandled) return;
       leftHandled = true;
       clearReadyTimer();
+      onScreenShareChangeRef.current?.(false);
       onLeftCallRef.current?.();
     };
 
-    const handleJoined = () => {
+    const applyMobileScreenShareLayout = (api: JitsiExternalApiInstance) => {
       if (disposed) return;
+      const isSharing = sharingParticipantIds.length > 0;
+      onScreenShareChangeRef.current?.(isSharing);
+
+      if (isSharing && isMobileViewport) {
+        if (previousTileViewBeforeShare === null) {
+          previousTileViewBeforeShare = tileViewEnabled;
+        }
+        try {
+          if (tileViewEnabled) {
+            api.executeCommand('setTileView', false);
+            tileViewEnabled = false;
+          } else {
+            // Ensure Jitsi is in Stage view even if tileViewChanged hasn't emitted yet
+            api.executeCommand('setTileView', false);
+          }
+
+          const remoteSharerId = sharingParticipantIds.find(
+            (id) => !localParticipantId || !id.startsWith(localParticipantId)
+          );
+          const primarySharerId =
+            remoteSharerId ?? sharingParticipantIds[sharingParticipantIds.length - 1];
+          if (primarySharerId) {
+            api.executeCommand('setLargeVideoParticipant', primarySharerId);
+          }
+
+          if (filmstripVisible) {
+            api.executeCommand('toggleFilmStrip');
+            filmstripVisible = false;
+            autoCollapsedFilmstripForShare = true;
+          }
+        } catch {
+          // Ignore transient Jitsi command errors while room is transitioning
+        }
+        return;
+      }
+
+      // Restore normal layout when screen sharing stops or viewport switches to desktop
+      try {
+        if (autoCollapsedFilmstripForShare) {
+          if (!filmstripVisible) {
+            api.executeCommand('toggleFilmStrip');
+            filmstripVisible = true;
+          }
+          autoCollapsedFilmstripForShare = false;
+        }
+        if (!isSharing && previousTileViewBeforeShare !== null) {
+          if (previousTileViewBeforeShare && !tileViewEnabled) {
+            api.executeCommand('setTileView', true);
+            tileViewEnabled = true;
+          }
+          previousTileViewBeforeShare = null;
+        }
+      } catch {
+        // Ignore transient Jitsi command errors
+      }
+    };
+
+    const refreshSharingParticipants = async (api: JitsiExternalApiInstance) => {
+      if (disposed || !api.getContentSharingParticipants) return;
+      try {
+        const res = await api.getContentSharingParticipants();
+        if (disposed) return;
+        sharingParticipantIds = extractSharingParticipantIds(res);
+        applyMobileScreenShareLayout(api);
+      } catch {
+        // Ignore polling error if call is closing
+      }
+    };
+
+    const handleJoined = (payload: unknown) => {
+      if (disposed) return;
+      if (payload && typeof payload === 'object') {
+        const id = (payload as { id?: unknown }).id;
+        if (typeof id === 'string' && id.trim()) {
+          localParticipantId = id.trim();
+        }
+      }
       clearReadyTimer();
       setErrorMessage(null);
       setConnState('joined');
+      if (apiRef.current) {
+        void refreshSharingParticipants(apiRef.current);
+      }
     };
 
     const handleLeft = () => {
       notifyLeftOnce();
+    };
+
+    const handleContentSharingChanged = (payload: unknown) => {
+      if (disposed) return;
+      sharingParticipantIds = extractSharingParticipantIds(payload);
+      if (apiRef.current) {
+        applyMobileScreenShareLayout(apiRef.current);
+      }
+    };
+
+    const handleScreenSharingStatusChanged = () => {
+      if (disposed || !apiRef.current) return;
+      void refreshSharingParticipants(apiRef.current);
+    };
+
+    const handleParticipantJoinedOrLeft = () => {
+      if (disposed || !apiRef.current) return;
+      void refreshSharingParticipants(apiRef.current);
+    };
+
+    const handleTileViewChanged = (payload: unknown) => {
+      if (disposed || !payload || typeof payload !== 'object') return;
+      const enabled = (payload as { enabled?: unknown }).enabled;
+      if (typeof enabled === 'boolean') {
+        tileViewEnabled = enabled;
+        if (enabled && isMobileViewport && sharingParticipantIds.length > 0 && apiRef.current) {
+          applyMobileScreenShareLayout(apiRef.current);
+        }
+      }
+    };
+
+    const handleFilmstripDisplayChanged = (payload: unknown) => {
+      if (disposed || !payload || typeof payload !== 'object') return;
+      const visible = (payload as { visible?: unknown }).visible;
+      if (typeof visible === 'boolean') {
+        filmstripVisible = visible;
+      }
     };
 
     const handleConferenceFailed = (payload: unknown) => {
@@ -314,6 +478,18 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
       );
     };
 
+    const mediaQuery =
+      typeof window !== 'undefined'
+        ? window.matchMedia(MOBILE_BREAKPOINT_QUERY)
+        : null;
+    const handleViewportChange = (event: MediaQueryListEvent) => {
+      isMobileViewport = event.matches;
+      if (apiRef.current) {
+        applyMobileScreenShareLayout(apiRef.current);
+      }
+    };
+    mediaQuery?.addEventListener('change', handleViewportChange);
+
     void loadJitsiExternalApi(cleanDomain)
       .then((JitsiApi) => {
         if (disposed || !containerRef.current) return;
@@ -325,6 +501,8 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
             `The video classroom took too long to respond from ${cleanDomain}. Please click Retry.`
           );
         }, IFRAME_READY_TIMEOUT_MS);
+
+        const mobileAtInit = isCompactMobileViewport();
 
         const api = new JitsiApi(cleanDomain, {
           roomName: cleanRoomName,
@@ -355,6 +533,13 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
             MOBILE_APP_PROMO: false,
             SHOW_JITSI_WATERMARK: false,
             SHOW_WATERMARK_FOR_GUESTS: false,
+            VIDEO_LAYOUT_FIT: 'nocrop',
+            ...(mobileAtInit
+              ? {
+                  VERTICAL_FILMSTRIP: false,
+                  FILM_STRIP_MAX_HEIGHT: 76,
+                }
+              : {}),
             TOOLBAR_BUTTONS: [
               'microphone',
               'camera',
@@ -409,6 +594,12 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
         api.addListener('videoConferenceJoined', handleJoined);
         api.addListener('videoConferenceLeft', handleLeft);
         api.addListener('readyToClose', handleLeft);
+        api.addListener('contentSharingParticipantsChanged', handleContentSharingChanged);
+        api.addListener('screenSharingStatusChanged', handleScreenSharingStatusChanged);
+        api.addListener('participantJoined', handleParticipantJoinedOrLeft);
+        api.addListener('participantLeft', handleParticipantJoinedOrLeft);
+        api.addListener('tileViewChanged', handleTileViewChanged);
+        api.addListener('filmstripDisplayChanged', handleFilmstripDisplayChanged);
         api.addListener('conferenceFailed', handleConferenceFailed);
         api.addListener('errorOccurred', handleErrorOccurred);
       })
@@ -424,6 +615,8 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
     return () => {
       disposed = true;
       clearReadyTimer();
+      onScreenShareChangeRef.current?.(false);
+      mediaQuery?.removeEventListener('change', handleViewportChange);
       if (attachedIframe) {
         attachedIframe.removeEventListener('load', markIframeReady);
         attachedIframe.removeEventListener('error', handleIframeError);
@@ -437,6 +630,18 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
           api.removeListener('videoConferenceJoined', handleJoined);
           api.removeListener('videoConferenceLeft', handleLeft);
           api.removeListener('readyToClose', handleLeft);
+          api.removeListener(
+            'contentSharingParticipantsChanged',
+            handleContentSharingChanged
+          );
+          api.removeListener(
+            'screenSharingStatusChanged',
+            handleScreenSharingStatusChanged
+          );
+          api.removeListener('participantJoined', handleParticipantJoinedOrLeft);
+          api.removeListener('participantLeft', handleParticipantJoinedOrLeft);
+          api.removeListener('tileViewChanged', handleTileViewChanged);
+          api.removeListener('filmstripDisplayChanged', handleFilmstripDisplayChanged);
           api.removeListener('conferenceFailed', handleConferenceFailed);
           api.removeListener('errorOccurred', handleErrorOccurred);
           api.dispose();

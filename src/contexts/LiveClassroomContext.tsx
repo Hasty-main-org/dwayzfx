@@ -61,6 +61,7 @@ interface RecoveryMarker {
 interface LiveClassroomContextValue {
   activeCall: ActiveClassroomCall | null;
   connState: JitsiConnState;
+  isScreenSharing: boolean;
   isMinimized: boolean;
   isDocked: boolean;
   isRecovering: boolean;
@@ -179,6 +180,7 @@ export const LiveClassroomProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const [activeCall, setActiveCall] = useState<ActiveClassroomCall | null>(null);
   const [connState, setConnState] = useState<JitsiConnState>('loading');
+  const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [isRecovering, setIsRecovering] = useState(false);
   const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
@@ -344,6 +346,7 @@ export const LiveClassroomProvider: React.FC<{ children: React.ReactNode }> = ({
 
       lastAccessTokenRef.current = null;
       setActiveCall(null);
+      setIsScreenSharing(false);
       setIsMinimized(false);
     }
   }, [user?.id, accessState]);
@@ -439,6 +442,7 @@ export const LiveClassroomProvider: React.FC<{ children: React.ReactNode }> = ({
           if (res.sessionEnded && activeCallRef.current?.creds.session.id === sessionId) {
             saveRecoveryMarker(null);
             setActiveCall(null);
+            setIsScreenSharing(false);
             setIsMinimized(false);
             setEndedNotice('The live class has ended.');
           }
@@ -483,6 +487,7 @@ export const LiveClassroomProvider: React.FC<{ children: React.ReactNode }> = ({
           if (updated && updated.status && updated.status !== 'live') {
             saveRecoveryMarker(null);
             setActiveCall(null);
+            setIsScreenSharing(false);
             setIsMinimized(false);
             setEndedNotice('The live class has ended.');
           }
@@ -568,6 +573,7 @@ export const LiveClassroomProvider: React.FC<{ children: React.ReactNode }> = ({
       saveRecoveryMarker(null);
       if (activeCallRef.current?.creds.session.id === sessionId) {
         setActiveCall(null);
+        setIsScreenSharing(false);
         setIsMinimized(false);
       }
       setRecoveryNotice(null);
@@ -616,6 +622,7 @@ export const LiveClassroomProvider: React.FC<{ children: React.ReactNode }> = ({
     const current = activeCallRef.current;
     saveRecoveryMarker(null);
     setActiveCall(null);
+    setIsScreenSharing(false);
     setIsMinimized(false);
     setRecoveryNotice(null);
     if (!current) return;
@@ -709,6 +716,7 @@ export const LiveClassroomProvider: React.FC<{ children: React.ReactNode }> = ({
       value={{
         activeCall,
         connState,
+        isScreenSharing,
         isMinimized,
         isDocked,
         isRecovering,
@@ -825,6 +833,7 @@ export const LiveClassroomProvider: React.FC<{ children: React.ReactNode }> = ({
               compact={!isDocked}
               onMinimize={() => setIsMinimized(true)}
               onConnStateChange={setConnState}
+              onScreenShareChange={setIsScreenSharing}
               onLeftCall={() => void leaveCall()}
               onCallError={(msg) => setCallError(msg)}
             />
