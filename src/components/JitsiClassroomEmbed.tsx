@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Loader2, PhoneOff } from 'lucide-react';
+import { AlertCircle, Loader2, PhoneOff, RotateCcw } from 'lucide-react';
 
 interface JitsiExternalApiInstance {
   addListener: (event: string, listener: (...args: unknown[]) => void) => void;
   removeListener: (event: string, listener: (...args: unknown[]) => void) => void;
   executeCommand: (command: string, ...args: unknown[]) => void;
+  getIFrame?: () => HTMLIFrameElement | null;
   dispose: () => void;
 }
 
@@ -14,6 +15,7 @@ interface JitsiExternalApiOptions {
   width?: string | number;
   height?: string | number;
   jwt?: string;
+  onload?: () => void;
   userInfo?: {
     displayName?: string;
   };
@@ -32,7 +34,10 @@ declare global {
   }
 }
 
-const VALID_HOSTNAME_REGEX = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
+const VALID_HOSTNAME_REGEX =
+  /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
+const SCRIPT_LOAD_TIMEOUT_MS = 15_000;
+const IFRAME_READY_TIMEOUT_MS = 18_000;
 const scriptLoaderCache = new Map<string, Promise<JitsiExternalApiConstructor>>();
 
 function loadJitsiExternalApi(
@@ -57,32 +62,78 @@ function loadJitsiExternalApi(
     );
 
     if (existing) {
-      existing.addEventListener('load', () => {
-        if (window.JitsiMeetExternalAPI) {
-          resolve(window.JitsiMeetExternalAPI);
-        } else {
-          reject(new Error('Jitsi Meet IFrame API failed to initialize.'));
-        }
-      });
-      existing.addEventListener('error', () => {
-        scriptLoaderCache.delete(cleanDomain);
-        reject(new Error(`Unable to load Jitsi Meet from ${cleanDomain}.`));
-      });
-      return;
+      const state = existing.dataset.jitsiLoadState;
+      if (state === 'loading') {
+        const timer = window.setTimeout(() => {
+          scriptLoaderCache.delete(cleanDomain);
+          existing.dataset.jitsiLoadState = 'error';
+          reject(
+            new Error(
+              `Timed out loading Jitsi Meet from ${cleanDomain}. Check your connection and retry.`
+            )
+          );
+        }, SCRIPT_LOAD_TIMEOUT_MS);
+
+        existing.addEventListener(
+          'load',
+          () => {
+            window.clearTimeout(timer);
+            if (window.JitsiMeetExternalAPI) {
+              resolve(window.JitsiMeetExternalAPI);
+            } else {
+              scriptLoaderCache.delete(cleanDomain);
+              reject(new Error('Jitsi Meet IFrame API failed to initialize.'));
+            }
+          },
+          { once: true }
+        );
+        existing.addEventListener(
+          'error',
+          () => {
+            window.clearTimeout(timer);
+            scriptLoaderCache.delete(cleanDomain);
+            reject(new Error(`Unable to load Jitsi Meet from ${cleanDomain}.`));
+          },
+          { once: true }
+        );
+        return;
+      }
+
+      // Stale/failed script tag from an earlier attempt without exposing JitsiMeetExternalAPI:
+      // remove it so retrying performs a fresh script load instead of hanging forever.
+      existing.remove();
     }
 
     const script = document.createElement('script');
     script.src = scriptUrl;
     script.async = true;
+    script.dataset.jitsiLoadState = 'loading';
+
+    const timer = window.setTimeout(() => {
+      script.dataset.jitsiLoadState = 'error';
+      scriptLoaderCache.delete(cleanDomain);
+      reject(
+        new Error(
+          `Timed out loading Jitsi Meet (${cleanDomain}). Check your connection and click Retry.`
+        )
+      );
+    }, SCRIPT_LOAD_TIMEOUT_MS);
+
     script.onload = () => {
+      window.clearTimeout(timer);
       if (window.JitsiMeetExternalAPI) {
+        script.dataset.jitsiLoadState = 'loaded';
         resolve(window.JitsiMeetExternalAPI);
       } else {
+        script.dataset.jitsiLoadState = 'error';
         scriptLoaderCache.delete(cleanDomain);
         reject(new Error('Jitsi Meet IFrame API did not expose JitsiMeetExternalAPI.'));
       }
     };
+
     script.onerror = () => {
+      window.clearTimeout(timer);
+      script.dataset.jitsiLoadState = 'error';
       scriptLoaderCache.delete(cleanDomain);
       reject(
         new Error(
@@ -90,11 +141,41 @@ function loadJitsiExternalApi(
         )
       );
     };
+
     document.head.appendChild(script);
   });
 
   scriptLoaderCache.set(cleanDomain, promise);
   return promise;
+}
+
+function formatJitsiErrorEvent(payload: unknown): {
+  message: string;
+  isFatal: boolean;
+} {
+  if (payload && typeof payload === 'object') {
+    const rec = payload as {
+      error?: { name?: unknown; message?: unknown; isFatal?: unknown };
+      message?: unknown;
+      name?: unknown;
+      isFatal?: unknown;
+    };
+    const inner = rec.error ?? rec;
+    const rawMsg =
+      typeof inner.message === 'string' && inner.message.trim()
+        ? inner.message.trim()
+        : typeof inner.name === 'string' && inner.name.trim()
+          ? inner.name.trim()
+          : '';
+    const isFatal = inner.isFatal !== false;
+    if (rawMsg) {
+      return { message: rawMsg, isFatal };
+    }
+  }
+  return {
+    message: 'Video classroom connection failed. Click Retry to reconnect.',
+    isFatal: true,
+  };
 }
 
 interface JitsiClassroomEmbedProps {
@@ -125,26 +206,65 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
   onLeftCallRef.current = onLeftCall;
   onCallErrorRef.current = onCallError;
 
-  const [connState, setConnState] = useState<'loading' | 'joined' | 'error'>('loading');
+  const [connState, setConnState] = useState<'loading' | 'ready' | 'joined' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || !domain || !roomName) return;
+    if (!container) return;
+
+    const cleanDomain = domain?.trim() ?? '';
+    const cleanRoomName = roomName?.trim() ?? '';
+
+    if (!cleanDomain || !cleanRoomName) {
+      const msg = 'Video classroom room details are missing. Click Retry or refresh.';
+      setConnState('error');
+      setErrorMessage(msg);
+      onCallErrorRef.current?.(msg);
+      return;
+    }
 
     let disposed = false;
     let leftHandled = false;
+    let iframeReadyTimer: number | null = null;
+    let attachedIframe: HTMLIFrameElement | null = null;
+
     setConnState('loading');
     setErrorMessage(null);
+
+    const clearReadyTimer = () => {
+      if (iframeReadyTimer !== null) {
+        window.clearTimeout(iframeReadyTimer);
+        iframeReadyTimer = null;
+      }
+    };
+
+    const failWithError = (msg: string) => {
+      if (disposed) return;
+      clearReadyTimer();
+      setConnState('error');
+      setErrorMessage(msg);
+      onCallErrorRef.current?.(msg);
+    };
+
+    const markIframeReady = () => {
+      if (disposed) return;
+      clearReadyTimer();
+      setConnState((prev) => (prev === 'loading' ? 'ready' : prev));
+    };
 
     const notifyLeftOnce = () => {
       if (disposed || leftHandled) return;
       leftHandled = true;
+      clearReadyTimer();
       onLeftCallRef.current?.();
     };
 
     const handleJoined = () => {
       if (disposed) return;
+      clearReadyTimer();
+      setErrorMessage(null);
       setConnState('joined');
     };
 
@@ -152,20 +272,50 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
       notifyLeftOnce();
     };
 
-    void loadJitsiExternalApi(domain)
+    const handleConferenceFailed = (payload: unknown) => {
+      if (disposed) return;
+      const { message } = formatJitsiErrorEvent(payload);
+      failWithError(message);
+    };
+
+    const handleErrorOccurred = (payload: unknown) => {
+      if (disposed) return;
+      const { message, isFatal } = formatJitsiErrorEvent(payload);
+      if (isFatal) {
+        failWithError(message);
+      } else {
+        setErrorMessage(message);
+      }
+    };
+
+    const handleIframeError = () => {
+      failWithError(
+        `Unable to load the embedded classroom from ${cleanDomain}. Check your connection and retry.`
+      );
+    };
+
+    void loadJitsiExternalApi(cleanDomain)
       .then((JitsiApi) => {
         if (disposed || !containerRef.current) return;
 
         containerRef.current.innerHTML = '';
 
-        const api = new JitsiApi(domain, {
-          roomName,
+        iframeReadyTimer = window.setTimeout(() => {
+          failWithError(
+            `The video classroom took too long to respond from ${cleanDomain}. Please click Retry.`
+          );
+        }, IFRAME_READY_TIMEOUT_MS);
+
+        const api = new JitsiApi(cleanDomain, {
+          roomName: cleanRoomName,
           parentNode: containerRef.current,
           width: '100%',
           height: '100%',
           ...(jwt ? { jwt } : {}),
+          onload: markIframeReady,
           userInfo: {
-            displayName: displayName || (role === 'instructor' ? 'DWAYZ Instructor' : 'Learner'),
+            displayName:
+              displayName || (role === 'instructor' ? 'DWAYZ Instructor' : 'Learner'),
           },
           configOverwrite: {
             prejoinPageEnabled: false,
@@ -193,21 +343,46 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
           },
         });
 
-        const iframe = containerRef.current.querySelector('iframe');
-        if (iframe) {
-          iframe.setAttribute(
-            'allow',
-            'camera; microphone; display-capture; autoplay; clipboard-write; fullscreen'
-          );
-          iframe.style.width = '100%';
-          iframe.style.height = '100%';
-          iframe.style.border = '0';
+        apiRef.current = api;
+
+        const iframe =
+          api.getIFrame?.() ?? containerRef.current.querySelector('iframe');
+        if (!iframe) {
+          failWithError('Embedded Jitsi video frame could not be created.');
+          return;
         }
 
+        attachedIframe = iframe;
+        const requiredPermissions = [
+          'camera',
+          'microphone',
+          'display-capture',
+          'autoplay',
+          'clipboard-write',
+          'fullscreen',
+        ];
+        const existingAllow = iframe
+          .getAttribute('allow')
+          ?.split(';')
+          .map((s) => s.trim())
+          .filter(Boolean) ?? [];
+        const mergedPermissions = Array.from(
+          new Set([...existingAllow, ...requiredPermissions])
+        );
+        iframe.setAttribute('allow', mergedPermissions.join('; '));
+        iframe.style.width = '100%';
+        iframe.style.height = '100%';
+        iframe.style.border = '0';
+
+        iframe.addEventListener('load', markIframeReady, { once: true });
+        iframe.addEventListener('error', handleIframeError, { once: true });
+
+        api.addListener('prejoinScreenLoaded', markIframeReady);
         api.addListener('videoConferenceJoined', handleJoined);
         api.addListener('videoConferenceLeft', handleLeft);
         api.addListener('readyToClose', handleLeft);
-        apiRef.current = api;
+        api.addListener('conferenceFailed', handleConferenceFailed);
+        api.addListener('errorOccurred', handleErrorOccurred);
       })
       .catch((err) => {
         if (disposed) return;
@@ -215,20 +390,27 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
           err instanceof Error
             ? err.message
             : 'Unable to load the embedded Jitsi video classroom.';
-        setConnState('error');
-        setErrorMessage(msg);
-        onCallErrorRef.current?.(msg);
+        failWithError(msg);
       });
 
     return () => {
       disposed = true;
+      clearReadyTimer();
+      if (attachedIframe) {
+        attachedIframe.removeEventListener('load', markIframeReady);
+        attachedIframe.removeEventListener('error', handleIframeError);
+        attachedIframe = null;
+      }
       const api = apiRef.current;
       apiRef.current = null;
       if (api) {
         try {
+          api.removeListener('prejoinScreenLoaded', markIframeReady);
           api.removeListener('videoConferenceJoined', handleJoined);
           api.removeListener('videoConferenceLeft', handleLeft);
           api.removeListener('readyToClose', handleLeft);
+          api.removeListener('conferenceFailed', handleConferenceFailed);
+          api.removeListener('errorOccurred', handleErrorOccurred);
           api.dispose();
         } catch {
           // Ignore dispose cleanup error
@@ -238,7 +420,23 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
         containerRef.current.innerHTML = '';
       }
     };
-  }, [domain, roomName, displayName, jwt, role]);
+  }, [domain, roomName, displayName, jwt, role, retryCount]);
+
+  const handleRetry = () => {
+    const api = apiRef.current;
+    apiRef.current = null;
+    if (api) {
+      try {
+        api.dispose();
+      } catch {
+        // Ignore dispose cleanup error
+      }
+    }
+    if (containerRef.current) {
+      containerRef.current.innerHTML = '';
+    }
+    setRetryCount((c) => c + 1);
+  };
 
   const handleLeaveClick = () => {
     const api = apiRef.current;
@@ -268,9 +466,11 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
           >
             {connState === 'joined'
               ? 'In Call'
-              : connState === 'error'
-                ? 'Connection Error'
-                : 'Connecting...'}
+              : connState === 'ready'
+                ? 'Classroom Ready'
+                : connState === 'error'
+                  ? 'Connection Error'
+                  : 'Loading...'}
           </span>
           <span className="text-[#475569]" aria-hidden="true">
             ·
@@ -291,10 +491,20 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-start gap-2 border-b border-red-400/30 bg-red-950/60 px-3.5 py-2.5 text-xs text-red-100"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-red-400/30 bg-red-950/60 px-3.5 py-2.5 text-xs text-red-100"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" aria-hidden="true" />
-          <span>{errorMessage}</span>
+          <span className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" aria-hidden="true" />
+            <span>{errorMessage}</span>
+          </span>
+          <button
+            type="button"
+            onClick={handleRetry}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1 font-bold text-[#030B1C] hover:bg-[#F4BE2C] cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Retry</span>
+          </button>
         </div>
       )}
 
@@ -303,6 +513,22 @@ export const JitsiClassroomEmbed: React.FC<JitsiClassroomEmbedProps> = ({
           <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#030B1C]/85 text-xs text-[#CBD5E1]">
             <Loader2 className="h-6 w-6 animate-spin text-sky-400" aria-hidden="true" />
             <span>Loading video classroom...</span>
+          </div>
+        )}
+        {connState === 'error' && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#030B1C]/95 p-6 text-center">
+            <AlertCircle className="h-8 w-8 text-red-300" aria-hidden="true" />
+            <p className="max-w-md text-xs text-red-100">
+              {errorMessage || 'Unable to initialize the embedded video classroom.'}
+            </p>
+            <button
+              type="button"
+              onClick={handleRetry}
+              className="inline-flex min-h-[38px] items-center gap-2 rounded-xl bg-[#F4BE2C] px-4 py-2 text-xs font-bold text-[#030B1C] hover:bg-[#eab308] cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Retry</span>
+            </button>
           </div>
         )}
         <div ref={containerRef} className="h-full w-full" />
