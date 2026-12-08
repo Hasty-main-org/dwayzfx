@@ -1,33 +1,41 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
-import { AnimatePresence } from 'motion/react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   LIFESTYLE_MEDIA,
   LifestyleZoneId,
 } from '../data/lifestyleData';
 import { PageId } from '../types';
 import { ambientSoundEngine } from '../utils/ambientSound';
+import { DigitalWorldScene } from '../components/lifestyle/DigitalWorldScene';
+import { DottedSpherePreloader } from '../components/lifestyle/DottedSpherePreloader';
 import { LifestyleIntro } from '../components/lifestyle/LifestyleIntro';
 import { DigitalWorldNavigation } from '../components/lifestyle/DigitalWorldNavigation';
 import { LifestyleZone } from '../components/lifestyle/LifestyleZone';
 import { MobileExperience } from '../components/lifestyle/MobileExperience';
 import { PhotoViewer } from '../components/lifestyle/PhotoViewer';
 
-const DigitalWorldScene = lazy(() =>
-  import('../components/lifestyle/DigitalWorldScene').then((m) => ({
-    default: m.DigitalWorldScene,
-  }))
-);
-
 interface LifestylePageProps {
   onNavigate: (page: PageId) => void;
 }
 
 export const LifestylePage: React.FC<LifestylePageProps> = ({ onNavigate }) => {
+  const [sceneReady, setSceneReady] = useState(false);
   const [entered, setEntered] = useState(false);
   const [activeZone, setActiveZone] = useState<LifestyleZoneId | 'portal'>('portal');
   const [scrollProgress, setScrollProgress] = useState(0);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [viewerMediaId, setViewerMediaId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const safetyTimer = window.setTimeout(() => {
+      setSceneReady(true);
+    }, 4500);
+    return () => window.clearTimeout(safetyTimer);
+  }, []);
+
+  const handleSceneReady = useCallback(() => {
+    setSceneReady(true);
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -110,23 +118,30 @@ export const LifestylePage: React.FC<LifestylePageProps> = ({ onNavigate }) => {
 
   return (
     <div className="relative min-h-screen overflow-x-clip bg-[#020611] text-white">
-      {/* Lazy-Loaded Interactive Three.js 3D Digital World */}
-      <Suspense
-        fallback={
-          <div
-            aria-hidden="true"
-            className="fixed inset-0 z-0 bg-[radial-gradient(circle_at_50%_40%,rgba(244,190,44,0.14),#020611_70%)]"
-          />
-        }
-      >
-        <DigitalWorldScene
-          entered={entered}
-          activeZone={activeZone}
-          scrollProgress={scrollProgress}
-          onSelectZone={handleSelectZone}
-          onOpenMedia={(mediaId) => setViewerMediaId(mediaId)}
-        />
-      </Suspense>
+      {/* Singular Spinning Dotted Sphere Preloader until first 3D frame renders */}
+      <AnimatePresence>
+        {!sceneReady && (
+          <motion.div
+            key="lifestyle-preloader"
+            initial={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed inset-0 z-50"
+          >
+            <DottedSpherePreloader />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Interactive Three.js 3D Digital World */}
+      <DigitalWorldScene
+        entered={entered}
+        activeZone={activeZone}
+        scrollProgress={scrollProgress}
+        onSelectZone={handleSelectZone}
+        onOpenMedia={(mediaId) => setViewerMediaId(mediaId)}
+        onReady={handleSceneReady}
+      />
 
       {/* Subtle Spatial Vignette */}
       <div

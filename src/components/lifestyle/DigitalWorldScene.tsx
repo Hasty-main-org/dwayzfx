@@ -17,6 +17,7 @@ interface DigitalWorldSceneProps {
   onSelectZone: (zone: LifestyleZoneId | 'portal') => void;
   onOpenMedia: (mediaId: string) => void;
   onWebGLStatusChange?: (available: boolean) => void;
+  onReady?: () => void;
 }
 
 // Pre-allocated math helpers outside render loop (zero GC churn)
@@ -117,6 +118,7 @@ export const DigitalWorldScene: React.FC<DigitalWorldSceneProps> = ({
   onSelectZone,
   onOpenMedia,
   onWebGLStatusChange,
+  onReady,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
@@ -128,6 +130,7 @@ export const DigitalWorldScene: React.FC<DigitalWorldSceneProps> = ({
     scrollProgress,
     onSelectZone,
     onOpenMedia,
+    onReady,
   });
   stateRef.current = {
     entered,
@@ -135,6 +138,7 @@ export const DigitalWorldScene: React.FC<DigitalWorldSceneProps> = ({
     scrollProgress,
     onSelectZone,
     onOpenMedia,
+    onReady,
   };
 
   useEffect(() => {
@@ -157,6 +161,7 @@ export const DigitalWorldScene: React.FC<DigitalWorldSceneProps> = ({
     } catch {
       setWebglUnavailable(true);
       onWebGLStatusChange?.(false);
+      stateRef.current.onReady?.();
       return;
     }
 
@@ -760,6 +765,8 @@ export const DigitalWorldScene: React.FC<DigitalWorldSceneProps> = ({
       frameId = window.setTimeout(poll, 5);
     }
 
+    let firstFrameSignaled = false;
+
     function tick() {
       if (disposed) return;
       const delta = Math.min(clock.getDelta(), 0.1);
@@ -859,6 +866,11 @@ export const DigitalWorldScene: React.FC<DigitalWorldSceneProps> = ({
       camera.lookAt(_currentLookAt);
 
       renderer.render(scene, camera);
+
+      if (!firstFrameSignaled) {
+        firstFrameSignaled = true;
+        stateRef.current.onReady?.();
+      }
 
       if (isSoftwareGl) {
         afterDraw(tick);

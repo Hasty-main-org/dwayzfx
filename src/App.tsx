@@ -19,6 +19,7 @@ import { TradingVisualGallerySection } from './components/TradingVisualGallerySe
 import { Footer } from './components/Footer';
 import { CoursePreviewModal } from './components/CoursePreviewModal';
 import { FaqAssistant } from './components/FaqAssistant';
+import { DottedSpherePreloader } from './components/lifestyle/DottedSpherePreloader';
 import { applyPageSeo } from './lib/seo';
 
 const CoursesPage = lazy(() =>
@@ -269,13 +270,7 @@ function AppShell() {
   if (activePage === 'lifestyle') {
     return (
       <MotionConfig reducedMotion="user">
-        <Suspense
-          fallback={
-            <div className="flex min-h-screen items-center justify-center bg-[#020611] text-sm tracking-widest text-[#F4BE2C] uppercase">
-              Entering DWAYZ Lifestyle...
-            </div>
-          }
-        >
+        <Suspense fallback={<DottedSpherePreloader />}>
           <LifestylePage onNavigate={handleNavigate} />
         </Suspense>
       </MotionConfig>

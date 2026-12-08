@@ -1,3 +1,5 @@
+import chartStudyWorkstationImg from '../assets/images/chart_study_workstation_1796720136857.jpg';
+
 export type VisualGuideCategory =
   | 'Charts & Timeframes'
   | 'Candlesticks & Structure'
@@ -336,8 +338,8 @@ export const VISUAL_GUIDES: VisualGuideItem[] = [
     id: 'portable-chart-study-workstation',
     title: 'Chart Study Workstation',
     category: 'Trade Management',
-    src: '/assets/aistudio/IMG-20261123-WA0089_a96cee6f.jpg',
-    alt: 'Photo of a black Windows tablet held for portable chart review and trading study sessions',
+    src: chartStudyWorkstationImg,
+    alt: 'Studio desk workstation with a matte-black tablet displaying a candlestick chart with supply and demand zones beside a gold stylus',
     summary: 'Dedicated tablet setup for focused chart study and review.',
     keyTakeaway: 'Keep a clean, dedicated study environment for reviewing setups away from execution noise.',
   },

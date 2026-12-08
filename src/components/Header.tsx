@@ -12,6 +12,13 @@ interface HeaderProps {
 
 const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
 
+let lifestylePrefetched = false;
+function prefetchLifestyle() {
+  if (lifestylePrefetched) return;
+  lifestylePrefetched = true;
+  void import('../pages/LifestylePage');
+}
+
 const NAV_ITEMS: {
   id: PageId;
   label: string;
@@ -99,6 +106,8 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
               <a
                 key={item.id}
                 href={href}
+                onMouseEnter={item.id === 'lifestyle' ? prefetchLifestyle : undefined}
+                onFocus={item.id === 'lifestyle' ? prefetchLifestyle : undefined}
                 onClick={(e) => {
                   if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
                     e.preventDefault();
@@ -189,6 +198,9 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
                   <a
                     key={item.id}
                     href={href}
+                    onMouseEnter={item.id === 'lifestyle' ? prefetchLifestyle : undefined}
+                    onTouchStart={item.id === 'lifestyle' ? prefetchLifestyle : undefined}
+                    onFocus={item.id === 'lifestyle' ? prefetchLifestyle : undefined}
                     onClick={(e) => {
                       if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
                         e.preventDefault();
