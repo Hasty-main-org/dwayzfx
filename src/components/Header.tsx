@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, BookOpen, Compass, Home, Layers, Mail, Menu, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Compass, Home, Layers, Mail, Menu, Orbit, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { PageId } from '../types';
 import { BrandLogo } from './BrandLogo';
@@ -21,6 +21,7 @@ const NAV_ITEMS: {
   { id: 'courses', label: 'Courses', Icon: BookOpen },
   { id: 'about', label: 'About', Icon: Compass },
   { id: 'resources', label: 'Resources', Icon: Layers },
+  { id: 'lifestyle', label: 'Lifestyle', Icon: Orbit },
   { id: 'contact', label: 'Contact', Icon: Mail },
 ];
 
@@ -73,7 +74,7 @@ export const Header: React.FC<HeaderProps> = ({ activePage, onNavigate }) => {
   };
 
   const navLinkClass = (isActive: boolean) =>
-    `group relative inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 xl:px-4 py-2 text-sm whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer active:translate-y-0 ${
+    `group relative inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 xl:px-3.5 py-2 text-sm whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer active:translate-y-0 ${
       isActive
         ? 'border-[#F4BE2C] bg-[#F4BE2C] font-bold text-[#030B1C] shadow-[0_8px_24px_-4px_rgba(244,190,44,0.45)] hover:bg-[#E5AC1A]'
         : 'border-white/15 bg-[#07152B] font-semibold text-[#E2E8F0] shadow-[0_4px_14px_-4px_rgba(0,0,0,0.45)] hover:-translate-y-0.5 hover:border-[#F4BE2C]/75 hover:bg-[#0E2142] hover:text-white hover:shadow-[0_10px_22px_-6px_rgba(244,190,44,0.28)]'

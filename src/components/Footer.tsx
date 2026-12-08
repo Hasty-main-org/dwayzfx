@@ -11,6 +11,7 @@ const FOOTER_LINKS: { id: PageId; label: string }[] = [
   { id: 'courses', label: 'Courses' },
   { id: 'about', label: 'About' },
   { id: 'resources', label: 'Resources' },
+  { id: 'lifestyle', label: 'Lifestyle' },
   { id: 'blog', label: 'Blog' },
   { id: 'contact', label: 'Contact' },
   { id: 'login', label: 'Login' },

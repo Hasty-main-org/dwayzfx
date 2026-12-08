@@ -15,6 +15,7 @@ import { ProtectedRouteGate } from './components/ProtectedRouteGate';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
 import { HomeSections } from './components/HomeSections';
+import { TradingVisualGallerySection } from './components/TradingVisualGallerySection';
 import { Footer } from './components/Footer';
 import { CoursePreviewModal } from './components/CoursePreviewModal';
 import { FaqAssistant } from './components/FaqAssistant';
@@ -34,6 +35,9 @@ const BlogPage = lazy(() =>
 );
 const ContactPage = lazy(() =>
   import('./pages/ContactPage').then((m) => ({ default: m.ContactPage }))
+);
+const LifestylePage = lazy(() =>
+  import('./pages/LifestylePage').then((m) => ({ default: m.LifestylePage }))
 );
 const LoginPage = lazy(() =>
   import('./pages/LoginPage').then((m) => ({ default: m.LoginPage }))
@@ -74,6 +78,7 @@ const VALID_PAGES: PageId[] = [
   'resources',
   'blog',
   'contact',
+  'lifestyle',
   'login',
   'signup',
   'forgot-password',
@@ -261,6 +266,22 @@ function AppShell() {
     );
   }
 
+  if (activePage === 'lifestyle') {
+    return (
+      <MotionConfig reducedMotion="user">
+        <Suspense
+          fallback={
+            <div className="flex min-h-screen items-center justify-center bg-[#020611] text-sm tracking-widest text-[#F4BE2C] uppercase">
+              Entering DWAYZ Lifestyle...
+            </div>
+          }
+        >
+          <LifestylePage onNavigate={handleNavigate} />
+        </Suspense>
+      </MotionConfig>
+    );
+  }
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="flex min-h-screen flex-col bg-[#030B1C] text-white">
@@ -282,6 +303,7 @@ function AppShell() {
                 <>
                   <Hero onNavigate={handleNavigate} />
                   <HomeSections onNavigate={handleNavigate} />
+                  <TradingVisualGallerySection />
                 </>
               )}
 

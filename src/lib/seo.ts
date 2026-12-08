@@ -12,7 +12,7 @@ interface PageSeoConfig {
 }
 
 const PUBLIC_PAGE_SEO: Record<
-  'home' | 'courses' | 'about' | 'resources' | 'blog' | 'contact',
+  'home' | 'courses' | 'about' | 'resources' | 'blog' | 'contact' | 'lifestyle',
   PageSeoConfig
 > = {
   home: {
@@ -60,6 +60,14 @@ const PUBLIC_PAGE_SEO: Record<
     description:
       'Contact DWAYZ Forex Academy for curriculum questions, Forex education in Uganda inquiries, or to connect with our moderated WhatsApp learning community.',
     canonicalPath: '/contact',
+    robots: 'index, follow',
+    ogType: 'website',
+  },
+  lifestyle: {
+    title: 'DWAYZ Lifestyle — Beyond The Ordinary | Digital World',
+    description:
+      'Enter the DWAYZ Lifestyle 3D digital world—exploring personal moments, style, automobiles, travel, and verified milestones beyond the ordinary.',
+    canonicalPath: '/lifestyle',
     robots: 'index, follow',
     ogType: 'website',
   },

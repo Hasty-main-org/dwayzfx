@@ -5,6 +5,7 @@ export type PublicPageId =
   | 'resources'
   | 'blog'
   | 'contact'
+  | 'lifestyle'
   | 'login'
   | 'signup'
   | 'forgot-password'

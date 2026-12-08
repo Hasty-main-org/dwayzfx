@@ -3,7 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" type="image/jpeg" href="/assets/aistudio/logo_0c28d758.jpeg" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <title>DWAYZ Forex Academy | Forex Education in Uganda</title>
     <meta
       name="description"
@@ -41,7 +44,18 @@
             "@id": "https://dwayzfx.com/#organization",
             "name": "DWAYZ Forex Academy",
             "url": "https://dwayzfx.com",
-            "logo": "https://dwayzfx.com/assets/aistudio/logo_0c28d758.jpeg",
+            "logo": {
+              "@type": "ImageObject",
+              "@id": "https://dwayzfx.com/#logo",
+              "url": "https://dwayzfx.com/assets/aistudio/logo_0c28d758.jpeg",
+              "contentUrl": "https://dwayzfx.com/assets/aistudio/logo_0c28d758.jpeg",
+              "width": 1080,
+              "height": 1080,
+              "caption": "DWAYZ Forex Academy"
+            },
+            "image": {
+              "@id": "https://dwayzfx.com/#logo"
+            },
             "description": "Structured Forex trading education in Uganda focused on market knowledge, Forex trading psychology, and trading discipline and risk management.",
             "areaServed": {
               "@type": "Country",
@@ -55,6 +69,9 @@
             "name": "DWAYZ Forex Academy",
             "publisher": {
               "@id": "https://dwayzfx.com/#organization"
+            },
+            "image": {
+              "@id": "https://dwayzfx.com/#logo"
             }
           },
           {
