@@ -1,12 +1,17 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, FileCheck2, ShieldCheck } from 'lucide-react';
 import {
   ABOUT_APPROACH_STEPS,
   ABOUT_PHILOSOPHY,
   ASSETS,
   BRAND,
 } from '../data/academyData';
+import {
+  ACADEMY_CREDENTIALS,
+  GOVERNANCE_COMMITMENTS,
+  LEGAL_DOCUMENT_NAV,
+} from '../data/legalComplianceData';
 import { PageId } from '../types';
 
 interface AboutPageProps {
@@ -205,6 +210,145 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
               <span>Browse Courses</span>
               <ArrowRight className="h-4 w-4" />
             </button>
+          </div>
+        </motion.div>
+      </section>
+
+      {/* Governance, Compliance & Transparency */}
+      <section className="border-t border-[#07152B]/10 bg-[#F6F8FB] py-16 sm:py-20 text-[#030B1C]">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.12 }}
+          transition={{ duration: 0.38, ease: EASE_OUT_EXPO }}
+          className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8"
+        >
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
+            {/* Left Column: Operating Credentials */}
+            <div className="lg:col-span-5 space-y-6">
+              <div>
+                <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.2em] text-[#9A6700] uppercase">
+                  <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Governance & Transparency</span>
+                </p>
+                <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#030B1C] sm:text-4xl text-balance">
+                  Accountable Academy Operations
+                </h2>
+                <p className="mt-3 text-sm leading-relaxed text-[#334155] sm:text-base">
+                  Trust in financial education starts with clear scope boundaries, verifiable UGX
+                  billing, and responsive learner support.
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-[#07152B]/12 bg-[#030B1C] p-6 text-white">
+                <p className="text-xs font-semibold tracking-[0.16em] text-[#F4BE2C] uppercase">
+                  Operating Profile
+                </p>
+                <dl className="mt-4 divide-y divide-white/10 text-xs leading-relaxed">
+                  <div className="py-3 first:pt-0">
+                    <dt className="font-semibold text-[#94A3B8] uppercase tracking-wider text-[11px]">
+                      Academy Name
+                    </dt>
+                    <dd className="mt-1 text-sm font-medium text-white">
+                      {ACADEMY_CREDENTIALS.legalName}
+                    </dd>
+                  </div>
+                  <div className="py-3">
+                    <dt className="font-semibold text-[#94A3B8] uppercase tracking-wider text-[11px]">
+                      Operating Jurisdiction
+                    </dt>
+                    <dd className="mt-1 text-sm text-[#E2E8F0]">
+                      {ACADEMY_CREDENTIALS.jurisdiction}
+                    </dd>
+                  </div>
+                  <div className="py-3">
+                    <dt className="font-semibold text-[#94A3B8] uppercase tracking-wider text-[11px]">
+                      Delivery Model
+                    </dt>
+                    <dd className="mt-1 text-sm text-[#E2E8F0]">
+                      {ACADEMY_CREDENTIALS.operatingModel}
+                    </dd>
+                  </div>
+                  <div className="py-3">
+                    <dt className="font-semibold text-[#94A3B8] uppercase tracking-wider text-[11px]">
+                      Support Hours & Target SLA
+                    </dt>
+                    <dd className="mt-1 text-sm text-[#E2E8F0]">
+                      {ACADEMY_CREDENTIALS.supportHours}
+                    </dd>
+                    <dd className="mt-0.5 text-xs text-[#F4BE2C]">
+                      {ACADEMY_CREDENTIALS.responseSla}
+                    </dd>
+                  </div>
+                  <div className="py-3 last:pb-0">
+                    <dt className="font-semibold text-[#94A3B8] uppercase tracking-wider text-[11px]">
+                      Payment & Portal Safeguards
+                    </dt>
+                    <dd className="mt-1 text-sm text-[#E2E8F0]">
+                      {ACADEMY_CREDENTIALS.paymentAuditStandard}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
+
+            {/* Right Column: Commitments & Legal Policy Center */}
+            <div className="lg:col-span-7 space-y-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {GOVERNANCE_COMMITMENTS.map((item) => (
+                  <div
+                    key={item.code}
+                    className="rounded-2xl border border-[#07152B]/12 bg-white p-6"
+                  >
+                    <span className="font-mono-tabular text-xs font-semibold text-[#9A6700]">
+                      Standard {item.code}
+                    </span>
+                    <h3 className="mt-2 font-display text-lg font-bold text-[#030B1C]">
+                      {item.title}
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-[#334155]">
+                      {item.summary}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-2xl border border-[#07152B]/12 bg-white p-6">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.16em] text-[#9A6700] uppercase">
+                      <FileCheck2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Published Compliance Documents</span>
+                    </p>
+                    <p className="mt-1 text-sm text-[#475569]">
+                      Inspect our educational disclaimer, privacy controls, and UGX billing terms.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('contact')}
+                    className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-lg bg-[#030B1C] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#07152B] whitespace-nowrap cursor-pointer"
+                  >
+                    <span>Open Support Ticket</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                  {LEGAL_DOCUMENT_NAV.map((doc) => (
+                    <button
+                      key={doc.id}
+                      type="button"
+                      onClick={() => onNavigate(doc.id)}
+                      className="flex min-h-[42px] items-center justify-between gap-2 rounded-lg border border-[#07152B]/15 bg-[#F8FAFC] px-3.5 py-2 text-left text-xs font-semibold text-[#030B1C] transition-colors hover:border-[#D99B13] hover:bg-white cursor-pointer"
+                    >
+                      <span>{doc.label}</span>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#9A6700]" aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
         </motion.div>
       </section>

@@ -12,7 +12,17 @@ interface PageSeoConfig {
 }
 
 const PUBLIC_PAGE_SEO: Record<
-  'home' | 'courses' | 'about' | 'resources' | 'blog' | 'contact' | 'lifestyle',
+  | 'home'
+  | 'courses'
+  | 'about'
+  | 'resources'
+  | 'blog'
+  | 'contact'
+  | 'terms'
+  | 'privacy'
+  | 'risk-disclosure'
+  | 'refund-policy'
+  | 'lifestyle',
   PageSeoConfig
 > = {
   home: {
@@ -60,6 +70,38 @@ const PUBLIC_PAGE_SEO: Record<
     description:
       'Contact DWAYZ Forex Academy for curriculum questions, Forex education in Uganda inquiries, or to connect with our moderated WhatsApp learning community.',
     canonicalPath: '/contact',
+    robots: 'index, follow',
+    ogType: 'website',
+  },
+  terms: {
+    title: 'Terms of Service | DWAYZ Forex Academy',
+    description:
+      'Read the DWAYZ Forex Academy Terms of Service covering account eligibility, curriculum tiers, community conduct, and intellectual property safeguards.',
+    canonicalPath: '/terms',
+    robots: 'index, follow',
+    ogType: 'website',
+  },
+  privacy: {
+    title: 'Privacy Policy | DWAYZ Forex Academy',
+    description:
+      'Learn how DWAYZ Forex Academy protects learner profiles, payment verification records, and support tickets with least-privilege security controls.',
+    canonicalPath: '/privacy',
+    robots: 'index, follow',
+    ogType: 'website',
+  },
+  'risk-disclosure': {
+    title: 'Forex Risk & Educational Disclaimer | DWAYZ Academy',
+    description:
+      'Review the DWAYZ Forex Academy risk disclosure on leveraged Forex trading, demo practice standards, and our strict educational non-advisory boundary.',
+    canonicalPath: '/risk-disclosure',
+    robots: 'index, follow',
+    ogType: 'website',
+  },
+  'refund-policy': {
+    title: 'Payments & Refund Policy | DWAYZ Forex Academy',
+    description:
+      'Understand DWAYZ Forex Academy UGX tuition pricing, MTN Mobile Money, Airtel Money, and LworxPay verification, and duplicate-payment refund eligibility.',
+    canonicalPath: '/refund-policy',
     robots: 'index, follow',
     ogType: 'website',
   },
@@ -133,6 +175,7 @@ const ADMIN_SECTION_TITLES: Record<AdminSectionId, string> = {
   'registration-approvals': 'Registration Management — DWAYZ Admin',
   'payment-verification': 'Payments & Merchant — DWAYZ Admin',
   'learner-management': 'Learner Management — DWAYZ Admin',
+  'support-tickets': 'Support Tickets — DWAYZ Admin',
   'course-management': 'Course Management — DWAYZ Admin',
   'lesson-management': 'Curriculum & Lessons — DWAYZ Admin',
   'learning-resources': 'Learning Resources — DWAYZ Admin',

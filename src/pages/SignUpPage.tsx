@@ -26,6 +26,8 @@ interface SignUpErrors {
   email?: string;
   password?: string;
   confirmPassword?: string;
+  termsAccepted?: string;
+  riskDisclosureAccepted?: string;
 }
 
 export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
@@ -45,6 +47,8 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [riskDisclosureAccepted, setRiskDisclosureAccepted] = useState(false);
   const [errors, setErrors] = useState<SignUpErrors>({});
   const [submitState, setSubmitState] = useState<{
     ok: boolean;
@@ -79,6 +83,13 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
     if (confirmPassword !== password) {
       next.confirmPassword = 'Passwords do not match.';
     }
+    if (!termsAccepted) {
+      next.termsAccepted = 'Please accept the Terms of Service, Privacy Policy, and Refund Policy.';
+    }
+    if (!riskDisclosureAccepted) {
+      next.riskDisclosureAccepted =
+        'Please acknowledge the Forex Risk & Educational Disclaimer.';
+    }
     return next;
   };
 
@@ -100,7 +111,13 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
     submittingRef.current = true;
     setIsSubmitting(true);
     try {
-      const result = await signUpLearner({ fullName, email: submittedAddress, password });
+      const result = await signUpLearner({
+        fullName,
+        email: submittedAddress,
+        password,
+        termsAccepted,
+        riskDisclosureAccepted,
+      });
       setSubmitState(result);
       if (result.ok) {
         setRegisteredEmail(submittedAddress);
@@ -498,6 +515,110 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
               <span className={passwordsMatch ? 'font-semibold text-[#F4BE2C]' : ''}>
                 {passwordsMatch ? '✓' : '·'} Passwords match
               </span>
+            </div>
+          </div>
+
+          {/* Card 3: Compliance & Risk Consent */}
+          <div className="space-y-4 rounded-2xl border border-white/10 bg-[#030B1C]/55 p-5 sm:p-7">
+            <p className="text-[11px] font-semibold tracking-[0.16em] text-[#94A3B8] uppercase">
+              03 · Compliance & Risk Consent
+            </p>
+
+            <div>
+              <label className="flex items-start gap-3 text-xs leading-relaxed text-[#E2E8F0] cursor-pointer">
+                <input
+                  id="signup-terms-accepted"
+                  type="checkbox"
+                  checked={termsAccepted}
+                  onChange={(e) => {
+                    setTermsAccepted(e.target.checked);
+                    if (errors.termsAccepted) {
+                      setErrors((p) => ({ ...p, termsAccepted: undefined }));
+                    }
+                  }}
+                  aria-invalid={Boolean(errors.termsAccepted)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/30 bg-[#030B1C] accent-[#F4BE2C] cursor-pointer"
+                />
+                <span>
+                  I confirm I am at least 18 years old and agree to the{' '}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate('terms');
+                    }}
+                    className="font-semibold text-[#F4BE2C] underline decoration-[#F4BE2C]/70 underline-offset-2 hover:text-white cursor-pointer"
+                  >
+                    Terms of Service
+                  </button>
+                  ,{' '}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate('privacy');
+                    }}
+                    className="font-semibold text-[#F4BE2C] underline decoration-[#F4BE2C]/70 underline-offset-2 hover:text-white cursor-pointer"
+                  >
+                    Privacy Policy
+                  </button>
+                  , and{' '}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate('refund-policy');
+                    }}
+                    className="font-semibold text-[#F4BE2C] underline decoration-[#F4BE2C]/70 underline-offset-2 hover:text-white cursor-pointer"
+                  >
+                    Payments & Refund Policy
+                  </button>
+                  .
+                </span>
+              </label>
+              {errors.termsAccepted && (
+                <p className="mt-1.5 pl-7 text-xs font-medium text-red-300">
+                  {errors.termsAccepted}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="flex items-start gap-3 text-xs leading-relaxed text-[#E2E8F0] cursor-pointer">
+                <input
+                  id="signup-risk-accepted"
+                  type="checkbox"
+                  checked={riskDisclosureAccepted}
+                  onChange={(e) => {
+                    setRiskDisclosureAccepted(e.target.checked);
+                    if (errors.riskDisclosureAccepted) {
+                      setErrors((p) => ({ ...p, riskDisclosureAccepted: undefined }));
+                    }
+                  }}
+                  aria-invalid={Boolean(errors.riskDisclosureAccepted)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/30 bg-[#030B1C] accent-[#F4BE2C] cursor-pointer"
+                />
+                <span>
+                  I acknowledge the{' '}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate('risk-disclosure');
+                    }}
+                    className="font-semibold text-[#F4BE2C] underline decoration-[#F4BE2C]/70 underline-offset-2 hover:text-white cursor-pointer"
+                  >
+                    Forex Risk & Educational Disclaimer
+                  </button>{' '}
+                  and understand DWAYZ Forex Academy provides educational training only—never
+                  signals, financial advice, or managed accounts.
+                </span>
+              </label>
+              {errors.riskDisclosureAccepted && (
+                <p className="mt-1.5 pl-7 text-xs font-medium text-red-300">
+                  {errors.riskDisclosureAccepted}
+                </p>
+              )}
             </div>
           </div>
 

@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseConfig';
+import { LEGAL_POLICY_VERSION } from '../data/legalComplianceData';
 import {
   AccessState,
   AccountRole,
@@ -34,6 +35,8 @@ export interface SignUpLearnerInput {
   fullName: string;
   email: string;
   password: string;
+  termsAccepted: boolean;
+  riskDisclosureAccepted: boolean;
 }
 
 interface AuthContextValue {
@@ -618,6 +621,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
     }
 
+    if (!input.termsAccepted || !input.riskDisclosureAccepted) {
+      return {
+        ok: false,
+        message:
+          'You must accept the Terms of Service, Privacy Policy, and Forex Risk Disclosure to create an account.',
+      };
+    }
+
     const trimmedName = input.fullName.trim();
     const trimmedEmail = input.email.trim();
 
@@ -628,6 +639,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         emailRedirectTo: getAuthRedirectUrl('/login'),
         data: {
           full_name: trimmedName,
+          terms_accepted: true,
+          risk_disclosure_accepted: true,
+          legal_policy_version: LEGAL_POLICY_VERSION,
         },
       },
     });

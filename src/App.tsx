@@ -37,6 +37,11 @@ const BlogPage = lazy(() =>
 const ContactPage = lazy(() =>
   import('./pages/ContactPage').then((m) => ({ default: m.ContactPage }))
 );
+const LegalCompliancePage = lazy(() =>
+  import('./pages/LegalCompliancePage').then((m) => ({
+    default: m.LegalCompliancePage,
+  }))
+);
 const LifestylePage = lazy(() =>
   import('./pages/LifestylePage').then((m) => ({ default: m.LifestylePage }))
 );
@@ -79,6 +84,10 @@ const VALID_PAGES: PageId[] = [
   'resources',
   'blog',
   'contact',
+  'terms',
+  'privacy',
+  'risk-disclosure',
+  'refund-policy',
   'lifestyle',
   'login',
   'signup',
@@ -95,6 +104,7 @@ const ADMIN_SECTION_SLUGS: Record<AdminSectionId, string> = {
   'registration-approvals': 'registrations',
   'payment-verification': 'payments',
   'learner-management': 'learners',
+  'support-tickets': 'support',
   'course-management': 'courses',
   'lesson-management': 'curriculum',
   'learning-resources': 'resources',
@@ -323,7 +333,19 @@ function AppShell() {
 
                   {activePage === 'blog' && <BlogPage />}
 
-                  {activePage === 'contact' && <ContactPage />}
+                  {activePage === 'contact' && (
+                    <ContactPage onNavigate={handleNavigate} />
+                  )}
+
+                  {(activePage === 'terms' ||
+                    activePage === 'privacy' ||
+                    activePage === 'risk-disclosure' ||
+                    activePage === 'refund-policy') && (
+                    <LegalCompliancePage
+                      documentId={activePage}
+                      onNavigate={handleNavigate}
+                    />
+                  )}
 
                   {activePage === 'login' && <LoginPage onNavigate={handleNavigate} />}
 

@@ -11,6 +11,7 @@ import {
   FileText,
   FolderLock,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Menu,
   MessageSquareWarning,
@@ -33,6 +34,10 @@ import {
   AdminMembershipSnapshot,
   fetchAdminMembershipSnapshot,
 } from '../services/membershipService';
+import {
+  fetchAdminSupportTickets,
+  SupportTicketRow,
+} from '../services/supportService';
 import { AdminSectionId, PageId } from '../types';
 import { AdminAnalyticsSection } from '../components/admin/AdminAnalyticsSection';
 import { AdminCommunitySection } from '../components/admin/AdminCommunitySection';
@@ -48,6 +53,7 @@ import { AdminPaymentsSection } from '../components/admin/AdminPaymentsSection';
 import { AdminRegistrationSection } from '../components/admin/AdminRegistrationSection';
 import { AdminResourcesSection } from '../components/admin/AdminResourcesSection';
 import { AdminSettingsSection } from '../components/admin/AdminSettingsSection';
+import { AdminSupportSection } from '../components/admin/AdminSupportSection';
 
 interface AdminDashboardPageProps {
   onNavigate: (page: PageId) => void;
@@ -90,6 +96,12 @@ const ADMIN_NAV_GROUPS: { group: string; items: AdminNavItem[] }[] = [
         label: 'Learners',
         shortLabel: 'Learners',
         icon: Users,
+      },
+      {
+        id: 'support-tickets',
+        label: 'Support',
+        shortLabel: 'Support',
+        icon: LifeBuoy,
       },
     ],
   },
@@ -163,6 +175,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [membershipSchemaWarning, setMembershipSchemaWarning] = useState<
     string | null
   >(null);
+  const [supportTickets, setSupportTickets] = useState<SupportTicketRow[]>([]);
+  const [supportError, setSupportError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmConfig, setConfirmConfig] = useState<AdminConfirmConfig | null>(null);
@@ -174,8 +188,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const loadSnapshot = useCallback(async () => {
     setIsLoading(true);
     setLoadError(null);
+    setSupportError(null);
     try {
-      const [data, membershipRes] = await Promise.all([
+      const [data, membershipRes, ticketsRes] = await Promise.all([
         fetchAdminSnapshot(),
         fetchAdminMembershipSnapshot().catch((err) => ({
           snapshot: null,
@@ -185,11 +200,22 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               ? err.message
               : 'Unable to query membership and payment records.',
         })),
+        fetchAdminSupportTickets()
+          .then((rows) => ({ rows, error: null as string | null }))
+          .catch((err) => ({
+            rows: [] as SupportTicketRow[],
+            error:
+              err instanceof Error
+                ? err.message
+                : 'Unable to query support tickets.',
+          })),
       ]);
       setSnapshot(data);
       setMembershipSnapshot(membershipRes.snapshot);
       setSupportsMultiMembership(membershipRes.supportsMultiMembership);
       setMembershipSchemaWarning(membershipRes.schemaWarning);
+      setSupportTickets(ticketsRes.rows);
+      setSupportError(ticketsRes.error);
     } catch (err) {
       setLoadError(
         err instanceof Error
@@ -240,6 +266,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const pendingCount = snapshot?.pendingLearners.length ?? 0;
   const pendingPaymentsCount = (membershipSnapshot?.paymentRecords ?? []).filter(
     (p) => p.verification_status === 'pending'
+  ).length;
+  const openTicketsCount = supportTickets.filter(
+    (t) => t.status === 'open' || t.status === 'in_progress'
   ).length;
 
   const renderNavContent = (isMobile: boolean) => (
@@ -319,7 +348,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     ? pendingCount
                     : item.id === 'payment-verification'
                       ? pendingPaymentsCount
-                      : 0;
+                      : item.id === 'support-tickets'
+                        ? openTicketsCount
+                        : 0;
                 return (
                   <button
                     key={item.id}
@@ -479,6 +510,17 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </button>
             )}
 
+            {openTicketsCount > 0 && activeSection !== 'support-tickets' && (
+              <button
+                type="button"
+                onClick={() => handleSelectSection('support-tickets')}
+                className="hidden md:inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#F4BE2C]/45 bg-[#0B1B36] px-3 py-1.5 text-xs font-semibold text-[#F4BE2C] hover:bg-[#F4BE2C] hover:text-[#030B1C] cursor-pointer"
+              >
+                <LifeBuoy className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="font-mono-tabular">{openTicketsCount} Open Tickets</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => void loadSnapshot()}
@@ -540,6 +582,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <AdminOverviewSection
               snapshot={snapshot}
               membershipSnapshot={membershipSnapshot}
+              openTicketsCount={openTicketsCount}
               isLoading={isLoading}
               error={loadError}
               onRefresh={() => void loadSnapshot()}
@@ -668,6 +711,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               isLoading={isLoading}
               error={loadError}
               onRefresh={loadSnapshot}
+            />
+          )}
+
+          {activeSection === 'support-tickets' && (
+            <AdminSupportSection
+              tickets={supportTickets}
+              isLoading={isLoading}
+              error={supportError}
+              onRefresh={loadSnapshot}
+              onNotify={handleNotify}
             />
           )}
 

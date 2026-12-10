@@ -6,6 +6,7 @@ import {
   Clock,
   CreditCard,
   FolderLock,
+  LifeBuoy,
   MessageSquareWarning,
   Radio,
   RefreshCw,
@@ -29,6 +30,7 @@ import {
 interface AdminOverviewSectionProps {
   snapshot: AdminPortalSnapshot | null;
   membershipSnapshot?: AdminMembershipSnapshot | null;
+  openTicketsCount?: number;
   isLoading: boolean;
   error: string | null;
   onRefresh: () => void;
@@ -46,6 +48,7 @@ interface ActivityEntry {
 export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
   snapshot,
   membershipSnapshot,
+  openTicketsCount = 0,
   isLoading,
   error,
   onRefresh,
@@ -164,6 +167,13 @@ export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
       value: publishedCourses.length,
       note: `${activeEnrollments.length} enrollments`,
       section: 'course-management' as AdminSectionId,
+    },
+    {
+      label: 'Open Support Tickets',
+      value: openTicketsCount,
+      note: openTicketsCount > 0 ? 'Needs response' : 'Queue clear',
+      highlight: openTicketsCount > 0,
+      section: 'support-tickets' as AdminSectionId,
     },
   ];
 
@@ -316,6 +326,12 @@ export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
                       title: 'Verify MTN & Airtel Payments',
                       meta: `${pendingPayments.length} pending verification`,
                       icon: CreditCard,
+                    },
+                    {
+                      section: 'support-tickets' as AdminSectionId,
+                      title: 'Customer Support Tickets',
+                      meta: `${openTicketsCount} active tickets`,
+                      icon: LifeBuoy,
                     },
                     {
                       section: 'learner-management' as AdminSectionId,

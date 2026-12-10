@@ -5,6 +5,8 @@ import {
   ArrowUpRight,
   BookOpen,
   Bot,
+  CheckCircle2,
+  LifeBuoy,
   Loader2,
   MessageCircle,
   RotateCcw,
@@ -12,7 +14,13 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 import { BRAND, FAQ_STARTER_PROMPTS } from '../data/academyData';
+import {
+  submitSupportTicket,
+  SUPPORT_CATEGORY_OPTIONS,
+  SupportTicketCategory,
+} from '../services/supportService';
 import { CourseItem, FaqMessage, PageId } from '../types';
 import { buildVerifiedDwayzReply } from '../utils/dwayzFaqResponder';
 import { matchCurriculumWithTf, MatchedTopic } from '../utils/tfTopicMatcher';
@@ -64,6 +72,7 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({
   onNavigate,
   onSelectCourse,
 }) => {
+  const { profile } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<FaqMessage[]>([INITIAL_ASSISTANT_MESSAGE]);
   const [matchedTopics, setMatchedTopics] = useState<MatchedTopic[]>([]);
@@ -72,8 +81,24 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null);
 
+  const [escalateMode, setEscalateMode] = useState(false);
+  const [ticketName, setTicketName] = useState(profile?.fullName ?? '');
+  const [ticketEmail, setTicketEmail] = useState(profile?.email ?? '');
+  const [ticketCategory, setTicketCategory] = useState<SupportTicketCategory>('general');
+  const [ticketSubject, setTicketSubject] = useState('');
+  const [ticketMessage, setTicketMessage] = useState('');
+  const [ticketError, setTicketError] = useState<string | null>(null);
+  const [ticketSubmitting, setTicketSubmitting] = useState(false);
+  const [createdTicketRef, setCreatedTicketRef] = useState<string | null>(null);
+
   const listEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!profile) return;
+    setTicketName((prev) => (prev.trim() ? prev : profile.fullName));
+    setTicketEmail((prev) => (prev.trim() ? prev : profile.email));
+  }, [profile]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -189,6 +214,77 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({
     setErrorMessage(null);
     setLastFailedQuestion(null);
     setInputValue('');
+    setEscalateMode(false);
+    setCreatedTicketRef(null);
+    setTicketError(null);
+  };
+
+  const openTicketEscalation = () => {
+    const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user')?.content;
+    if (lastUserMessage && !ticketMessage.trim()) {
+      setTicketMessage(lastUserMessage);
+    }
+    if (!ticketSubject.trim()) {
+      setTicketSubject('FAQ Support Follow-Up');
+    }
+    setTicketError(null);
+    setCreatedTicketRef(null);
+    setEscalateMode(true);
+  };
+
+  const handleSubmitTicket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (ticketSubmitting) return;
+
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (ticketName.trim().length < 2) {
+      setTicketError('Please enter your full name (at least 2 characters).');
+      return;
+    }
+    if (!emailPattern.test(ticketEmail.trim())) {
+      setTicketError('Please enter a valid email address.');
+      return;
+    }
+    if (ticketSubject.trim().length < 3) {
+      setTicketError('Please enter a short subject (at least 3 characters).');
+      return;
+    }
+    if (ticketMessage.trim().length < 15) {
+      setTicketError('Please describe your request in at least 15 characters.');
+      return;
+    }
+
+    setTicketError(null);
+    setTicketSubmitting(true);
+    try {
+      const result = await submitSupportTicket({
+        requesterName: ticketName,
+        requesterEmail: ticketEmail,
+        category: ticketCategory,
+        subject: ticketSubject,
+        message: ticketMessage,
+        source: 'faq_assistant',
+      });
+      setCreatedTicketRef(result.ticket_ref);
+      setTicketSubject('');
+      setTicketMessage('');
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `t-${Date.now()}`,
+          role: 'assistant',
+          content: `Support ticket ${result.ticket_ref} has been logged for our team. Keep this reference for follow-up.`,
+        },
+      ]);
+    } catch (err) {
+      setTicketError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to log support ticket right now. Please try the Contact page.'
+      );
+    } finally {
+      setTicketSubmitting(false);
+    }
   };
 
   const hasUserMessages = messages.some((m) => m.role === 'user');
@@ -269,9 +365,18 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({
             </div>
           </div>
 
-          {/* Direct Community Bar */}
+          {/* Direct Community & Ticket Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F4BE2C]/20 bg-[#030B1C] px-4 py-2 text-xs">
-            <span className="text-[#B8C2D2]">Trader community:</span>
+            <button
+              type="button"
+              onClick={() =>
+                escalateMode ? setEscalateMode(false) : openTicketEscalation()
+              }
+              className="inline-flex items-center gap-1.5 font-semibold text-white hover:text-[#F4BE2C] transition-colors cursor-pointer"
+            >
+              <LifeBuoy className="h-3.5 w-3.5 shrink-0 text-[#F4BE2C]" aria-hidden="true" />
+              <span>{escalateMode ? 'Back to FAQ Chat' : 'Open Support Ticket'}</span>
+            </button>
             <a
               href={BRAND.whatsappCommunityUrl}
               target="_blank"
@@ -279,179 +384,344 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({
               className="inline-flex items-center gap-1.5 font-semibold text-[#F4BE2C] hover:text-white transition-colors"
             >
               <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Join WhatsApp Community</span>
+              <span>WhatsApp Community</span>
               <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             </a>
           </div>
 
-          {/* Messages & Starter Prompts */}
-          <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
-            {messages.map((msg) => {
-              const isUser = msg.role === 'user';
-              return (
-                <motion.div
-                  key={msg.id}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
-                  className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
+          {escalateMode ? (
+            <div className="flex-1 overflow-y-auto px-4 py-4">
+              {createdTicketRef ? (
+                <div
+                  role="status"
+                  className="rounded-xl border border-emerald-400/35 bg-[#07152B] p-4 space-y-3"
                 >
-                  <div
-                    className={`max-w-[88%] rounded-xl px-3.5 py-2.5 text-sm leading-relaxed ${
-                      isUser
-                        ? 'bg-[#F4BE2C] text-[#030B1C] font-medium'
-                        : 'border border-white/10 bg-[#07152B] text-[#E2E8F0]'
-                    }`}
-                  >
-                    {renderSafeMessageText(msg.content)}
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle2
+                      className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <p className="text-[11px] font-semibold tracking-wider text-emerald-300 uppercase">
+                        Ticket Recorded
+                      </p>
+                      <p className="mt-1 font-mono-tabular text-base font-bold text-white">
+                        {createdTicketRef}
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-[#B8C2D2]">
+                        Our support team reviews tickets within 24 business hours.
+                      </p>
+                    </div>
                   </div>
-                </motion.div>
-              );
-            })}
-
-            {!hasUserMessages && (
-              <div className="pt-1 space-y-2">
-                <p className="text-[11px] font-semibold tracking-wider text-[#F4BE2C] uppercase">
-                  Quick Questions
-                </p>
-                <div className="flex flex-col gap-2">
-                  {FAQ_STARTER_PROMPTS.map((prompt) => (
+                  <div className="flex flex-wrap gap-2 pt-1">
                     <button
-                      key={prompt}
                       type="button"
-                      disabled={isLoading}
-                      onClick={() => void sendQuestion(prompt, true)}
-                      className="min-h-[40px] rounded-lg border border-white/15 bg-[#07152B] px-3 py-2 text-left text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] disabled:opacity-50 cursor-pointer"
+                      onClick={() => setEscalateMode(false)}
+                      className="min-h-[38px] rounded-lg bg-[#F4BE2C] px-3.5 py-1.5 text-xs font-semibold text-[#030B1C] hover:bg-[#D99B13] cursor-pointer"
                     >
-                      {prompt}
+                      Return to FAQ Chat
                     </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* TensorFlow.js Matched Curriculum Topics */}
-            {matchedTopics.length > 0 && (
-              <motion.div
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="rounded-xl border border-white/10 bg-[#07152B]/80 p-3 space-y-2"
-              >
-                <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-[#F4BE2C] uppercase">
-                  <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Relevant DWAYZ Modules</span>
-                </p>
-                <div className="flex flex-col gap-1.5">
-                  {matchedTopics.map((topic) => (
-                    <button
-                      key={topic.id}
-                      type="button"
-                      onClick={() => {
-                        if (topic.course && onSelectCourse) {
-                          onSelectCourse(topic.course);
-                        } else if (onNavigate) {
+                    {onNavigate && (
+                      <button
+                        type="button"
+                        onClick={() => {
                           setIsOpen(false);
-                          onNavigate('courses');
-                        }
-                      }}
-                      className="flex min-h-[38px] items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#030B1C] px-3 py-1.5 text-left text-xs transition-colors hover:border-[#F4BE2C] cursor-pointer"
-                    >
-                      <span className="truncate font-medium text-white">
-                        {topic.title}
-                      </span>
-                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#F4BE2C]" />
-                    </button>
-                  ))}
+                          onNavigate('contact');
+                        }}
+                        className="min-h-[38px] rounded-lg border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-white hover:border-[#F4BE2C] cursor-pointer"
+                      >
+                        Full Contact Page
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </motion.div>
-            )}
+              ) : (
+                <form onSubmit={handleSubmitTicket} noValidate className="space-y-3">
+                  <div>
+                    <p className="text-xs font-semibold text-[#F4BE2C] uppercase tracking-wider">
+                      Human Support Escalation
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-[#B8C2D2]">
+                      Submit your question directly to DWAYZ administrators with a tracked ticket
+                      reference.
+                    </p>
+                  </div>
 
-            {isLoading && (
-              <div className="flex justify-start">
-                <div className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-[#07152B] px-3.5 py-2.5 text-xs text-[#B8C2D2]">
-                  <Loader2 className="h-4 w-4 animate-spin text-[#F4BE2C]" />
-                  <span>Checking academy FAQ...</span>
-                </div>
-              </div>
-            )}
-
-            {errorMessage && (
-              <div
-                role="alert"
-                className="rounded-xl border border-[#F4BE2C]/40 bg-[#07152B] p-3 text-xs leading-relaxed text-[#E2E8F0]"
-              >
-                <p>{errorMessage}</p>
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  {lastFailedQuestion && (
-                    <button
-                      type="button"
-                      onClick={() => void sendQuestion(lastFailedQuestion, false)}
-                      className="min-h-[36px] rounded-lg bg-[#F4BE2C] px-3 py-1.5 font-semibold text-[#030B1C] hover:bg-[#D99B13] cursor-pointer"
+                  {ticketError && (
+                    <div
+                      role="alert"
+                      className="rounded-lg border border-red-400/35 bg-red-950/60 p-2.5 text-xs text-red-100"
                     >
-                      Retry
-                    </button>
+                      {ticketError}
+                    </div>
                   )}
-                  <a
-                    href={BRAND.whatsappCommunityUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#F4BE2C]/50 px-3 py-1.5 font-semibold text-[#F4BE2C] hover:border-[#F4BE2C] hover:text-white"
-                  >
-                    <MessageCircle className="h-3.5 w-3.5" />
-                    <span>WhatsApp Community</span>
-                  </a>
-                  {onNavigate && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsOpen(false);
-                        onNavigate('contact');
-                      }}
-                      className="min-h-[36px] rounded-lg border border-white/15 px-3 py-1.5 font-medium text-[#B8C2D2] hover:text-white cursor-pointer"
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="faq-ticket-name" className="block text-[11px] font-semibold text-[#CBD5E1]">
+                        Full Name
+                      </label>
+                      <input
+                        id="faq-ticket-name"
+                        type="text"
+                        value={ticketName}
+                        onChange={(e) => setTicketName(e.target.value)}
+                        placeholder="Your full name"
+                        className="mt-1 h-9 w-full rounded-lg border border-white/15 bg-[#07152B] px-2.5 text-xs text-white placeholder:text-[#64748B] focus:border-[#F4BE2C] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="faq-ticket-email" className="block text-[11px] font-semibold text-[#CBD5E1]">
+                        Email
+                      </label>
+                      <input
+                        id="faq-ticket-email"
+                        type="email"
+                        value={ticketEmail}
+                        onChange={(e) => setTicketEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        className="mt-1 h-9 w-full rounded-lg border border-white/15 bg-[#07152B] px-2.5 text-xs text-white placeholder:text-[#64748B] focus:border-[#F4BE2C] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="faq-ticket-category" className="block text-[11px] font-semibold text-[#CBD5E1]">
+                      Category
+                    </label>
+                    <select
+                      id="faq-ticket-category"
+                      value={ticketCategory}
+                      onChange={(e) => setTicketCategory(e.target.value as SupportTicketCategory)}
+                      className="mt-1 h-9 w-full rounded-lg border border-white/15 bg-[#07152B] px-2.5 text-xs text-white focus:border-[#F4BE2C] focus:outline-none"
                     >
-                      Contact Form
+                      {SUPPORT_CATEGORY_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="faq-ticket-subject" className="block text-[11px] font-semibold text-[#CBD5E1]">
+                      Subject
+                    </label>
+                    <input
+                      id="faq-ticket-subject"
+                      type="text"
+                      value={ticketSubject}
+                      onChange={(e) => setTicketSubject(e.target.value)}
+                      placeholder="Short summary"
+                      className="mt-1 h-9 w-full rounded-lg border border-white/15 bg-[#07152B] px-2.5 text-xs text-white placeholder:text-[#64748B] focus:border-[#F4BE2C] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="faq-ticket-message" className="block text-[11px] font-semibold text-[#CBD5E1]">
+                      Details
+                    </label>
+                    <textarea
+                      id="faq-ticket-message"
+                      rows={3}
+                      value={ticketMessage}
+                      onChange={(e) => setTicketMessage(e.target.value)}
+                      placeholder="Describe your question or payment reference..."
+                      className="mt-1 w-full rounded-lg border border-white/15 bg-[#07152B] p-2.5 text-xs text-white placeholder:text-[#64748B] focus:border-[#F4BE2C] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="submit"
+                      disabled={ticketSubmitting}
+                      className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#F4BE2C] px-4 py-2 text-xs font-semibold text-[#030B1C] hover:bg-[#D99B13] disabled:opacity-60 cursor-pointer"
+                    >
+                      <span>{ticketSubmitting ? 'Submitting...' : 'Submit Support Ticket'}</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <div ref={listEndRef} />
-          </div>
-
-          {/* Input Bar */}
-          <form
-            onSubmit={handleSubmit}
-            className="border-t border-white/10 bg-[#07152B] p-3"
-          >
-            <div className="flex items-center gap-2">
-              <label htmlFor="faq-assistant-input" className="sr-only">
-                Ask a question about DWAYZ Forex Academy
-              </label>
-              <input
-                ref={inputRef}
-                id="faq-assistant-input"
-                type="text"
-                maxLength={MAX_INPUT_CHARS}
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                placeholder="Ask about UGX tiers, courses..."
-                disabled={isLoading}
-                className="h-11 min-w-0 flex-1 rounded-lg border border-white/15 bg-[#030B1C] px-3 text-sm text-white placeholder:text-[#94A3B8] focus:border-[#F4BE2C] focus:outline-none disabled:opacity-60"
-              />
-              <button
-                type="submit"
-                disabled={isLoading || !inputValue.trim()}
-                aria-label="Send question"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#F4BE2C] text-[#030B1C] transition-colors hover:bg-[#D99B13] disabled:opacity-45 cursor-pointer"
-              >
-                <Send className="h-4 w-4" />
-              </button>
+                    {onNavigate && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsOpen(false);
+                          onNavigate('contact');
+                        }}
+                        className="min-h-[40px] rounded-lg border border-white/15 px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:text-white cursor-pointer"
+                      >
+                        Full Form
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
             </div>
-            <p className="mt-1.5 text-[10px] leading-snug text-[#94A3B8]">
-              Educational FAQ only — no signals or financial advice.
-            </p>
-          </form>
+          ) : (
+            <>
+              {/* Messages & Starter Prompts */}
+              <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+                {messages.map((msg) => {
+                  const isUser = msg.role === 'user';
+                  return (
+                    <motion.div
+                      key={msg.id}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+                      className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
+                    >
+                      <div
+                        className={`max-w-[88%] rounded-xl px-3.5 py-2.5 text-sm leading-relaxed ${
+                          isUser
+                            ? 'bg-[#F4BE2C] text-[#030B1C] font-medium'
+                            : 'border border-white/10 bg-[#07152B] text-[#E2E8F0]'
+                        }`}
+                      >
+                        {renderSafeMessageText(msg.content)}
+                      </div>
+                    </motion.div>
+                  );
+                })}
+
+                {!hasUserMessages && (
+                  <div className="pt-1 space-y-2">
+                    <p className="text-[11px] font-semibold tracking-wider text-[#F4BE2C] uppercase">
+                      Quick Questions
+                    </p>
+                    <div className="flex flex-col gap-2">
+                      {FAQ_STARTER_PROMPTS.map((prompt) => (
+                        <button
+                          key={prompt}
+                          type="button"
+                          disabled={isLoading}
+                          onClick={() => void sendQuestion(prompt, true)}
+                          className="min-h-[40px] rounded-lg border border-white/15 bg-[#07152B] px-3 py-2 text-left text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#F4BE2C] hover:text-[#F4BE2C] disabled:opacity-50 cursor-pointer"
+                        >
+                          {prompt}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* TensorFlow.js Matched Curriculum Topics */}
+                {matchedTopics.length > 0 && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="rounded-xl border border-white/10 bg-[#07152B]/80 p-3 space-y-2"
+                  >
+                    <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-[#F4BE2C] uppercase">
+                      <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Relevant DWAYZ Modules</span>
+                    </p>
+                    <div className="flex flex-col gap-1.5">
+                      {matchedTopics.map((topic) => (
+                        <button
+                          key={topic.id}
+                          type="button"
+                          onClick={() => {
+                            if (topic.course && onSelectCourse) {
+                              onSelectCourse(topic.course);
+                            } else if (onNavigate) {
+                              setIsOpen(false);
+                              onNavigate('courses');
+                            }
+                          }}
+                          className="flex min-h-[38px] items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#030B1C] px-3 py-1.5 text-left text-xs transition-colors hover:border-[#F4BE2C] cursor-pointer"
+                        >
+                          <span className="truncate font-medium text-white">
+                            {topic.title}
+                          </span>
+                          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#F4BE2C]" />
+                        </button>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+
+                {isLoading && (
+                  <div className="flex justify-start">
+                    <div className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-[#07152B] px-3.5 py-2.5 text-xs text-[#B8C2D2]">
+                      <Loader2 className="h-4 w-4 animate-spin text-[#F4BE2C]" />
+                      <span>Checking academy FAQ...</span>
+                    </div>
+                  </div>
+                )}
+
+                {errorMessage && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-[#F4BE2C]/40 bg-[#07152B] p-3 text-xs leading-relaxed text-[#E2E8F0]"
+                  >
+                    <p>{errorMessage}</p>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      {lastFailedQuestion && (
+                        <button
+                          type="button"
+                          onClick={() => void sendQuestion(lastFailedQuestion, false)}
+                          className="min-h-[36px] rounded-lg bg-[#F4BE2C] px-3 py-1.5 font-semibold text-[#030B1C] hover:bg-[#D99B13] cursor-pointer"
+                        >
+                          Retry
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={openTicketEscalation}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#F4BE2C]/50 px-3 py-1.5 font-semibold text-[#F4BE2C] hover:border-[#F4BE2C] hover:text-white cursor-pointer"
+                      >
+                        <LifeBuoy className="h-3.5 w-3.5" />
+                        <span>Submit Support Ticket</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div ref={listEndRef} />
+              </div>
+
+              {/* Input Bar */}
+              <form
+                onSubmit={handleSubmit}
+                className="border-t border-white/10 bg-[#07152B] p-3"
+              >
+                <div className="flex items-center gap-2">
+                  <label htmlFor="faq-assistant-input" className="sr-only">
+                    Ask a question about DWAYZ Forex Academy
+                  </label>
+                  <input
+                    ref={inputRef}
+                    id="faq-assistant-input"
+                    type="text"
+                    maxLength={MAX_INPUT_CHARS}
+                    value={inputValue}
+                    onChange={(e) => setInputValue(e.target.value)}
+                    placeholder="Ask about UGX tiers, courses..."
+                    disabled={isLoading}
+                    className="h-11 min-w-0 flex-1 rounded-lg border border-white/15 bg-[#030B1C] px-3 text-sm text-white placeholder:text-[#94A3B8] focus:border-[#F4BE2C] focus:outline-none disabled:opacity-60"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isLoading || !inputValue.trim()}
+                    aria-label="Send question"
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#F4BE2C] text-[#030B1C] transition-colors hover:bg-[#D99B13] disabled:opacity-45 cursor-pointer"
+                  >
+                    <Send className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] leading-snug text-[#94A3B8]">
+                  <span>Educational FAQ only — no financial advice.</span>
+                  <button
+                    type="button"
+                    onClick={openTicketEscalation}
+                    className="font-semibold text-[#F4BE2C] hover:text-white cursor-pointer"
+                  >
+                    Need human help?
+                  </button>
+                </div>
+              </form>
+            </>
+          )}
         </motion.div>
       )}
     </AnimatePresence>
