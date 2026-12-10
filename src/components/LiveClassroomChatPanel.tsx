@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { getSupabaseClient } from '../lib/supabaseConfig';
+import { getSupabaseClient, syncRealtimeAuthToken } from '../lib/supabaseConfig';
 import {
   fetchLiveClassMessages,
   LiveClassMessageRow,
@@ -22,6 +22,10 @@ import {
   moderateLiveClassMessage,
   postLiveClassMessage,
 } from '../services/liveClassroomService';
+import {
+  mergeChatMessagesChronologically,
+  parseSafeTimestampMs,
+} from '../utils/chatFormatting';
 
 interface LiveClassroomChatPanelProps {
   session: LiveClassSessionRow | null;
@@ -32,9 +36,9 @@ interface LiveClassroomChatPanelProps {
 }
 
 function formatChatTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const ms = parseSafeTimestampMs(iso);
+  if (!ms) return '';
+  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 export const LiveClassroomChatPanel: React.FC<LiveClassroomChatPanelProps> = ({
@@ -53,54 +57,89 @@ export const LiveClassroomChatPanel: React.FC<LiveClassroomChatPanelProps> = ({
   const [isSending, setIsSending] = useState(false);
   const [filterMode, setFilterMode] = useState<'all' | 'questions'>('all');
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const loadedSessionRef = useRef<string>('');
+  const lastScrolledSessionRef = useRef<string>('');
 
-  const loadMessages = async (sessionId: string) => {
-    setIsLoading(true);
-    setError(null);
+  const loadMessages = async (
+    sessionId: string,
+    options?: { background?: boolean }
+  ) => {
+    const background = Boolean(options?.background);
+    const isSessionChange = loadedSessionRef.current !== sessionId;
+    if (isSessionChange) {
+      loadedSessionRef.current = sessionId;
+      setMessages([]);
+    }
+    if (!background || isSessionChange) {
+      setIsLoading(true);
+    }
+    if (!background) {
+      setError(null);
+    }
     try {
       const rows = await fetchLiveClassMessages(sessionId);
-      setMessages(rows);
+      if (loadedSessionRef.current !== sessionId) return;
+      setMessages((prev) =>
+        mergeChatMessagesChronologically(prev, rows, {
+          replaceFromServer: true,
+        })
+      );
+      setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load classroom chat.');
+      if (loadedSessionRef.current !== sessionId) return;
+      if (!background || isSessionChange) {
+        setError(err instanceof Error ? err.message : 'Unable to load classroom chat.');
+      }
     } finally {
-      setIsLoading(false);
+      if (!background || isSessionChange) {
+        setIsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     if (!session?.id) {
+      loadedSessionRef.current = '';
       setMessages([]);
       setReplyTarget(null);
       return;
     }
 
-    void loadMessages(session.id);
+    const activeSessionId = session.id;
+    const activePackageId = session.package_id;
+    void loadMessages(activeSessionId);
 
     const client = getSupabaseClient();
     if (!client) return;
 
+    let active = true;
+    let isRealtimeHealthy = false;
+
+    const syncCatchUp = () => {
+      if (!active) return;
+      void loadMessages(activeSessionId, { background: true });
+    };
+
     const channel = client
-      .channel(`live-class-chat-${session.id}`)
+      .channel(`live-class-chat-${activeSessionId}-${Date.now()}`)
       .on(
         'postgres_changes',
         {
           event: '*',
           schema: 'public',
           table: 'live_class_messages',
-          filter: `session_id=eq.${session.id}`,
+          filter: `session_id=eq.${activeSessionId}`,
         },
         (payload) => {
+          if (!active) return;
           if (payload.eventType === 'INSERT') {
             const next = payload.new as LiveClassMessageRow;
-            if (next.package_id !== session.package_id) return;
-            setMessages((prev) => {
-              if (prev.some((m) => m.id === next.id)) return prev;
-              return [...prev, next];
-            });
+            if (next.package_id !== activePackageId) return;
+            setMessages((prev) => mergeChatMessagesChronologically(prev, [next]));
           } else if (payload.eventType === 'UPDATE') {
             const updated = payload.new as LiveClassMessageRow;
             setMessages((prev) =>
-              prev.map((m) => (m.id === updated.id ? updated : m))
+              mergeChatMessagesChronologically(prev, [updated])
             );
           } else if (payload.eventType === 'DELETE') {
             const deletedId = (payload.old as { id?: string })?.id;
@@ -109,10 +148,64 @@ export const LiveClassroomChatPanel: React.FC<LiveClassroomChatPanelProps> = ({
             }
           }
         }
-      )
-      .subscribe();
+      );
+
+    void syncRealtimeAuthToken(client).finally(() => {
+      if (!active) return;
+      channel.subscribe((status) => {
+        if (!active) return;
+        if (status === 'SUBSCRIBED') {
+          isRealtimeHealthy = true;
+          syncCatchUp();
+        } else if (
+          status === 'CHANNEL_ERROR' ||
+          status === 'TIMED_OUT' ||
+          status === 'CLOSED'
+        ) {
+          isRealtimeHealthy = false;
+          syncCatchUp();
+        }
+      });
+    });
+
+    const handleResumeSync = () => {
+      if (document.visibilityState && document.visibilityState !== 'visible') {
+        return;
+      }
+      void syncRealtimeAuthToken(client);
+      syncCatchUp();
+    };
+
+    const handleOnline = () => {
+      void syncRealtimeAuthToken(client);
+      syncCatchUp();
+    };
+
+    window.addEventListener('focus', handleResumeSync);
+    window.addEventListener('pageshow', handleResumeSync);
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleResumeSync);
+
+    const pollInterval = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      if (!isRealtimeHealthy) {
+        syncCatchUp();
+      }
+    }, 6_000);
+
+    const safetySyncInterval = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      syncCatchUp();
+    }, 20_000);
 
     return () => {
+      active = false;
+      window.clearInterval(pollInterval);
+      window.clearInterval(safetySyncInterval);
+      window.removeEventListener('focus', handleResumeSync);
+      window.removeEventListener('pageshow', handleResumeSync);
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleResumeSync);
       void client.removeChannel(channel);
     };
   }, [session?.id, session?.package_id]);
@@ -120,8 +213,22 @@ export const LiveClassroomChatPanel: React.FC<LiveClassroomChatPanelProps> = ({
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    el.scrollTop = el.scrollHeight;
-  }, [messages.length, filterMode]);
+    const sessionId = session?.id ?? '';
+    const isSessionSwitch = lastScrolledSessionRef.current !== sessionId;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const isNearBottom = distanceFromBottom < 160;
+    const lastMsg = messages[messages.length - 1];
+    const isOwnLatest = Boolean(lastMsg && lastMsg.sender_id === currentUserId);
+
+    if (isSessionSwitch || isNearBottom || isOwnLatest) {
+      lastScrolledSessionRef.current = sessionId;
+      window.requestAnimationFrame(() => {
+        if (scrollRef.current) {
+          scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+        }
+      });
+    }
+  }, [messages, filterMode, session?.id, currentUserId]);
 
   const messageMap = useMemo(
     () => new Map(messages.map((m) => [m.id, m])),
@@ -186,11 +293,12 @@ export const LiveClassroomChatPanel: React.FC<LiveClassroomChatPanelProps> = ({
         replyToId: replyTarget?.id ?? null,
       });
 
-      setMessages((prev) => {
-        const withoutOpt = prev.filter((m) => m.id !== optimisticId);
-        if (withoutOpt.some((m) => m.id === saved.id)) return withoutOpt;
-        return [...withoutOpt, saved];
-      });
+      setMessages((prev) =>
+        mergeChatMessagesChronologically(
+          prev.filter((m) => m.id !== optimisticId),
+          [saved]
+        )
+      );
       setReplyTarget(null);
     } catch (err) {
       setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
@@ -217,9 +325,9 @@ export const LiveClassroomChatPanel: React.FC<LiveClassroomChatPanelProps> = ({
   };
 
   return (
-    <div className="flex h-full min-h-[420px] max-h-[600px] flex-col overflow-hidden rounded-xl border border-white/10 bg-[#061124] text-white">
+    <div className="flex h-[68dvh] min-h-[420px] max-h-[600px] flex-col overflow-hidden rounded-xl border border-white/10 bg-[#061124] text-white lg:h-full lg:max-h-[600px]">
       {/* Chat Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3.5 py-2.5">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3.5 py-2.5">
         <div className="flex items-center gap-2 min-w-0">
           <MessageSquare className="h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
           <span className="truncate text-xs font-bold text-white">
@@ -270,7 +378,7 @@ export const LiveClassroomChatPanel: React.FC<LiveClassroomChatPanelProps> = ({
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 border-b border-red-400/25 bg-red-950/50 px-3 py-2 text-[11px] text-red-200">
+        <div className="shrink-0 flex items-center gap-2 border-b border-red-400/25 bg-red-950/50 px-3 py-2 text-[11px] text-red-200">
           <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{error}</span>
         </div>
@@ -279,7 +387,7 @@ export const LiveClassroomChatPanel: React.FC<LiveClassroomChatPanelProps> = ({
       {/* Message Stream */}
       <div
         ref={scrollRef}
-        className="flex-1 space-y-2.5 overflow-y-auto px-3.5 py-3 text-xs"
+        className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3.5 py-3 text-xs"
       >
         {!session ? (
           <div className="flex h-full items-center justify-center text-center text-[#64748B]">

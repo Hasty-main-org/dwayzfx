@@ -489,6 +489,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         const currentSession = data.session ?? null;
+        if (currentSession?.access_token) {
+          void client.realtime.setAuth(currentSession.access_token);
+        }
         setSession(currentSession);
         setUser(currentSession?.user ?? null);
 
@@ -532,6 +535,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
+      if (nextSession.access_token) {
+        void client.realtime.setAuth(nextSession.access_token);
+      }
       setSession(nextSession);
       setUser(nextSession.user);
 

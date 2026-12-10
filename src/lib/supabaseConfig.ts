@@ -61,6 +61,22 @@ export function getSupabaseClient(): SupabaseClient | null {
   return cachedClient;
 }
 
+export async function syncRealtimeAuthToken(
+  clientOverride?: SupabaseClient | null
+): Promise<void> {
+  const client = clientOverride ?? getSupabaseClient();
+  if (!client) return;
+  try {
+    const { data } = await client.auth.getSession();
+    const token = data.session?.access_token;
+    if (token) {
+      await client.realtime.setAuth(token);
+    }
+  } catch {
+    // Non-fatal: channel subscription still falls back to fetch polling
+  }
+}
+
 export const supabase = getSupabaseClient();
 
 export interface SupabaseConnectionStatus {

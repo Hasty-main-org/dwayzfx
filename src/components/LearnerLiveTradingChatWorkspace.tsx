@@ -40,6 +40,7 @@ interface LearnerLiveTradingChatWorkspaceProps {
   roomMessages: AdminChatMessageRow[];
   participantsMap: Map<string, RoomParticipantInfo>;
   isLoadingMessages: boolean;
+  syncStatus?: 'connecting' | 'live' | 'syncing';
   chatError: string | null;
   chatDraft: string;
   onChangeDraft: (value: string) => void;
@@ -63,6 +64,7 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
   roomMessages,
   participantsMap,
   isLoadingMessages,
+  syncStatus = 'live',
   chatError,
   chatDraft,
   onChangeDraft,
@@ -72,12 +74,28 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
   onRefreshRoom,
 }) => {
   const feedRef = useRef<HTMLDivElement | null>(null);
+  const lastScrolledRoomRef = useRef<string>('');
+  const [mobilePane, setMobilePane] = React.useState<'chat' | 'chart'>('chat');
 
   useEffect(() => {
     const el = feedRef.current;
     if (!el) return;
-    el.scrollTop = el.scrollHeight;
-  }, [roomMessages.length, selectedRoomId]);
+
+    const isRoomSwitch = lastScrolledRoomRef.current !== selectedRoomId;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const isNearBottom = distanceFromBottom < 160;
+    const lastMsg = roomMessages[roomMessages.length - 1];
+    const isOwnLatest = Boolean(lastMsg && lastMsg.sender_id === currentUserId);
+
+    if (isRoomSwitch || isNearBottom || isOwnLatest) {
+      lastScrolledRoomRef.current = selectedRoomId;
+      window.requestAnimationFrame(() => {
+        if (feedRef.current) {
+          feedRef.current.scrollTop = feedRef.current.scrollHeight;
+        }
+      });
+    }
+  }, [roomMessages, selectedRoomId, currentUserId, mobilePane]);
 
   const isRoomLocked = Boolean(selectedRoom?.is_locked);
   const isRoomInactive = Boolean(selectedRoom && !selectedRoom.is_active);
@@ -89,7 +107,7 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
       className="space-y-4"
     >
       {/* Active Package & Room Status Strip */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-[#F4BE2C]/30 bg-[#030B1C] px-5 py-4 text-white sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-[#F4BE2C]/30 bg-[#030B1C] px-4 py-3.5 sm:px-5 sm:py-4 text-white sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="text-[11px] font-semibold tracking-[0.16em] text-[#F4BE2C] uppercase">
@@ -127,7 +145,7 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
             <button
               type="button"
               onClick={() => void onRefreshRoom()}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#07152B] px-3 py-1.5 text-xs font-semibold text-[#F4BE2C] hover:border-[#F4BE2C] cursor-pointer"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#07152B] px-3 py-1.5 text-xs font-semibold text-[#F4BE2C] hover:border-[#F4BE2C] cursor-pointer"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${isLoadingMessages ? 'animate-spin' : ''}`}
@@ -139,17 +157,64 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
         </div>
       </div>
 
+      {/* Mobile View Switcher (Chat Room first on phones so messages are immediately visible) */}
+      <div
+        role="tablist"
+        aria-label="Mobile workspace view"
+        className="grid grid-cols-2 gap-1.5 rounded-xl border border-[#07152B]/15 bg-[#030B1C] p-1 lg:hidden"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === 'chat'}
+          onClick={() => setMobilePane('chat')}
+          className={`flex min-h-[40px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+            mobilePane === 'chat'
+              ? 'bg-[#00A884] text-[#030B1C]'
+              : 'text-[#CBD5E1] hover:text-white'
+          }`}
+        >
+          <span>Chat Room</span>
+          {roomMessages.length > 0 && (
+            <span className="font-mono-tabular text-[11px] opacity-80">
+              ({roomMessages.length})
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === 'chart'}
+          onClick={() => setMobilePane('chart')}
+          className={`flex min-h-[40px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+            mobilePane === 'chart'
+              ? 'bg-[#F4BE2C] text-[#030B1C]'
+              : 'text-[#CBD5E1] hover:text-white'
+          }`}
+        >
+          <span>Market Chart</span>
+        </button>
+      </div>
+
       {/* Side-by-Side 60% Chart / 40% WhatsApp-Style Package Chat Grid */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Left: TradingView Chart (~60%) */}
-        <div className="lg:col-span-7 h-[560px] lg:h-[640px]">
+        <div
+          className={`${
+            mobilePane === 'chart' ? 'block' : 'hidden lg:block'
+          } lg:col-span-7 h-[520px] sm:h-[560px] lg:h-[640px]`}
+        >
           <TradingViewChartPanel title="Live Market Chart" />
         </div>
 
         {/* Right: Single Authorized Package Chat (~40%) */}
-        <div className="lg:col-span-5 flex h-[560px] lg:h-[640px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#111B21] text-[#E9EDEF] shadow-xl">
+        <div
+          className={`${
+            mobilePane === 'chat' ? 'flex' : 'hidden lg:flex'
+          } lg:col-span-5 h-[70dvh] min-h-[440px] max-h-[620px] lg:h-[640px] lg:max-h-none flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#111B21] text-[#E9EDEF] shadow-xl`}
+        >
           {/* WhatsApp Chat Header */}
-          <div className="border-b border-white/10 bg-[#202C33] px-4 py-3 space-y-2.5">
+          <div className="shrink-0 border-b border-white/10 bg-[#202C33] px-4 py-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex min-w-0 items-center gap-3">
                 <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#00A884]/20 text-xs font-bold text-[#00A884] ring-1 ring-[#00A884]/40">
@@ -191,10 +256,18 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
                       ? 'text-amber-300'
                       : isRoomInactive
                         ? 'text-red-300'
-                        : 'text-[#00A884]'
+                        : syncStatus === 'syncing'
+                          ? 'text-sky-300'
+                          : 'text-[#00A884]'
                   }`}
                 >
-                  {isRoomLocked ? 'Locked' : isRoomInactive ? 'Inactive' : 'Live'}
+                  {isRoomLocked
+                    ? 'Locked'
+                    : isRoomInactive
+                      ? 'Inactive'
+                      : syncStatus === 'syncing'
+                        ? 'Syncing'
+                        : 'Live'}
                 </span>
               )}
             </div>
@@ -228,7 +301,7 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
           {chatError && (
             <div
               role="alert"
-              className="flex items-center justify-between gap-2 border-b border-red-400/30 bg-red-950/60 px-4 py-2 text-xs text-red-200"
+              className="shrink-0 flex items-center justify-between gap-2 border-b border-red-400/30 bg-red-950/60 px-4 py-2 text-xs text-red-200"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <AlertCircle className="h-3.5 w-3.5 shrink-0 text-red-300" aria-hidden="true" />
@@ -254,7 +327,7 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
 
             <div
               ref={feedRef}
-              className="relative z-10 h-full overflow-y-auto px-3.5 py-3"
+              className="absolute inset-0 z-10 overflow-y-auto overscroll-contain px-3.5 py-3"
             >
               {chatRooms.length === 0 || !selectedRoom ? (
                 <div className="flex h-full flex-col items-center justify-center px-4 text-center">
@@ -267,7 +340,7 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
                     Course, or Full Course.
                   </p>
                 </div>
-              ) : isLoadingMessages ? (
+              ) : isLoadingMessages && roomMessages.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-xs text-[#8696A0]">
                   Loading live room messages...
                 </div>

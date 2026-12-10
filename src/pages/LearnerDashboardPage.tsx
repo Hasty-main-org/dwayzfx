@@ -39,6 +39,7 @@ import {
   getSupabaseClient,
   isSupabaseConfigured,
   SUPABASE_INTEGRATION_CONTRACTS,
+  syncRealtimeAuthToken,
 } from '../lib/supabaseConfig';
 import { AdminChatMessageRow, AdminCourseRow } from '../services/adminService';
 import {
@@ -61,6 +62,7 @@ import {
   upsertLearnerLessonProgress,
 } from '../services/membershipService';
 import { LearnerSectionId, PageId } from '../types';
+import { mergeChatMessagesChronologically } from '../utils/chatFormatting';
 
 interface LearnerDashboardPageProps {
   onNavigate: (page: PageId) => void;
@@ -146,10 +148,12 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
   const participantsMapRef = useRef<Map<string, RoomParticipantInfo>>(new Map());
   participantsMapRef.current = participantsMap;
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
+  const [chatSyncStatus, setChatSyncStatus] = useState<'connecting' | 'live' | 'syncing'>('connecting');
   const [chatError, setChatError] = useState<string | null>(null);
   const [chatDraft, setChatDraft] = useState('');
   const [isSendingChat, setIsSendingChat] = useState(false);
   const [failedDraft, setFailedDraft] = useState<string | null>(null);
+  const loadedRoomRef = useRef<string>('');
 
   // Portal Filtering State (Resources & Payment Ledger)
   const [resourceCategoryFilter, setResourceCategoryFilter] = useState<string>('All');
@@ -371,30 +375,61 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
     [chatRooms, selectedRoomId]
   );
 
-  const loadSelectedRoomMessages = useCallback(async (roomId: string) => {
-    if (!roomId) {
-      setRoomMessages([]);
-      setParticipantsMap(new Map());
-      return;
-    }
-    setIsLoadingMessages(true);
-    setChatError(null);
-    try {
-      const [msgs, participants] = await Promise.all([
-        fetchAuthorizedRoomMessages(roomId),
-        fetchRoomParticipants(roomId),
-      ]);
-      setRoomMessages(msgs);
-      setParticipantsMap(participants);
-    } catch (err) {
-      setChatError(
-        err instanceof Error ? err.message : 'Unable to load channel messages.'
-      );
-      setRoomMessages([]);
-    } finally {
-      setIsLoadingMessages(false);
-    }
-  }, []);
+  const loadSelectedRoomMessages = useCallback(
+    async (roomId: string, options?: { background?: boolean }) => {
+      const background = Boolean(options?.background);
+      if (!roomId) {
+        loadedRoomRef.current = '';
+        setRoomMessages([]);
+        setParticipantsMap(new Map());
+        return;
+      }
+
+      const isRoomChange = loadedRoomRef.current !== roomId;
+      if (isRoomChange) {
+        loadedRoomRef.current = roomId;
+        setRoomMessages([]);
+        setParticipantsMap(new Map());
+      }
+
+      if (!background || isRoomChange) {
+        setIsLoadingMessages(true);
+      }
+      if (!background) {
+        setChatError(null);
+      }
+
+      try {
+        const [msgs, participants] = await Promise.all([
+          fetchAuthorizedRoomMessages(roomId),
+          fetchRoomParticipants(roomId),
+        ]);
+        if (loadedRoomRef.current !== roomId) return;
+        setRoomMessages((prev) =>
+          mergeChatMessagesChronologically(prev, msgs, {
+            visibleOnly: true,
+            replaceFromServer: true,
+          })
+        );
+        if (participants.size > 0) {
+          setParticipantsMap(participants);
+        }
+        setChatError(null);
+      } catch (err) {
+        if (loadedRoomRef.current !== roomId) return;
+        if (!background || isRoomChange) {
+          setChatError(
+            err instanceof Error ? err.message : 'Unable to load channel messages.'
+          );
+        }
+      } finally {
+        if (!background || isRoomChange) {
+          setIsLoadingMessages(false);
+        }
+      }
+    },
+    []
+  );
 
   const isLiveWorkspaceVisible =
     activeSection === 'overview' || activeSection === 'private-chat';
@@ -405,14 +440,24 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
     }
   }, [isLiveWorkspaceVisible, selectedRoomId, loadSelectedRoomMessages]);
 
-  // Realtime subscription for messages in the currently authorized room
+  // Resilient Realtime + reconnect/visibility/fallback sync for messages on all phones
   useEffect(() => {
     if (!supabaseReady || !isLiveWorkspaceVisible || !selectedRoomId) return;
     const client = getSupabaseClient();
     if (!client) return;
 
+    let active = true;
+    let isRealtimeHealthy = false;
+    setChatSyncStatus('connecting');
+
+    const syncCatchUp = () => {
+      if (!active) return;
+      void loadSelectedRoomMessages(selectedRoomId, { background: true });
+    };
+
+    const channelName = `learner-room-messages-${selectedRoomId}-${Date.now()}`;
     const channel = client
-      .channel(`learner-room-messages-${selectedRoomId}`)
+      .channel(channelName)
       .on(
         'postgres_changes',
         {
@@ -422,37 +467,31 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
           filter: `room_id=eq.${selectedRoomId}`,
         },
         (payload) => {
+          if (!active) return;
           if (payload.eventType === 'INSERT') {
             const inserted = payload.new as AdminChatMessageRow;
-            if (inserted.moderation_status !== 'visible') return;
-            setRoomMessages((prev) => {
-              if (prev.some((m) => m.id === inserted.id)) return prev;
-              const filtered = prev.filter(
-                (m) =>
-                  !(
-                    m.id.startsWith('optimistic-') &&
-                    m.sender_id === inserted.sender_id &&
-                    m.body === inserted.body
-                  )
-              );
-              return [...filtered, inserted];
-            });
-            if (!participantsMapRef.current.has(inserted.sender_id)) {
+            setRoomMessages((prev) =>
+              mergeChatMessagesChronologically(prev, [inserted], {
+                visibleOnly: true,
+              })
+            );
+            if (
+              inserted.moderation_status === 'visible' &&
+              !participantsMapRef.current.has(inserted.sender_id)
+            ) {
               void fetchRoomParticipants(selectedRoomId).then((updatedMap) => {
-                if (updatedMap.size > 0) {
+                if (active && updatedMap.size > 0) {
                   setParticipantsMap(updatedMap);
                 }
               });
             }
           } else if (payload.eventType === 'UPDATE') {
             const updated = payload.new as AdminChatMessageRow;
-            if (updated.moderation_status !== 'visible') {
-              setRoomMessages((prev) => prev.filter((m) => m.id !== updated.id));
-            } else {
-              setRoomMessages((prev) =>
-                prev.map((m) => (m.id === updated.id ? updated : m))
-              );
-            }
+            setRoomMessages((prev) =>
+              mergeChatMessagesChronologically(prev, [updated], {
+                visibleOnly: true,
+              })
+            );
           } else if (payload.eventType === 'DELETE') {
             const oldRow = payload.old as { id?: string };
             if (oldRow?.id) {
@@ -460,13 +499,69 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
             }
           }
         }
-      )
-      .subscribe();
+      );
+
+    void syncRealtimeAuthToken(client).finally(() => {
+      if (!active) return;
+      channel.subscribe((status) => {
+        if (!active) return;
+        if (status === 'SUBSCRIBED') {
+          isRealtimeHealthy = true;
+          setChatSyncStatus('live');
+          syncCatchUp();
+        } else if (
+          status === 'CHANNEL_ERROR' ||
+          status === 'TIMED_OUT' ||
+          status === 'CLOSED'
+        ) {
+          isRealtimeHealthy = false;
+          setChatSyncStatus('syncing');
+          syncCatchUp();
+        }
+      });
+    });
+
+    const handleResumeSync = () => {
+      if (document.visibilityState && document.visibilityState !== 'visible') {
+        return;
+      }
+      void syncRealtimeAuthToken(client);
+      syncCatchUp();
+    };
+
+    const handleOnline = () => {
+      void syncRealtimeAuthToken(client);
+      syncCatchUp();
+    };
+
+    window.addEventListener('focus', handleResumeSync);
+    window.addEventListener('pageshow', handleResumeSync);
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleResumeSync);
+
+    const pollInterval = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      if (!isRealtimeHealthy) {
+        syncCatchUp();
+      }
+    }, 6_000);
+
+    const safetySyncInterval = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      syncCatchUp();
+    }, 20_000);
 
     return () => {
+      active = false;
+      window.clearInterval(pollInterval);
+      window.clearInterval(safetySyncInterval);
+      window.removeEventListener('focus', handleResumeSync);
+      window.removeEventListener('pageshow', handleResumeSync);
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleResumeSync);
       void client.removeChannel(channel);
     };
-  }, [supabaseReady, isLiveWorkspaceVisible, selectedRoomId]);
+  }, [supabaseReady, isLiveWorkspaceVisible, selectedRoomId, loadSelectedRoomMessages]);
 
   // Realtime subscription for automatic package switching & room lock updates
   useEffect(() => {
@@ -475,7 +570,7 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
     if (!client) return;
 
     const channel = client
-      .channel(`learner-membership-sync-${profile.id}`)
+      .channel(`learner-membership-sync-${profile.id}-${Date.now()}`)
       .on(
         'postgres_changes',
         {
@@ -485,9 +580,6 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
           filter: `user_id=eq.${profile.id}`,
         },
         () => {
-          setRoomMessages([]);
-          setParticipantsMap(new Map());
-          setSelectedRoomId('');
           setChatError(null);
           setBanner({
             type: 'success',
@@ -732,13 +824,13 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
         senderId: profile.id,
         body: trimmed,
       });
-      setRoomMessages((prev) => {
-        const withoutOptimistic = prev.filter((m) => m.id !== optimisticId);
-        if (withoutOptimistic.some((m) => m.id === saved.id)) {
-          return withoutOptimistic;
-        }
-        return [...withoutOptimistic, saved];
-      });
+      setRoomMessages((prev) =>
+        mergeChatMessagesChronologically(
+          prev.filter((m) => m.id !== optimisticId),
+          [saved],
+          { visibleOnly: true }
+        )
+      );
     } catch (err) {
       setRoomMessages((prev) => prev.filter((m) => m.id !== optimisticId));
       setFailedDraft(trimmed);
@@ -1288,6 +1380,7 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                 roomMessages={roomMessages}
                 participantsMap={participantsMap}
                 isLoadingMessages={isLoadingMessages}
+                syncStatus={chatSyncStatus}
                 chatError={chatError}
                 chatDraft={chatDraft}
                 onChangeDraft={setChatDraft}
@@ -1983,6 +2076,7 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                 roomMessages={roomMessages}
                 participantsMap={participantsMap}
                 isLoadingMessages={isLoadingMessages}
+                syncStatus={chatSyncStatus}
                 chatError={chatError}
                 chatDraft={chatDraft}
                 onChangeDraft={setChatDraft}

@@ -14,7 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { getSupabaseClient } from '../../lib/supabaseConfig';
+import { getSupabaseClient, syncRealtimeAuthToken } from '../../lib/supabaseConfig';
 import {
   AdminChatMessageRow,
   AdminChatRoomRow,
@@ -35,6 +35,7 @@ import {
   getMessageDayKey,
   getRoomInitials,
   getSenderColorClass,
+  mergeChatMessagesChronologically,
 } from '../../utils/chatFormatting';
 import { TradingCandlestickWallpaper } from '../TradingCandlestickWallpaper';
 import { TradingViewChartPanel } from '../TradingViewChartPanel';
@@ -88,6 +89,10 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
   const [roomMessages, setRoomMessages] = useState<AdminChatMessageRow[]>([]);
   const [isRoomMessagesLoading, setIsRoomMessagesLoading] = useState(false);
   const [roomMessagesError, setRoomMessagesError] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<'connecting' | 'live' | 'syncing'>('connecting');
+  const [mobilePane, setMobilePane] = useState<'chat' | 'chart'>('chat');
+  const loadedRoomRef = useRef<string>('');
+  const lastScrolledRoomRef = useRef<string>('');
 
   // Admin live message composer
   const [messageDraft, setMessageDraft] = useState('');
@@ -172,34 +177,56 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
     );
   }, [orderedRooms]);
 
-  const loadSelectedRoomMessages = useCallback(async (roomId: string) => {
-    if (!roomId) {
-      setRoomMessages([]);
-      setRoomMessagesError(null);
-      setIsRoomMessagesLoading(false);
-      return;
-    }
+  const loadSelectedRoomMessages = useCallback(
+    async (roomId: string, options?: { background?: boolean }) => {
+      const background = Boolean(options?.background);
+      if (!roomId) {
+        loadedRoomRef.current = '';
+        setRoomMessages([]);
+        setRoomMessagesError(null);
+        setIsRoomMessagesLoading(false);
+        return;
+      }
 
-    setIsRoomMessagesLoading(true);
-    setRoomMessagesError(null);
-    try {
-      const rows = await fetchChatMessages(roomId);
-      // Display chronologically inside the live chat stream
-      const chronological = [...rows].sort(
-        (a, b) =>
-          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-      );
-      setRoomMessages(chronological);
-    } catch (err) {
-      setRoomMessagesError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to load messages for selected room.'
-      );
-    } finally {
-      setIsRoomMessagesLoading(false);
-    }
-  }, []);
+      const isRoomChange = loadedRoomRef.current !== roomId;
+      if (isRoomChange) {
+        loadedRoomRef.current = roomId;
+        setRoomMessages([]);
+      }
+
+      if (!background || isRoomChange) {
+        setIsRoomMessagesLoading(true);
+      }
+      if (!background) {
+        setRoomMessagesError(null);
+      }
+
+      try {
+        const rows = await fetchChatMessages(roomId);
+        if (loadedRoomRef.current !== roomId) return;
+        setRoomMessages((prev) =>
+          mergeChatMessagesChronologically(prev, rows, {
+            replaceFromServer: true,
+          })
+        );
+        setRoomMessagesError(null);
+      } catch (err) {
+        if (loadedRoomRef.current !== roomId) return;
+        if (!background || isRoomChange) {
+          setRoomMessagesError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to load messages for selected room.'
+          );
+        }
+      } finally {
+        if (!background || isRoomChange) {
+          setIsRoomMessagesLoading(false);
+        }
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     void loadSelectedRoomMessages(selectedRoomId);
@@ -207,14 +234,23 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
     setFailedDraft(null);
   }, [selectedRoomId, loadSelectedRoomMessages]);
 
-  // Real-time WebSocket subscription for the active room's messages
+  // Resilient Realtime + reconnect/visibility/fallback sync for active room
   useEffect(() => {
     if (!selectedRoomId) return;
     const client = getSupabaseClient();
     if (!client) return;
 
+    let active = true;
+    let isRealtimeHealthy = false;
+    setSyncStatus('connecting');
+
+    const syncCatchUp = () => {
+      if (!active) return;
+      void loadSelectedRoomMessages(selectedRoomId, { background: true });
+    };
+
     const channel = client
-      .channel(`admin-chat-room-${selectedRoomId}`)
+      .channel(`admin-chat-room-${selectedRoomId}-${Date.now()}`)
       .on(
         'postgres_changes',
         {
@@ -224,16 +260,16 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
           filter: `room_id=eq.${selectedRoomId}`,
         },
         (payload) => {
+          if (!active) return;
           if (payload.eventType === 'INSERT') {
             const incoming = payload.new as AdminChatMessageRow;
-            setRoomMessages((prev) => {
-              if (prev.some((m) => m.id === incoming.id)) return prev;
-              return [...prev, incoming];
-            });
+            setRoomMessages((prev) =>
+              mergeChatMessagesChronologically(prev, [incoming])
+            );
           } else if (payload.eventType === 'UPDATE') {
             const updated = payload.new as AdminChatMessageRow;
             setRoomMessages((prev) =>
-              prev.map((m) => (m.id === updated.id ? updated : m))
+              mergeChatMessagesChronologically(prev, [updated])
             );
           } else if (payload.eventType === 'DELETE') {
             const deletedId = (payload.old as { id?: string })?.id;
@@ -242,13 +278,69 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
             }
           }
         }
-      )
-      .subscribe();
+      );
+
+    void syncRealtimeAuthToken(client).finally(() => {
+      if (!active) return;
+      channel.subscribe((status) => {
+        if (!active) return;
+        if (status === 'SUBSCRIBED') {
+          isRealtimeHealthy = true;
+          setSyncStatus('live');
+          syncCatchUp();
+        } else if (
+          status === 'CHANNEL_ERROR' ||
+          status === 'TIMED_OUT' ||
+          status === 'CLOSED'
+        ) {
+          isRealtimeHealthy = false;
+          setSyncStatus('syncing');
+          syncCatchUp();
+        }
+      });
+    });
+
+    const handleResumeSync = () => {
+      if (document.visibilityState && document.visibilityState !== 'visible') {
+        return;
+      }
+      void syncRealtimeAuthToken(client);
+      syncCatchUp();
+    };
+
+    const handleOnline = () => {
+      void syncRealtimeAuthToken(client);
+      syncCatchUp();
+    };
+
+    window.addEventListener('focus', handleResumeSync);
+    window.addEventListener('pageshow', handleResumeSync);
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleResumeSync);
+
+    const pollInterval = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      if (!isRealtimeHealthy) {
+        syncCatchUp();
+      }
+    }, 6_000);
+
+    const safetySyncInterval = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      syncCatchUp();
+    }, 20_000);
 
     return () => {
+      active = false;
+      window.clearInterval(pollInterval);
+      window.clearInterval(safetySyncInterval);
+      window.removeEventListener('focus', handleResumeSync);
+      window.removeEventListener('pageshow', handleResumeSync);
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleResumeSync);
       void client.removeChannel(channel);
     };
-  }, [selectedRoomId]);
+  }, [selectedRoomId, loadSelectedRoomMessages]);
 
   useEffect(() => {
     if (!roomModalOpen) return;
@@ -289,10 +381,23 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
   }, [activeSourceMessages, statusFilter]);
 
   useEffect(() => {
-    if (chatScrollRef.current) {
-      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    const el = chatScrollRef.current;
+    if (!el) return;
+    const isRoomSwitch = lastScrolledRoomRef.current !== selectedRoomId;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const isNearBottom = distanceFromBottom < 160;
+    const lastMsg = filteredMessages[filteredMessages.length - 1];
+    const isOwnLatest = Boolean(lastMsg && lastMsg.sender_id === currentAdminId);
+
+    if (isRoomSwitch || isNearBottom || isOwnLatest) {
+      lastScrolledRoomRef.current = selectedRoomId;
+      window.requestAnimationFrame(() => {
+        if (chatScrollRef.current) {
+          chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+        }
+      });
     }
-  }, [filteredMessages.length, selectedRoomId]);
+  }, [filteredMessages, selectedRoomId, currentAdminId, mobilePane]);
 
   const selectedRoom = selectedRoomId ? roomMap.get(selectedRoomId) ?? null : null;
 
@@ -335,13 +440,12 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
         senderId: currentAdminId,
         body: trimmed,
       });
-      setRoomMessages((prev) => {
-        const withoutOptimistic = prev.filter((m) => m.id !== optimisticId);
-        if (withoutOptimistic.some((m) => m.id === saved.id)) {
-          return withoutOptimistic;
-        }
-        return [...withoutOptimistic, saved];
-      });
+      setRoomMessages((prev) =>
+        mergeChatMessagesChronologically(
+          prev.filter((m) => m.id !== optimisticId),
+          [saved]
+        )
+      );
     } catch (err) {
       setRoomMessages((prev) => prev.filter((m) => m.id !== optimisticId));
       setFailedDraft(trimmed);
@@ -494,28 +598,78 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
       {isLoading && chatRooms.length === 0 ? (
         <AdminLoadingRows rows={4} message="Loading chat_rooms and live workspace..." />
       ) : (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
-          {/* Desktop ~60% (7/12 cols): Shared Live TradingView Chart */}
-          <div className="lg:col-span-7 lg:h-[620px]">
-            <TradingViewChartPanel title="Live Market Chart" />
+        <div className="space-y-4">
+          {/* Mobile View Switcher (keeps Chat Room immediately visible on all phones) */}
+          <div
+            role="tablist"
+            aria-label="Mobile community workspace view"
+            className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-[#07152B] p-1 lg:hidden"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobilePane === 'chat'}
+              onClick={() => setMobilePane('chat')}
+              className={`flex min-h-[40px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                mobilePane === 'chat'
+                  ? 'bg-[#00A884] text-[#030B1C]'
+                  : 'text-[#CBD5E1] hover:text-white'
+              }`}
+            >
+              <span>Package Chat</span>
+              {filteredMessages.length > 0 && (
+                <span className="font-mono-tabular text-[11px] opacity-80">
+                  ({filteredMessages.length})
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobilePane === 'chart'}
+              onClick={() => setMobilePane('chart')}
+              className={`flex min-h-[40px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                mobilePane === 'chart'
+                  ? 'bg-[#F4BE2C] text-[#030B1C]'
+                  : 'text-[#CBD5E1] hover:text-white'
+              }`}
+            >
+              <span>Market Chart</span>
+            </button>
           </div>
 
-          {/* Desktop ~40% (5/12 cols): WhatsApp-Style Package Rooms Live Chat & Moderation */}
-          <section
-            aria-label="Package Rooms Live Chat and Moderation"
-            className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#111B21] text-[#E9EDEF] shadow-xl lg:col-span-5 lg:h-[620px]"
-          >
-            {/* Package Channel Switcher + WhatsApp Chat Header */}
-            <div className="border-b border-white/10 bg-[#202C33] px-3.5 py-3 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#F4BE2C] uppercase">
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Package Chats</span>
-                </span>
-                <span className="font-mono-tabular text-[10px] text-[#8696A0]">
-                  Admin Access: All 3 Channels
-                </span>
-              </div>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
+            {/* Desktop ~60% (7/12 cols): Shared Live TradingView Chart */}
+            <div
+              className={`${
+                mobilePane === 'chart' ? 'block' : 'hidden lg:block'
+              } lg:col-span-7 h-[500px] sm:h-[560px] lg:h-[620px]`}
+            >
+              <TradingViewChartPanel title="Live Market Chart" />
+            </div>
+
+            {/* Desktop ~40% (5/12 cols): WhatsApp-Style Package Rooms Live Chat & Moderation */}
+            <section
+              aria-label="Package Rooms Live Chat and Moderation"
+              className={`${
+                mobilePane === 'chat' ? 'flex' : 'hidden lg:flex'
+              } flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#111B21] text-[#E9EDEF] shadow-xl h-[70dvh] min-h-[460px] max-h-[640px] lg:col-span-5 lg:h-[620px] lg:max-h-none`}
+            >
+              {/* Package Channel Switcher + WhatsApp Chat Header */}
+              <div className="shrink-0 border-b border-white/10 bg-[#202C33] px-3.5 py-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#F4BE2C] uppercase">
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Package Chats</span>
+                  </span>
+                  <span
+                    className={`font-mono-tabular text-[10px] font-semibold ${
+                      syncStatus === 'syncing' ? 'text-sky-300' : 'text-[#8696A0]'
+                    }`}
+                  >
+                    {syncStatus === 'syncing' ? 'Catch-up sync active' : 'Admin Access: All 3 Channels'}
+                  </span>
+                </div>
 
               <div className="grid grid-cols-3 gap-1.5" role="tablist" aria-label="Package rooms">
                 {primaryRooms.map(({ meta, room }) => {
@@ -630,12 +784,12 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
             </div>
 
             {/* Trading Candlestick Wallpaper Message Canvas */}
-            <div className="relative flex-1 min-h-[260px] overflow-hidden bg-[#0B141A]">
+            <div className="relative flex-1 min-h-0 overflow-hidden bg-[#0B141A]">
               <TradingCandlestickWallpaper patternId="admin-candles-bg" />
 
               <div
                 ref={chatScrollRef}
-                className="relative z-10 h-full overflow-y-auto px-3.5 py-3"
+                className="absolute inset-0 z-10 overflow-y-auto overscroll-contain px-3.5 py-3"
               >
                 {!selectedRoom ? (
                   <AdminEmptyState
@@ -844,7 +998,7 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
             {selectedRoom && (
               <form
                 onSubmit={handleSubmitMessage}
-                className="border-t border-white/10 bg-[#202C33] px-3 py-2.5 space-y-2"
+                className="shrink-0 border-t border-white/10 bg-[#202C33] px-3 py-2.5 space-y-2"
               >
                 {selectedRoom.is_locked && (
                   <p className="px-1 text-[11px] text-amber-200">
@@ -889,6 +1043,7 @@ export const AdminCommunitySection: React.FC<AdminCommunitySectionProps> = ({
               </form>
             )}
           </section>
+          </div>
         </div>
       )}
 
