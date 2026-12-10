@@ -48,6 +48,7 @@ export interface MemberProfile {
 
 export type LearnerSectionId =
   | 'overview'
+  | 'trading-desk'
   | 'live-classroom'
   | 'my-courses'
   | 'lessons'

@@ -74,6 +74,8 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
                 <img
                   src={ASSETS.aboutDesk}
                   alt="Study books, risk management notebook, and clean price chart display"
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   onError={() => setImgError(true)}
                   className="aspect-[4/3] w-full object-cover"

@@ -252,6 +252,16 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
 
+            {!isBlockedAccount && (
+              <button
+                type="button"
+                onClick={() => onNavigate('contact')}
+                className="inline-flex min-h-[46px] items-center justify-center rounded-lg border border-white/20 bg-[#030B1C] px-5 py-2.5 text-sm font-semibold text-[#E2E8F0] hover:border-[#F4BE2C] hover:text-[#F4BE2C] cursor-pointer"
+              >
+                Support Desk
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => void signOut().then(() => onNavigate('home'))}

@@ -5,7 +5,10 @@ import {
   BarChart3,
   Bell,
   BookOpen,
+  CandlestickChart,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   CreditCard,
   ExternalLink,
@@ -13,18 +16,22 @@ import {
   Flag,
   FolderLock,
   LayoutDashboard,
+  LifeBuoy,
   Lock,
   LogOut,
   Menu,
   MessagesSquare,
   Radio,
   RefreshCw,
+  Search,
+  ShieldCheck,
   Smartphone,
   User,
   X,
 } from 'lucide-react';
 import { LearnerLiveClassroomSection } from '../components/LearnerLiveClassroomSection';
 import { LearnerLiveTradingChatWorkspace } from '../components/LearnerLiveTradingChatWorkspace';
+import { LearnerTradingDesk } from '../components/LearnerTradingDesk';
 import { PackageCheckoutModal } from '../components/PackageCheckoutModal';
 import { ResourceViewerModal } from '../components/ResourceViewerModal';
 import { useAuth } from '../contexts/AuthContext';
@@ -64,16 +71,18 @@ interface LearnerDashboardPageProps {
 const LEARNER_NAV_ITEMS: {
   id: LearnerSectionId;
   label: string;
+  group: 'Workspace' | 'Curriculum' | 'Account';
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'live-classroom', label: 'Live Classroom', icon: Radio },
-  { id: 'my-courses', label: 'My Courses', icon: BookOpen },
-  { id: 'lessons', label: 'Lessons', icon: FileText },
-  { id: 'learning-progress', label: 'Progress', icon: BarChart3 },
-  { id: 'private-chat', label: 'Private Chat', icon: MessagesSquare },
-  { id: 'learning-resources', label: 'Resources', icon: FolderLock },
-  { id: 'my-profile', label: 'My Profile', icon: User },
+  { id: 'overview', label: 'Overview', group: 'Workspace', icon: LayoutDashboard },
+  { id: 'trading-desk', label: 'Trading Desk', group: 'Workspace', icon: CandlestickChart },
+  { id: 'live-classroom', label: 'Live Classroom', group: 'Workspace', icon: Radio },
+  { id: 'my-courses', label: 'My Courses', group: 'Curriculum', icon: BookOpen },
+  { id: 'lessons', label: 'Lessons', group: 'Curriculum', icon: FileText },
+  { id: 'learning-progress', label: 'Progress', group: 'Curriculum', icon: BarChart3 },
+  { id: 'learning-resources', label: 'Resources', group: 'Curriculum', icon: FolderLock },
+  { id: 'private-chat', label: 'Private Chat', group: 'Account', icon: MessagesSquare },
+  { id: 'my-profile', label: 'Account & Billing', group: 'Account', icon: User },
 ];
 
 function formatShortDate(iso: string | null | undefined): string {
@@ -142,6 +151,11 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
   const [isSendingChat, setIsSendingChat] = useState(false);
   const [failedDraft, setFailedDraft] = useState<string | null>(null);
 
+  // Portal Filtering State (Resources & Payment Ledger)
+  const [resourceCategoryFilter, setResourceCategoryFilter] = useState<string>('All');
+  const [resourceSearch, setResourceSearch] = useState<string>('');
+  const [paymentFilter, setPaymentFilter] = useState<'all' | 'verified' | 'pending' | 'action'>('all');
+
   const supabaseReady = isSupabaseConfigured;
 
   const loadWorkspace = useCallback(async () => {
@@ -171,11 +185,16 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
 
   useEffect(() => {
     if (!drawerOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setDrawerOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [drawerOpen]);
 
   useEffect(() => {
@@ -740,11 +759,54 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
       ? Math.round((completedLessonsCount / totalAccessibleLessons) * 100)
       : 0;
 
+  const learnerInitials = useMemo(() => {
+    const name = (profile?.fullName ?? 'Learner').trim();
+    const parts = name.split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'L';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }, [profile?.fullName]);
+
+  const resourceCategories = useMemo(() => {
+    const categories = Array.from(
+      new Set((snapshot?.resources ?? []).map((r) => r.category).filter(Boolean))
+    );
+    return ['All', ...categories];
+  }, [snapshot?.resources]);
+
+  const filteredResources = useMemo(() => {
+    const q = resourceSearch.trim().toLowerCase();
+    return (snapshot?.resources ?? []).filter((res) => {
+      const catMatch =
+        resourceCategoryFilter === 'All' || res.category === resourceCategoryFilter;
+      const searchMatch =
+        !q ||
+        res.title.toLowerCase().includes(q) ||
+        (res.description ?? '').toLowerCase().includes(q) ||
+        res.category.toLowerCase().includes(q);
+      return catMatch && searchMatch;
+    });
+  }, [snapshot?.resources, resourceCategoryFilter, resourceSearch]);
+
+  const filteredPaymentRecords = useMemo(() => {
+    return (snapshot?.paymentRecords ?? []).filter((p) => {
+      if (paymentFilter === 'all') return true;
+      if (paymentFilter === 'verified') return p.verification_status === 'verified';
+      if (paymentFilter === 'pending') return p.verification_status === 'pending';
+      return (
+        p.verification_status === 'rejected' ||
+        p.verification_status === 'failed' ||
+        p.verification_status === 'reversed' ||
+        p.review_flagged
+      );
+    });
+  }, [snapshot?.paymentRecords, paymentFilter]);
+
   return (
     <div className="bg-[#F6F8FB] text-[#030B1C]">
       {/* LMS Top Bar */}
       <div className="border-b border-[#07152B]/15 bg-[#030B1C] text-white">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -755,25 +817,46 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
               <Menu className="h-5 w-5" />
             </button>
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold tracking-[0.18em] text-[#F4BE2C] uppercase">
-                Learner Portal
+              <p className="text-[11px] font-semibold tracking-[0.18em] text-[#F4BE2C] uppercase whitespace-nowrap">
+                Client &amp; Learner Portal
               </p>
               <p className="truncate text-sm font-medium text-[#E2E8F0]">
                 Dashboard / {activeItem.label}
+                {activePackage ? ` · ${activePackage.name}` : ''}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <span className="hidden sm:inline text-xs text-[#B8C2D2]">
-              {profile?.fullName ?? 'Approved Learner'}
-            </span>
+            {unreadNotifications.length > 0 && (
+              <button
+                type="button"
+                onClick={() => handleSelectSection('overview')}
+                className="hidden sm:inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#F4BE2C]/40 bg-[#07152B] px-3 py-1.5 font-mono-tabular text-xs font-semibold text-[#F4BE2C] hover:border-[#F4BE2C] whitespace-nowrap cursor-pointer"
+                aria-label={`${unreadNotifications.length} unread account alerts`}
+              >
+                <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{unreadNotifications.length}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => handleSelectSection('trading-desk')}
+              className={`hidden md:inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                activeSection === 'trading-desk'
+                  ? 'border-[#F4BE2C] bg-[#F4BE2C] text-[#030B1C]'
+                  : 'border-white/15 bg-[#07152B] text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white'
+              }`}
+            >
+              <CandlestickChart className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Trading Desk</span>
+            </button>
             {supabaseReady && (
               <button
                 type="button"
                 onClick={() => void loadWorkspace()}
                 aria-label="Refresh learner workspace"
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#07152B] px-3 py-1.5 text-xs font-semibold text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white cursor-pointer"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#07152B] px-3 py-1.5 text-xs font-semibold text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white whitespace-nowrap cursor-pointer"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
@@ -785,7 +868,7 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
             <button
               type="button"
               onClick={() => void signOut().then(() => onNavigate('home'))}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-white/15 bg-[#07152B] px-3.5 py-1.5 text-xs font-semibold text-white hover:border-[#F4BE2C] hover:text-[#F4BE2C] whitespace-nowrap cursor-pointer"
+              className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-white/15 bg-[#07152B] px-3.5 py-1.5 text-xs font-semibold text-white hover:border-[#F4BE2C] hover:text-[#F4BE2C] whitespace-nowrap cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Sign Out</span>
@@ -799,29 +882,74 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
         {/* Desktop Sidebar */}
         <aside
           aria-label="Learner Navigation"
-          className="hidden w-[260px] shrink-0 border-r border-[#07152B]/12 bg-white p-4 lg:block"
+          className="hidden w-[264px] shrink-0 flex-col justify-between border-r border-[#07152B]/12 bg-white p-4 lg:flex"
         >
-          <nav className="space-y-1">
-            {LEARNER_NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isActive = item.id === activeSection;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleSelectSection(item.id)}
-                  className={`flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left text-sm font-semibold transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-[#030B1C] text-[#F4BE2C]'
-                      : 'text-[#334155] hover:bg-[#F6F8FB] hover:text-[#030B1C]'
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
+          <div>
+            {/* Compact Client Identity Summary */}
+            <div className="mb-4 rounded-xl border border-[#07152B]/12 bg-[#F8FAFC] p-3.5">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#030B1C] font-display text-sm font-bold text-[#F4BE2C]">
+                  {learnerInitials}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#030B1C]">
+                    {profile?.fullName ?? 'Approved Learner'}
+                  </p>
+                  <p className="truncate text-xs text-[#64748B]">
+                    {activePackage?.name ?? 'Member Account'}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <nav className="space-y-4">
+              {(['Workspace', 'Curriculum', 'Account'] as const).map((group) => (
+                <div key={group} className="space-y-1">
+                  <p className="px-3 text-[10px] font-bold tracking-[0.16em] text-[#64748B] uppercase">
+                    {group}
+                  </p>
+                  {LEARNER_NAV_ITEMS.filter((item) => item.group === group).map((item) => {
+                    const Icon = item.icon;
+                    const isActive = item.id === activeSection;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectSection(item.id)}
+                        className={`flex min-h-[42px] w-full items-center gap-3 rounded-lg px-3.5 py-2 text-left text-sm font-semibold transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-[#030B1C] text-[#F4BE2C]'
+                            : 'text-[#334155] hover:bg-[#F6F8FB] hover:text-[#030B1C]'
+                        }`}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </nav>
+          </div>
+
+          <div className="mt-6 space-y-1 border-t border-[#07152B]/10 pt-4">
+            <button
+              type="button"
+              onClick={() => onNavigate('courses')}
+              className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-xs font-semibold text-[#475569] hover:bg-[#F6F8FB] hover:text-[#030B1C] cursor-pointer"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-[#D99B13]" aria-hidden="true" />
+              <span>Public Course Catalog</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('contact')}
+              className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-xs font-semibold text-[#475569] hover:bg-[#F6F8FB] hover:text-[#030B1C] cursor-pointer"
+            >
+              <LifeBuoy className="h-3.5 w-3.5 text-[#D99B13]" aria-hidden="true" />
+              <span>Support Desk</span>
+            </button>
+          </div>
         </aside>
 
         {/* Mobile Drawer */}
@@ -831,43 +959,64 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
             onClick={() => setDrawerOpen(false)}
           >
             <div
-              className="flex h-full w-72 max-w-[85vw] flex-col border-r border-[#F4BE2C]/30 bg-[#030B1C] p-4 text-white"
+              className="flex h-full w-72 max-w-[85vw] flex-col justify-between border-r border-[#F4BE2C]/30 bg-[#030B1C] p-4 text-white"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                <span className="text-xs font-semibold tracking-[0.18em] text-[#F4BE2C] uppercase">
-                  Learner Menu
-                </span>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                  <div className="min-w-0">
+                    <span className="text-xs font-semibold tracking-[0.18em] text-[#F4BE2C] uppercase">
+                      Learner Portal
+                    </span>
+                    <p className="truncate text-xs text-[#CBD5E1]">
+                      {profile?.fullName ?? 'Member'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(false)}
+                    aria-label="Close learner menu"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/15 text-white cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <nav className="mt-4 space-y-1.5">
+                  {LEARNER_NAV_ITEMS.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = item.id === activeSection;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectSection(item.id)}
+                        className={`flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left text-sm font-semibold cursor-pointer ${
+                          isActive
+                            ? 'bg-[#F4BE2C] text-[#030B1C]'
+                            : 'text-[#E2E8F0] hover:bg-[#07152B]'
+                        }`}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+              </div>
+
+              <div className="mt-4 border-t border-white/10 pt-3 space-y-1.5">
                 <button
                   type="button"
-                  onClick={() => setDrawerOpen(false)}
-                  aria-label="Close learner menu"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 text-white cursor-pointer"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    onNavigate('contact');
+                  }}
+                  className="flex min-h-[42px] w-full items-center gap-2.5 rounded-lg border border-white/15 bg-[#07152B] px-3.5 py-2 text-xs font-semibold text-[#CBD5E1] cursor-pointer"
                 >
-                  <X className="h-4 w-4" />
+                  <LifeBuoy className="h-4 w-4 text-[#F4BE2C]" aria-hidden="true" />
+                  <span>Contact Support</span>
                 </button>
               </div>
-              <nav className="mt-4 space-y-1.5 overflow-y-auto">
-                {LEARNER_NAV_ITEMS.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = item.id === activeSection;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handleSelectSection(item.id)}
-                      className={`flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left text-sm font-semibold cursor-pointer ${
-                        isActive
-                          ? 'bg-[#F4BE2C] text-[#030B1C]'
-                          : 'text-[#E2E8F0] hover:bg-[#07152B]'
-                      }`}
-                    >
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
-              </nav>
             </div>
           </div>
         )}
@@ -976,13 +1125,23 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
           {/* OVERVIEW */}
           {activeSection === 'overview' && (
             <div className="space-y-6">
-              <div>
-                <h1 className="font-display text-2xl font-bold text-[#030B1C] sm:text-3xl">
-                  Dashboard Overview
-                </h1>
-                <p className="mt-1 text-sm text-[#475569]">
-                  Review live charts, join your cohort chat, and continue your lessons.
-                </p>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <h1 className="font-display text-2xl font-bold text-[#030B1C] sm:text-3xl">
+                    Dashboard Overview
+                  </h1>
+                  <p className="mt-1 text-sm text-[#475569]">
+                    Monitor live sessions, study modules, and cohort chat from one workspace.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSelectSection('trading-desk')}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-2 self-start rounded-lg bg-[#030B1C] px-4 py-2 text-xs font-bold text-[#F4BE2C] hover:bg-[#0B1B36] whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <CandlestickChart className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Open Trading Desk</span>
+                </button>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -991,7 +1150,10 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                   <p className="mt-2 font-mono-tabular text-lg font-bold text-[#030B1C] capitalize">
                     {profile?.approvalStatus ?? 'Approved'}
                   </p>
-                  <p className="mt-1 text-xs text-[#D99B13]">Verified member</p>
+                  <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Verified member</span>
+                  </p>
                 </div>
 
                 <div className="rounded-xl border border-[#07152B]/12 bg-white p-5">
@@ -1012,28 +1174,105 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                 </div>
 
                 <div className="rounded-xl border border-[#07152B]/12 bg-white p-5">
-                  <p className="text-xs font-medium text-[#64748B]">Lessons Completed</p>
+                  <div className="flex items-center justify-between text-xs font-medium text-[#64748B]">
+                    <span>Lessons Completed</span>
+                    <span className="font-mono-tabular font-semibold text-[#D99B13]">
+                      {completionPct}%
+                    </span>
+                  </div>
                   <p className="mt-2 font-mono-tabular text-lg font-bold text-[#030B1C]">
                     {completedLessonsCount} / {totalAccessibleLessons}
                   </p>
-                  <p className="mt-1 text-xs text-[#D99B13]">
-                    {completionPct}% completed
-                  </p>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#07152B]/10">
+                    <div
+                      className="h-full bg-[#F4BE2C] transition-all"
+                      style={{ width: `${completionPct}%` }}
+                    />
+                  </div>
                 </div>
 
                 <div className="rounded-xl border border-[#07152B]/12 bg-white p-5">
-                  <p className="text-xs font-medium text-[#64748B]">Chat Room</p>
+                  <p className="text-xs font-medium text-[#64748B]">Cohort Channel</p>
                   <p className="mt-2 truncate font-display text-lg font-bold text-[#030B1C]">
                     {selectedRoom?.name ?? 'Locked'}
                   </p>
                   <p className="mt-1 text-xs text-[#475569]">
                     {selectedRoom
                       ? selectedRoom.is_locked
-                        ? 'Read-only'
-                        : 'Live channel'
-                      : 'Not assigned'}
+                        ? 'Read-only mode'
+                        : 'Active tier discussion'
+                      : 'Assigned on package activation'}
                   </p>
                 </div>
+              </div>
+
+              {/* Quick Portal Action Strip */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <button
+                  type="button"
+                  onClick={() => handleSelectSection('trading-desk')}
+                  className="rounded-xl border border-[#07152B]/15 bg-[#030B1C] p-5 text-left text-white transition-colors hover:border-[#F4BE2C] cursor-pointer"
+                >
+                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#F4BE2C] uppercase">
+                    <CandlestickChart className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Charts &amp; Sizing</span>
+                  </p>
+                  <p className="mt-1 font-display text-lg font-bold text-white">
+                    Trading Desk
+                  </p>
+                  <p className="mt-1 text-xs text-[#94A3B8]">
+                    Position lot sizer, demo study journal &amp; expectancy simulator.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectSection('live-classroom')}
+                  className="rounded-xl border border-[#07152B]/12 bg-white p-5 text-left transition-colors hover:border-[#D99B13] cursor-pointer"
+                >
+                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#D99B13] uppercase">
+                    <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Live Classes</span>
+                  </p>
+                  <p className="mt-1 font-display text-lg font-bold text-[#030B1C]">
+                    Open Live Classroom
+                  </p>
+                  <p className="mt-1 text-xs text-[#475569]">
+                    Join scheduled teaching, screen shares, and live Q&amp;A.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectSection('lessons')}
+                  className="rounded-xl border border-[#07152B]/12 bg-white p-5 text-left transition-colors hover:border-[#D99B13] cursor-pointer"
+                >
+                  <p className="text-xs font-semibold tracking-wider text-[#D99B13] uppercase">
+                    Study Workspace
+                  </p>
+                  <p className="mt-1 font-display text-lg font-bold text-[#030B1C]">
+                    Open Lessons ({totalAccessibleLessons})
+                  </p>
+                  <p className="mt-1 text-xs text-[#475569]">
+                    Work through unlocked modules and record lesson completion.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectSection('my-courses')}
+                  className="rounded-xl border border-[#07152B]/12 bg-white p-5 text-left transition-colors hover:border-[#D99B13] cursor-pointer"
+                >
+                  <p className="text-xs font-semibold tracking-wider text-[#D99B13] uppercase">
+                    Membership &amp; Billing
+                  </p>
+                  <p className="mt-1 font-display text-lg font-bold text-[#030B1C]">
+                    Courses &amp; Upgrades
+                  </p>
+                  <p className="mt-1 text-xs text-[#475569]">
+                    Manage active tier or upgrade via MTN / Airtel Mobile Money.
+                  </p>
+                </button>
               </div>
 
               {/* Embedded Live TradingView + Single-Package Chat Workspace */}
@@ -1061,58 +1300,15 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                   }
                 }}
               />
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <button
-                  type="button"
-                  onClick={() => handleSelectSection('live-classroom')}
-                  className="rounded-xl border border-[#07152B]/15 bg-[#030B1C] p-5 text-left text-white transition-colors hover:border-[#F4BE2C] cursor-pointer"
-                >
-                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#F4BE2C] uppercase">
-                    <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Live Classes</span>
-                  </p>
-                  <p className="mt-1 font-display text-lg font-bold text-white">
-                    Open Live Classroom
-                  </p>
-                  <p className="mt-1 text-xs text-[#94A3B8]">
-                    Join live video teaching, screen shares, and Q&amp;A for your active package.
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleSelectSection('my-courses')}
-                  className="rounded-xl border border-[#07152B]/12 bg-white p-5 text-left transition-colors hover:border-[#D99B13] cursor-pointer"
-                >
-                  <p className="text-xs font-semibold tracking-wider text-[#D99B13] uppercase">
-                    Courses &amp; Upgrades
-                  </p>
-                  <p className="mt-1 font-display text-lg font-bold text-[#030B1C]">
-                    View My Courses
-                  </p>
-                  <p className="mt-1 text-xs text-[#475569]">
-                    Review your active package or upgrade via MTN or Airtel Mobile Money.
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleSelectSection('lessons')}
-                  className="rounded-xl border border-[#07152B]/12 bg-white p-5 text-left transition-colors hover:border-[#D99B13] cursor-pointer"
-                >
-                  <p className="text-xs font-semibold tracking-wider text-[#D99B13] uppercase">
-                    Study Workspace
-                  </p>
-                  <p className="mt-1 font-display text-lg font-bold text-[#030B1C]">
-                    Open Lessons ({totalAccessibleLessons})
-                  </p>
-                  <p className="mt-1 text-xs text-[#475569]">
-                    Study modules, preview lessons, and course resources.
-                  </p>
-                </button>
-              </div>
             </div>
+          )}
+
+          {/* TRADING DESK (TERMINAL, LOT CALCULATOR, DEMO JOURNAL, EXPECTANCY LAB) */}
+          {activeSection === 'trading-desk' && (
+            <LearnerTradingDesk
+              userId={profile?.id ?? ''}
+              activePackageName={activePackage?.name ?? null}
+            />
           )}
 
           {/* LIVE CLASSROOM (JITSI MEET + PACKAGE ISOLATION) */}
@@ -1141,7 +1337,14 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                 </div>
 
                 {isLoading && !snapshot ? (
-                  <p className="text-sm text-[#64748B]">Loading your courses...</p>
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+                    {[1, 2, 3].map((slot) => (
+                      <div
+                        key={slot}
+                        className="h-56 animate-pulse rounded-xl border border-[#07152B]/10 bg-[#F8FAFC] p-5"
+                      />
+                    ))}
+                  </div>
                 ) : activeMemberships.length === 0 && authorizedCourses.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-[#07152B]/25 bg-[#F8FAFC] p-6 text-center text-sm text-[#64748B]">
                     No active courses assigned yet. Select a tier below or contact an administrator.
@@ -1576,6 +1779,43 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                             )}
                           </div>
                         )}
+
+                        {lessonsForSelectedCourse.length > 1 && (() => {
+                          const currentIdx = lessonsForSelectedCourse.findIndex(
+                            (l) => l.id === selectedLesson.id
+                          );
+                          const prevLesson =
+                            currentIdx > 0 ? lessonsForSelectedCourse[currentIdx - 1] : null;
+                          const nextLesson =
+                            currentIdx >= 0 && currentIdx < lessonsForSelectedCourse.length - 1
+                              ? lessonsForSelectedCourse[currentIdx + 1]
+                              : null;
+                          return (
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4">
+                              <button
+                                type="button"
+                                disabled={!prevLesson}
+                                onClick={() => prevLesson && setSelectedLessonId(prevLesson.id)}
+                                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#07152B] px-3.5 py-1.5 text-xs font-semibold text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white disabled:opacity-40 cursor-pointer"
+                              >
+                                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Previous Lesson</span>
+                              </button>
+                              <span className="font-mono-tabular text-[11px] text-[#94A3B8]">
+                                Lesson {currentIdx + 1} of {lessonsForSelectedCourse.length}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={!nextLesson}
+                                onClick={() => nextLesson && setSelectedLessonId(nextLesson.id)}
+                                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#07152B] px-3.5 py-1.5 text-xs font-semibold text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white disabled:opacity-40 cursor-pointer"
+                              >
+                                <span>Next Lesson</span>
+                                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
+                          );
+                        })()}
                       </>
                     )}
                   </div>
@@ -1761,34 +2001,78 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
           {/* LEARNING RESOURCES */}
           {activeSection === 'learning-resources' && (
             <div className="rounded-2xl border border-[#07152B]/12 bg-white p-6 sm:p-8 space-y-5">
-              <div>
-                <h1 className="font-display text-2xl font-bold text-[#030B1C]">
-                  Learning Resources
-                </h1>
-                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#475569]">
-                  Workbooks, chart templates, and study guides for your active courses.
-                </p>
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+                <div>
+                  <h1 className="font-display text-2xl font-bold text-[#030B1C]">
+                    Learning Resources
+                  </h1>
+                  <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#475569]">
+                    Workbooks, chart templates, and study guides for your active courses.
+                  </p>
+                </div>
+
+                {(snapshot?.resources ?? []).length > 0 && (
+                  <div className="relative w-full lg:w-64">
+                    <Search
+                      className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      value={resourceSearch}
+                      onChange={(e) => setResourceSearch(e.target.value)}
+                      placeholder="Filter study resources..."
+                      aria-label="Filter study resources"
+                      className="h-10 w-full rounded-lg border border-[#07152B]/15 bg-[#F8FAFC] pr-3 pl-8 text-xs text-[#030B1C] placeholder:text-[#64748B] focus:border-[#D99B13] focus:outline-none"
+                    />
+                  </div>
+                )}
               </div>
+
+              {resourceCategories.length > 1 && (snapshot?.resources ?? []).length > 0 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                  {resourceCategories.map((cat) => {
+                    const active = cat === resourceCategoryFilter;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setResourceCategoryFilter(cat)}
+                        className={`min-h-[34px] rounded-lg px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          active
+                            ? 'bg-[#030B1C] text-[#F4BE2C]'
+                            : 'border border-[#07152B]/12 bg-[#F8FAFC] text-[#475569] hover:text-[#030B1C]'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {(snapshot?.resources ?? []).length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[#07152B]/25 bg-[#F8FAFC] p-6 text-center text-sm text-[#64748B]">
                   No resources available for your active membership yet.
                 </div>
+              ) : filteredResources.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[#07152B]/25 bg-[#F8FAFC] p-6 text-center text-sm text-[#64748B]">
+                  No resources matched your filter. Try clearing the search query.
+                </div>
               ) : (
                 <div className="divide-y divide-[#07152B]/10 rounded-xl border border-[#07152B]/12">
-                  {(snapshot?.resources ?? []).map((res) => (
+                  {filteredResources.map((res) => (
                     <div
                       key={res.id}
                       className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-sm text-[#030B1C]">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
+                          <span className="text-sm font-semibold text-[#030B1C]">
                             {res.title}
                           </span>
-                          <span className="rounded bg-[#F8FAFC] border border-[#07152B]/15 px-2 py-0.5 text-[11px] font-medium text-[#475569]">
-                            {res.category}
-                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-medium text-[#D99B13]">{res.category}</span>
                         </div>
                         {res.description && (
                           <p className="text-xs text-[#475569]">{res.description}</p>
@@ -1797,7 +2081,7 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                       <button
                         type="button"
                         onClick={() => void handleOpenResource(res)}
-                        className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg bg-[#030B1C] px-3.5 py-1.5 text-xs font-bold text-[#F4BE2C] hover:bg-[#0B1B36] cursor-pointer"
+                        className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg bg-[#030B1C] px-3.5 py-1.5 text-xs font-bold text-[#F4BE2C] hover:bg-[#0B1B36] cursor-pointer"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                         <span>Open Resource</span>
@@ -1808,17 +2092,45 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
               )}
 
               <p className="font-mono-tabular text-xs text-[#64748B]">
-                Protected downloads ({SUPABASE_INTEGRATION_CONTRACTS.storageBuckets.memberResources})
+                Protected library ({SUPABASE_INTEGRATION_CONTRACTS.storageBuckets.memberResources})
               </p>
             </div>
           )}
 
-          {/* MY PROFILE */}
+          {/* ACCOUNT, COMPLIANCE & BILLING PORTAL */}
           {activeSection === 'my-profile' && (
             <div className="space-y-5">
               <div className="rounded-2xl border border-[#07152B]/12 bg-white p-6 sm:p-8">
-                <h1 className="font-display text-2xl font-bold text-[#030B1C]">My Profile</h1>
-                <dl className="mt-5 grid grid-cols-1 gap-4 border-t border-[#07152B]/10 pt-5 sm:grid-cols-2">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h1 className="font-display text-2xl font-bold text-[#030B1C]">
+                      Account &amp; Billing Portal
+                    </h1>
+                    <p className="mt-1 text-sm text-[#475569]">
+                      Verified identity details, membership compliance, and Mobile Money ledger.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('risk-disclosure')}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#07152B]/15 bg-[#F8FAFC] px-3.5 py-1.5 text-xs font-semibold text-[#030B1C] hover:border-[#D99B13] cursor-pointer"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5 text-[#D99B13]" aria-hidden="true" />
+                      <span>Risk Policy</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('contact')}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#030B1C] px-3.5 py-1.5 text-xs font-bold text-[#F4BE2C] hover:bg-[#0B1B36] cursor-pointer"
+                    >
+                      <LifeBuoy className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Support Desk</span>
+                    </button>
+                  </div>
+                </div>
+
+                <dl className="mt-6 grid grid-cols-1 gap-4 border-t border-[#07152B]/10 pt-5 sm:grid-cols-2 lg:grid-cols-4">
                   <div>
                     <dt className="text-xs font-semibold tracking-wider text-[#64748B] uppercase">
                       Full Name
@@ -1837,18 +2149,18 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                   </div>
                   <div>
                     <dt className="text-xs font-semibold tracking-wider text-[#64748B] uppercase">
-                      Account Role
+                      Active Membership
                     </dt>
-                    <dd className="mt-1 font-mono-tabular text-sm font-semibold text-[#030B1C] capitalize">
-                      {profile?.role ?? 'learner'}
+                    <dd className="mt-1 text-sm font-semibold text-[#030B1C]">
+                      {activePackage?.name ?? 'None assigned'}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-xs font-semibold tracking-wider text-[#64748B] uppercase">
-                      Approval Status
+                      Verification State
                     </dt>
-                    <dd className="mt-1 font-mono-tabular text-sm font-semibold text-[#D99B13] capitalize">
-                      {profile?.approvalStatus ?? 'approved'}
+                    <dd className="mt-1 font-mono-tabular text-sm font-semibold text-emerald-700 capitalize">
+                      {profile?.approvalStatus ?? 'approved'} · {profile?.role ?? 'learner'}
                     </dd>
                   </div>
                 </dl>
@@ -1856,122 +2168,158 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
 
               {snapshot && snapshot.paymentRecords.length > 0 && (
                 <div className="rounded-2xl border border-[#07152B]/12 bg-white p-6 sm:p-8 space-y-4">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#030B1C]">
-                    <CreditCard className="h-4 w-4 text-[#D99B13]" />
-                    <span>My Payment Records</span>
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-2 text-sm font-bold text-[#030B1C]">
+                      <CreditCard className="h-4 w-4 text-[#D99B13]" />
+                      <span>Payment &amp; Billing Ledger ({snapshot.paymentRecords.length})</span>
+                    </div>
+
+                    <div className="flex items-center gap-1 overflow-x-auto">
+                      {(
+                        [
+                          { id: 'all', label: 'All' },
+                          { id: 'verified', label: 'Verified' },
+                          { id: 'pending', label: 'Pending' },
+                          { id: 'action', label: 'Action Needed' },
+                        ] as const
+                      ).map((tab) => {
+                        const active = paymentFilter === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setPaymentFilter(tab.id)}
+                            className={`min-h-[32px] rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              active
+                                ? 'bg-[#030B1C] text-[#F4BE2C]'
+                                : 'border border-[#07152B]/12 bg-[#F8FAFC] text-[#475569] hover:text-[#030B1C]'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="divide-y divide-[#07152B]/10 border-t border-b border-[#07152B]/10">
-                    {snapshot.paymentRecords.map((p) => {
-                      const pkg = packageById.get(p.package_id);
-                      const isPending = p.verification_status === 'pending';
-                      const isRetryable =
-                        p.verification_status === 'rejected' ||
-                        p.verification_status === 'failed' ||
-                        p.verification_status === 'reversed';
-                      const isLworx = p.provider === 'lworxpay';
-                      return (
-                        <div
-                          key={p.id}
-                          className="flex flex-col gap-2 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
-                        >
-                          <div className="space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="font-semibold text-[#030B1C]">
-                                {pkg?.name ?? 'Course Package'} ·{' '}
-                                <span className="font-mono-tabular">
-                                  {formatPackagePriceUgx(p.amount_ugx)}
+
+                  {filteredPaymentRecords.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-[#07152B]/20 bg-[#F8FAFC] p-6 text-center text-xs text-[#64748B]">
+                      No payment submissions match this filter.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#07152B]/10 border-t border-b border-[#07152B]/10">
+                      {filteredPaymentRecords.map((p) => {
+                        const pkg = packageById.get(p.package_id);
+                        const isPending = p.verification_status === 'pending';
+                        const isRetryable =
+                          p.verification_status === 'rejected' ||
+                          p.verification_status === 'failed' ||
+                          p.verification_status === 'reversed';
+                        const isLworx = p.provider === 'lworxpay';
+                        return (
+                          <div
+                            key={p.id}
+                            className="flex flex-col gap-2 py-3.5 text-xs sm:flex-row sm:items-center sm:justify-between"
+                          >
+                            <div className="space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="font-semibold text-[#030B1C]">
+                                  {pkg?.name ?? 'Course Package'} ·{' '}
+                                  <span className="font-mono-tabular">
+                                    {formatPackagePriceUgx(p.amount_ugx)}
+                                  </span>
+                                </p>
+                                <span className="text-[11px] font-medium text-[#64748B]">
+                                  · {formatPaymentProviderLabel(p.provider)}
                                 </span>
+                              </div>
+                              <p className="font-mono-tabular text-[#64748B]">
+                                {isLworx
+                                  ? `Ref: ${p.merchant_reference || p.lworxpay_reference || p.external_reference}`
+                                  : `TX ID: ${p.external_reference}${
+                                      p.merchant_reference ? ` · Ref: ${p.merchant_reference}` : ''
+                                    }`}{' '}
+                                · {formatPaymentMethodLabel(p.payment_method)} ·{' '}
+                                {p.paid_at
+                                  ? `Paid ${formatShortDate(p.paid_at)}`
+                                  : `Submitted ${formatShortDate(p.created_at)}`}
                               </p>
-                              <span className="rounded border border-[#07152B]/15 bg-[#F8FAFC] px-2 py-0.5 text-[10px] font-semibold text-[#475569]">
-                                {formatPaymentProviderLabel(p.provider)}
-                              </span>
+                              {p.review_flagged && p.flagged_reason && (
+                                <p className="text-[11px] text-orange-800">
+                                  Flagged for review: {p.flagged_reason}
+                                </p>
+                              )}
+                              {(p.rejection_reason || p.failure_reason) && (
+                                <p className="text-[11px] text-red-700">
+                                  {p.rejection_reason || p.failure_reason}
+                                </p>
+                              )}
                             </div>
-                            <p className="font-mono-tabular text-[#64748B]">
-                              {isLworx
-                                ? `Ref: ${p.merchant_reference || p.lworxpay_reference || p.external_reference}`
-                                : `TX ID: ${p.external_reference}${
-                                    p.merchant_reference ? ` · Ref: ${p.merchant_reference}` : ''
-                                  }`}{' '}
-                              · {formatPaymentMethodLabel(p.payment_method)} ·{' '}
-                              {p.paid_at
-                                ? `Paid ${formatShortDate(p.paid_at)}`
-                                : `Submitted ${formatShortDate(p.created_at)}`}
-                            </p>
-                            {p.review_flagged && p.flagged_reason && (
-                              <p className="text-[11px] text-orange-800">
-                                Flagged for review: {p.flagged_reason}
-                              </p>
-                            )}
-                            {(p.rejection_reason || p.failure_reason) && (
-                              <p className="text-[11px] text-red-700">
-                                {p.rejection_reason || p.failure_reason}
-                              </p>
-                            )}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            {isPending && pkg && (
-                              <>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {isPending && pkg && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setManualInspectPayment(p);
+                                      setManualPayPkg(pkg);
+                                    }}
+                                    className="rounded-lg border border-[#030B1C]/20 bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-[#030B1C] hover:border-[#D99B13] cursor-pointer"
+                                  >
+                                    {isLworx ? 'Check Status' : 'Inspect'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isCancellingPaymentId === p.id}
+                                    onClick={() =>
+                                      void handleCancelPendingPayment(
+                                        p.id,
+                                        pkg.name ?? 'Course Package'
+                                      )
+                                    }
+                                    className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {isCancellingPaymentId === p.id ? 'Cancelling...' : 'Cancel'}
+                                  </button>
+                                </>
+                              )}
+                              {isRetryable && pkg && (
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setManualInspectPayment(p);
+                                    setManualInspectPayment(p.provider === 'lworxpay' ? null : p);
                                     setManualPayPkg(pkg);
                                   }}
                                   className="rounded-lg border border-[#030B1C]/20 bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-[#030B1C] hover:border-[#D99B13] cursor-pointer"
                                 >
-                                  {isLworx ? 'Check Status' : 'Inspect'}
+                                  {isLworx ? 'Retry Payment' : 'Resubmit'}
                                 </button>
-                                <button
-                                  type="button"
-                                  disabled={isCancellingPaymentId === p.id}
-                                  onClick={() =>
-                                    void handleCancelPendingPayment(
-                                      p.id,
-                                      pkg.name ?? 'Course Package'
-                                    )
-                                  }
-                                  className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
-                                >
-                                  {isCancellingPaymentId === p.id ? 'Cancelling...' : 'Cancel'}
-                                </button>
-                              </>
-                            )}
-                            {isRetryable && pkg && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setManualInspectPayment(p.provider === 'lworxpay' ? null : p);
-                                  setManualPayPkg(pkg);
-                                }}
-                                className="rounded-lg border border-[#030B1C]/20 bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-[#030B1C] hover:border-[#D99B13] cursor-pointer"
+                              )}
+                              <span
+                                className={`font-mono-tabular font-semibold uppercase ${
+                                  p.verification_status === 'verified'
+                                    ? 'text-emerald-700'
+                                    : p.verification_status === 'failed' ||
+                                        p.verification_status === 'rejected' ||
+                                        p.verification_status === 'reversed'
+                                      ? 'text-red-700'
+                                      : p.verification_status === 'cancelled'
+                                        ? 'text-[#64748B]'
+                                        : p.review_flagged
+                                          ? 'text-orange-700'
+                                          : 'text-[#D99B13]'
+                                }`}
                               >
-                                {isLworx ? 'Retry Payment' : 'Resubmit'}
-                              </button>
-                            )}
-                            <span
-                              className={`font-mono-tabular font-semibold uppercase ${
-                                p.verification_status === 'verified'
-                                  ? 'text-emerald-700'
-                                  : p.verification_status === 'failed' ||
-                                      p.verification_status === 'rejected' ||
-                                      p.verification_status === 'reversed'
-                                    ? 'text-red-700'
-                                    : p.verification_status === 'cancelled'
-                                      ? 'text-[#64748B]'
-                                      : p.review_flagged
-                                        ? 'text-orange-700'
-                                        : 'text-[#D99B13]'
-                              }`}
-                            >
-                              {p.review_flagged && isPending
-                                ? 'flagged'
-                                : p.verification_status}
-                            </span>
+                                {p.review_flagged && isPending
+                                  ? 'flagged'
+                                  : p.verification_status}
+                              </span>
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

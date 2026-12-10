@@ -91,20 +91,21 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
       {/* Active Package & Room Status Strip */}
       <div className="flex flex-col gap-3 rounded-2xl border border-[#F4BE2C]/30 bg-[#030B1C] px-5 py-4 text-white sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="text-[11px] font-semibold tracking-[0.16em] text-[#F4BE2C] uppercase">
               Live Desk
             </span>
+            <span aria-hidden="true" className="text-white/30">·</span>
             {activePackage ? (
-              <span className="inline-flex items-center gap-1 rounded border border-emerald-400/40 bg-emerald-950/60 px-2 py-0.5 text-[11px] font-semibold text-emerald-200">
-                <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>
                   {activePackage.name} ({formatPackagePriceUgx(activePackage.price_ugx)})
                 </span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-950/50 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
-                <Lock className="h-3 w-3" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 font-semibold text-amber-200">
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>No Active Package</span>
               </span>
             )}
@@ -116,9 +117,9 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0 text-xs">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0 text-xs">
           {activeMembership && (
-            <span className="rounded-lg border border-white/15 bg-[#07152B] px-2.5 py-1 font-mono-tabular text-[11px] text-[#CBD5E1] capitalize">
+            <span className="font-mono-tabular text-[11px] font-semibold text-[#CBD5E1] capitalize">
               Status: {activeMembership.status}
             </span>
           )}
@@ -185,12 +186,12 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
 
               {selectedRoom && (
                 <span
-                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
+                  className={`shrink-0 font-mono-tabular text-[11px] font-bold uppercase ${
                     isRoomLocked
-                      ? 'bg-amber-950/70 text-amber-200 ring-1 ring-amber-400/35'
+                      ? 'text-amber-300'
                       : isRoomInactive
-                        ? 'bg-red-950/70 text-red-200 ring-1 ring-red-400/35'
-                        : 'bg-[#00A884]/20 text-[#00A884] ring-1 ring-[#00A884]/35'
+                        ? 'text-red-300'
+                        : 'text-[#00A884]'
                   }`}
                 >
                   {isRoomLocked ? 'Locked' : isRoomInactive ? 'Inactive' : 'Live'}
@@ -200,7 +201,7 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
 
             {/* Room selector tabs if more than 1 authorized room exists */}
             {chatRooms.length > 1 && (
-              <div className="flex flex-wrap gap-1.5 border-t border-white/10 pt-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto border-t border-white/10 pt-2">
                 {chatRooms.map((room) => {
                   const isSel = room.id === selectedRoomId;
                   return (
@@ -208,7 +209,7 @@ export const LearnerLiveTradingChatWorkspace: React.FC<
                       key={room.id}
                       type="button"
                       onClick={() => onSelectRoom(room.id)}
-                      className={`inline-flex min-h-[28px] items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                      className={`inline-flex min-h-[30px] items-center gap-1 rounded-lg px-3 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         isSel
                           ? 'bg-[#00A884] text-[#0B141A]'
                           : 'border border-white/10 bg-[#2A3942] text-[#E9EDEF] hover:border-[#00A884]/60'

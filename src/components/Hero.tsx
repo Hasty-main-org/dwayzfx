@@ -127,24 +127,28 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
             transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
             className="flex flex-col justify-center lg:col-span-7"
           >
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-5 sm:gap-6">
               {!logoError ? (
                 <img
                   src={ASSETS.logo}
                   alt="DWAYZ Forex Academy logo"
+                  width={128}
+                  height={128}
+                  decoding="async"
+                  fetchPriority="high"
                   onError={() => setLogoError(true)}
-                  className="h-14 w-14 rounded-xl border border-[#F4BE2C]/45 bg-black object-cover shadow-lg shrink-0 sm:h-16 sm:w-16"
+                  className="h-24 w-24 sm:h-28 sm:w-28 lg:h-32 lg:w-32 rounded-2xl border-2 border-[#F4BE2C]/65 bg-black object-cover shrink-0 shadow-[0_26px_58px_-10px_rgba(244,190,44,0.42),0_18px_36px_-6px_rgba(0,0,0,0.92)]"
                 />
               ) : (
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[#F4BE2C]/60 bg-[#07152B] font-display text-2xl font-bold text-[#F4BE2C] sm:h-16 sm:w-16">
+                <div className="flex h-24 w-24 sm:h-28 sm:w-28 lg:h-32 lg:w-32 shrink-0 items-center justify-center rounded-2xl border-2 border-[#F4BE2C]/70 bg-[#07152B] font-display text-4xl font-bold text-[#F4BE2C] shadow-[0_26px_58px_-10px_rgba(244,190,44,0.42),0_18px_36px_-6px_rgba(0,0,0,0.92)]">
                   D
                 </div>
               )}
               <div className="min-w-0">
-                <p className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
+                <p className="font-display text-xl font-bold tracking-tight text-white sm:text-2xl lg:text-[26px]">
                   DWAYZ <span className="text-[#F4BE2C]">Forex Academy</span>
                 </p>
-                <p className="mt-0.5 text-xs font-semibold tracking-[0.18em] text-[#F4BE2C] uppercase">
+                <p className="mt-1 text-xs font-semibold tracking-[0.18em] text-[#F4BE2C] uppercase">
                   Uganda &amp; Online Cohort LMS · Education Only
                 </p>
               </div>

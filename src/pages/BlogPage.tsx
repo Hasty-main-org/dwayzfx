@@ -19,11 +19,16 @@ export const BlogPage: React.FC = () => {
 
   useEffect(() => {
     if (!activeArticle) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setActiveArticle(null);
     };
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [activeArticle]);
 
   const featuredArticle = BLOG_ARTICLES.find((a) => a.featured) ?? BLOG_ARTICLES[0];
@@ -66,6 +71,8 @@ export const BlogPage: React.FC = () => {
               <img
                 src={ASSETS.blogFeatured}
                 alt="Market analyst reviewing printed candlestick structure notes at a study desk"
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setFeaturedImgError(true)}
                 className="h-full min-h-[260px] w-full object-cover"

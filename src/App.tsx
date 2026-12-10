@@ -15,12 +15,17 @@ import { ProtectedRouteGate } from './components/ProtectedRouteGate';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
 import { HomeSections } from './components/HomeSections';
-import { TradingVisualGallerySection } from './components/TradingVisualGallerySection';
 import { Footer } from './components/Footer';
 import { CoursePreviewModal } from './components/CoursePreviewModal';
 import { FaqAssistant } from './components/FaqAssistant';
 import { DottedSpherePreloader } from './components/lifestyle/DottedSpherePreloader';
 import { applyPageSeo } from './lib/seo';
+
+const TradingVisualGallerySection = lazy(() =>
+  import('./components/TradingVisualGallerySection').then((m) => ({
+    default: m.TradingVisualGallerySection,
+  }))
+);
 
 const CoursesPage = lazy(() =>
   import('./pages/CoursesPage').then((m) => ({ default: m.CoursesPage }))
@@ -290,12 +295,18 @@ function AppShell() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="flex min-h-screen flex-col bg-[#030B1C] text-white">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-lg focus:bg-[#F4BE2C] focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-[#030B1C]"
+        >
+          Skip to main content
+        </a>
         <Header
           activePage={activePage}
           onNavigate={handleNavigate}
         />
 
-        <main className="flex-1">
+        <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
           <AnimatePresence mode="wait">
             <motion.div
               key={activePage}
@@ -308,7 +319,9 @@ function AppShell() {
                 <>
                   <Hero onNavigate={handleNavigate} />
                   <HomeSections onNavigate={handleNavigate} />
-                  <TradingVisualGallerySection />
+                  <Suspense fallback={null}>
+                    <TradingVisualGallerySection />
+                  </Suspense>
                 </>
               )}
 
