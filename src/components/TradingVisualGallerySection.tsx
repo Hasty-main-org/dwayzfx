@@ -145,11 +145,11 @@ export const TradingVisualGallerySection: React.FC = () => {
           </div>
         </div>
 
-        {/* Category Filter Tabs */}
+        {/* Category Filter Tabs (Horizontally scrollable on narrow mobile) */}
         <div
           role="tablist"
           aria-label="Filter visual study guides by topic"
-          className="mt-8 flex flex-wrap items-center gap-2"
+          className="mt-8 flex flex-nowrap items-center gap-2 overflow-x-auto pb-2 sm:flex-wrap sm:overflow-visible sm:pb-0"
         >
           {filterTabs.map((category) => {
             const isSelected = selectedCategory === category;
@@ -160,13 +160,13 @@ export const TradingVisualGallerySection: React.FC = () => {
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setSelectedCategory(category)}
-                className={`min-h-[40px] cursor-pointer rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+                className={`min-h-[42px] shrink-0 whitespace-nowrap cursor-pointer rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
                   isSelected
                     ? 'bg-[#030B1C] text-[#F4BE2C] shadow-sm'
                     : 'border border-[#07152B]/15 bg-white/90 text-[#1E293B] hover:border-[#D99B13] hover:text-[#030B1C]'
                 }`}
               >
-                {category} ({categoryCounts[category]})
+                {category} (<span className="font-mono-tabular">{categoryCounts[category]}</span>)
               </button>
             );
           })}
@@ -286,7 +286,7 @@ export const TradingVisualGallerySection: React.FC = () => {
                 type="button"
                 onClick={handleCloseModal}
                 aria-label="Close visual preview"
-                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#07152B]/15 bg-white text-[#030B1C] hover:border-[#D99B13]"
+                className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#07152B]/15 bg-white text-[#030B1C] hover:border-[#D99B13]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -326,7 +326,7 @@ export const TradingVisualGallerySection: React.FC = () => {
               <button
                 type="button"
                 onClick={handlePrev}
-                className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#07152B]/15 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#030B1C] hover:border-[#D99B13]"
+                className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#07152B]/15 bg-white px-4 py-2 text-xs font-semibold text-[#030B1C] hover:border-[#D99B13] whitespace-nowrap"
               >
                 <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                 <span>Previous</span>
@@ -334,7 +334,7 @@ export const TradingVisualGallerySection: React.FC = () => {
               <button
                 type="button"
                 onClick={handleNext}
-                className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#030B1C] px-3.5 py-1.5 text-xs font-semibold text-[#F4BE2C] hover:bg-[#07152B]"
+                className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#030B1C] px-4 py-2 text-xs font-semibold text-[#F4BE2C] hover:bg-[#07152B] whitespace-nowrap"
               >
                 <span>Next</span>
                 <ChevronRight className="h-4 w-4" aria-hidden="true" />

@@ -8,15 +8,16 @@
   --color-gold-500: #E5AC1A;
   --color-gold-600: #D99B13;
   --color-slate-muted: #B8C2D2;
-  --font-display: Calibri, "Times New Roman", "Comic Sans MS", sans-serif;
-  --font-sans: Calibri, "Times New Roman", "Comic Sans MS", sans-serif;
-  --font-mono: Calibri, "Times New Roman", "Comic Sans MS", sans-serif;
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    scroll-padding-top: 84px;
     background-color: #030B1C;
     color: #FFFFFF;
     overflow-x: clip;
@@ -26,6 +27,7 @@
     font-family: var(--font-sans);
     overflow-x: clip;
     min-width: 320px;
+    -webkit-font-smoothing: antialiased;
   }
 
   :focus-visible {
