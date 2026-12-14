@@ -53,7 +53,6 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
   const [submitState, setSubmitState] = useState<{
     ok: boolean;
     message: string;
-    requiresApproval?: boolean;
     requiresEmailVerification?: boolean;
   } | null>(null);
   const [resendMessage, setResendMessage] = useState<{
@@ -169,13 +168,13 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
               <div className="space-y-1.5">
                 <p className="text-xs font-semibold tracking-[0.18em] text-[#F4BE2C] uppercase">
                   {submitState.requiresEmailVerification
-                    ? 'Step 1: Verify Email · Step 2: Approval'
-                    : 'Pending Admin Approval'}
+                    ? 'Email Verification Required'
+                    : 'Account Ready'}
                 </p>
                 <h2 className="font-display text-2xl font-bold tracking-tight text-white">
                   {submitState.requiresEmailVerification
                     ? 'Check Your Email'
-                    : 'Registration Submitted'}
+                    : 'Free Course Unlocked'}
                 </h2>
                 <p className="text-sm leading-relaxed text-[#B8C2D2]">
                   {submitState.message}
@@ -184,11 +183,15 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
             </div>
 
             <div className="rounded-xl border border-white/10 bg-[#07152B]/80 p-4 text-xs leading-relaxed text-[#E2E8F0]">
-              <p className="font-semibold text-[#F4BE2C]">Approval Policy</p>
+              <p className="font-semibold text-[#F4BE2C]">
+                {submitState.requiresEmailVerification
+                  ? 'Free Course Access After Verification'
+                  : 'Active Tier · Free Course'}
+              </p>
               <p className="mt-1 text-[#B8C2D2]">
-                New accounts start with a{' '}
-                <span className="font-mono-tabular text-white">pending</span> status. Lessons,
-                resources, and member chat unlock once approved by an administrator.
+                {submitState.requiresEmailVerification
+                  ? 'Once you confirm your email address, sign in to access your Free Course lessons and General Community Chat immediately.'
+                  : 'Your account starts on the Free Course plan with orientation lessons and General Community Chat unlocked right away.'}
               </p>
             </div>
           </div>
@@ -234,10 +237,10 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
             ) : (
               <button
                 type="button"
-                onClick={() => onNavigate('pending-approval')}
+                onClick={() => onNavigate(activePortalPage)}
                 className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-7 py-3 text-sm font-bold text-[#030B1C] shadow-[0_12px_30px_-10px_rgba(244,190,44,0.5)] transition-colors hover:bg-[#D99B13] whitespace-nowrap cursor-pointer"
               >
-                <span>View Approval Status</span>
+                <span>Open Learner Portal</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
@@ -302,8 +305,8 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onNavigate }) => {
               Create Account
             </h2>
             <p className="max-w-lg text-sm leading-relaxed text-[#B8C2D2]">
-              Register below. Approved learners start in the Free Course track with structured
-              lessons and community access.
+              Register below to start immediately in the Free Course track with orientation
+              lessons and General Community Chat access.
             </p>
           </div>
 

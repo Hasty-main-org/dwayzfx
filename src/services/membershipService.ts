@@ -1,9 +1,8 @@
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseConfig';
 import {
-  extractMobileMoneySmsDetails,
+  getLearnerSafePaymentIssueSummary,
   inspectUgandaPhoneInput,
   ManualMobileMoneyNetwork,
-  normalizeManualTransactionId,
 } from '../lib/manualPaymentValidation';
 import {
   AdminChatMessageRow,
@@ -17,11 +16,7 @@ import {
 } from './adminService';
 
 export type { ManualMobileMoneyNetwork };
-export {
-  extractMobileMoneySmsDetails,
-  inspectUgandaPhoneInput,
-  normalizeManualTransactionId,
-};
+export { getLearnerSafePaymentIssueSummary, inspectUgandaPhoneInput };
 
 export type OfficialPackageCode = 'free_pool' | 'full_course' | 'psychological_course';
 
@@ -203,6 +198,9 @@ export interface PaymentRecordRow {
   rejected_at?: string | null;
   learner_note?: string;
   cancelled_at?: string | null;
+  fallback_triggered?: boolean;
+  fallback_triggered_at?: string | null;
+  fallback_source_payment_id?: string | null;
   payer_name: string;
   payer_phone: string;
   paid_at: string | null;
@@ -258,7 +256,7 @@ export interface SubmitManualPaymentResult {
   payment_record_id: string;
   upgrade_request_id: string;
   payment_reference: string;
-  transaction_id: string;
+  payer_phone: string;
   amount_ugx: number;
   currency: 'UGX';
   package_id: string;
@@ -267,6 +265,7 @@ export interface SubmitManualPaymentResult {
   payment_method: ManualMobileMoneyNetwork;
   merchant_account_name: string;
   verification_status: 'pending';
+  submitted_at?: string;
 }
 
 export interface UpgradeRequestRow {
@@ -430,7 +429,7 @@ function mapMembershipDbError(
     }
     if (msg.includes('uq_payment_records_manual_network_txid')) {
       return new Error(
-        'This Transaction ID has already been submitted or verified on the selected mobile money network.'
+        'This payment reference already exists on the selected mobile money network.'
       );
     }
     return new Error(`Duplicate record conflict: ${msg}`);
@@ -508,7 +507,7 @@ export async function fetchAdminMembershipSnapshot(): Promise<AdminMembershipLoa
     client
       .from('payment_records')
       .select(
-        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, lworxpay_reference, idempotency_key, provider_status, failure_reason, reversed_at, review_flagged, flagged_reason, flagged_by, flagged_at, rejection_reason, rejected_by, rejected_at, learner_note, cancelled_at, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, lworxpay_reference, idempotency_key, provider_status, failure_reason, reversed_at, review_flagged, flagged_reason, flagged_by, flagged_at, rejection_reason, rejected_by, rejected_at, learner_note, cancelled_at, fallback_triggered, fallback_triggered_at, fallback_source_payment_id, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
       )
       .order('created_at', { ascending: false }),
     client
@@ -822,18 +821,21 @@ export async function adminApproveManualPayment(input: {
   paymentRecordId: string;
   verificationNotes?: string;
   expiresAt?: string | null;
+  verifiedReference?: string;
 }): Promise<MemberMembershipRow> {
   const client = requireClient();
   const { data, error } = await client.rpc('admin_approve_manual_payment', {
     p_payment_record_id: input.paymentRecordId,
     p_verification_notes: input.verificationNotes?.trim() ?? '',
     p_expires_at: input.expiresAt ? new Date(input.expiresAt).toISOString() : null,
+    p_paid_at: null,
+    p_verified_reference: input.verifiedReference?.trim() || null,
   });
 
   if (error) {
     if (isMissingRpcError(error)) {
       throw new Error(
-        'Apply migrations 0009 and 0010 (0010_harden_manual_payments.sql) to approve manual mobile money payments.'
+        'Apply migration 0017_auto_approve_and_phone_manual_payments.sql to verify and approve manual mobile money payments.'
       );
     }
     throw mapMembershipDbError(error, 'Failed to verify and approve payment.');
@@ -1069,7 +1071,7 @@ export async function fetchLearnerPortalSnapshot(
     client
       .from('payment_records')
       .select(
-        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, lworxpay_reference, idempotency_key, provider_status, failure_reason, reversed_at, review_flagged, flagged_reason, flagged_by, flagged_at, rejection_reason, rejected_by, rejected_at, learner_note, cancelled_at, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+        'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, lworxpay_reference, idempotency_key, provider_status, failure_reason, reversed_at, review_flagged, flagged_reason, flagged_by, flagged_at, rejection_reason, rejected_by, rejected_at, learner_note, cancelled_at, fallback_triggered, fallback_triggered_at, fallback_source_payment_id, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
       )
       .eq('user_id', userId)
       .order('created_at', { ascending: false }),
@@ -1287,7 +1289,7 @@ export async function fetchLearnerCourseTierAccess(
       client
         .from('payment_records')
         .select(
-          'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, lworxpay_reference, idempotency_key, provider_status, failure_reason, reversed_at, review_flagged, flagged_reason, flagged_by, flagged_at, rejection_reason, rejected_by, rejected_at, learner_note, cancelled_at, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
+          'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, external_reference, provider, merchant_reference, lworxpay_reference, idempotency_key, provider_status, failure_reason, reversed_at, review_flagged, flagged_reason, flagged_by, flagged_at, rejection_reason, rejected_by, rejected_at, learner_note, cancelled_at, fallback_triggered, fallback_triggered_at, fallback_source_payment_id, payer_name, payer_phone, paid_at, verification_status, verified_by, verified_at, verification_notes, recorded_by, created_at, updated_at'
         )
         .eq('user_id', userId)
         .order('created_at', { ascending: false }),
@@ -1557,36 +1559,43 @@ export async function resolveProtectedMediaUrl(input: {
 export async function submitManualMobileMoneyPayment(input: {
   packageId: string;
   paymentMethod: ManualMobileMoneyNetwork;
-  transactionId: string;
   payerPhone: string;
   learnerNote?: string;
+  fallbackSourcePaymentId?: string | null;
 }): Promise<SubmitManualPaymentResult> {
   const client = requireClient();
-  const txCheck = normalizeManualTransactionId(input.transactionId);
-  if (!txCheck.valid) {
-    throw new Error(txCheck.error || 'Enter a valid Transaction ID.');
-  }
-
   const phoneCheck = inspectUgandaPhoneInput(input.payerPhone);
   if (!phoneCheck.valid) {
     throw new Error(phoneCheck.error || 'Enter a valid Ugandan mobile money number.');
   }
 
-  const { data, error } = await client.rpc('submit_manual_mobile_money_payment', {
+  let { data, error } = await client.rpc('submit_manual_mobile_money_payment', {
     p_package_id: input.packageId,
     p_payment_method: input.paymentMethod,
-    p_transaction_id: txCheck.normalized,
     p_payer_phone: phoneCheck.normalized,
     p_learner_note: input.learnerNote?.trim() ?? '',
+    p_fallback_source_payment_id: input.fallbackSourcePaymentId ?? null,
   });
+
+  // Backward compatibility if migration 0018 has not yet been applied
+  if (error && isMissingRpcError(error)) {
+    const legacyCall = await client.rpc('submit_manual_mobile_money_payment', {
+      p_package_id: input.packageId,
+      p_payment_method: input.paymentMethod,
+      p_payer_phone: phoneCheck.normalized,
+      p_learner_note: input.learnerNote?.trim() ?? '',
+    });
+    data = legacyCall.data;
+    error = legacyCall.error;
+  }
 
   if (error) {
     if (isMissingRpcError(error)) {
       throw new Error(
-        'Apply migration 0009_manual_mobile_money_payments.sql to submit manual MTN & Airtel merchant payments.'
+        'Apply migration 0017_auto_approve_and_phone_manual_payments.sql to submit manual MTN & Airtel merchant payments.'
       );
     }
-    throw mapMembershipDbError(error, 'Unable to submit mobile money payment.');
+    throw mapMembershipDbError(error, 'Unable to submit payment confirmation.');
   }
 
   const result = data as Partial<SubmitManualPaymentResult> | null;
@@ -1642,6 +1651,16 @@ export async function markAllMemberNotificationsRead(userId: string): Promise<vo
   }
 }
 
+export const SAFE_LWORXPAY_FALLBACK_TITLE = 'Complete Your Payment';
+export const SAFE_LWORXPAY_FALLBACK_MESSAGE =
+  "We're unable to complete your mobile money payment automatically. You can continue securely using our merchant-code payment option.";
+
+export type LworxPayFallbackCategory =
+  | 'initiation_rejected'
+  | 'provider_failed'
+  | 'provider_cancelled'
+  | 'gateway_unavailable';
+
 export interface LworxPayInitiateResult {
   ok: true;
   idempotent_replay?: boolean;
@@ -1661,6 +1680,19 @@ export interface LworxPayInitiateResult {
   message?: string;
 }
 
+export interface LworxPayInitiateFallbackResult {
+  ok: false;
+  fallbackToManual: true;
+  category: LworxPayFallbackCategory;
+  sourcePaymentRecordId: string | null;
+  safeTitle: string;
+  safeMessage: string;
+}
+
+export type LworxPayInitiateResponse =
+  | LworxPayInitiateResult
+  | LworxPayInitiateFallbackResult;
+
 export interface LworxPayStatusResult {
   ok: true;
   payment: {
@@ -1678,36 +1710,45 @@ export interface LworxPayStatusResult {
     paid_at: string | null;
     verified_at: string | null;
   };
+  fallback_to_manual?: boolean;
+  fallback_category?: LworxPayFallbackCategory | null;
+  safe_title?: string | null;
+  safe_message?: string | null;
 }
 
-async function extractEdgeFunctionErrorMessage(
-  error: unknown,
-  fallback: string
-): Promise<{ message: string; code?: string }> {
+async function extractEdgeFunctionPayload(
+  error: unknown
+): Promise<{ message: string; code?: string; paymentRecordId?: string; statusCode?: number }> {
   if (error && typeof error === 'object') {
     const errRecord = error as { message?: string; context?: unknown };
     if (errRecord.context && typeof (errRecord.context as Response).json === 'function') {
+      const resp = errRecord.context as Response;
       try {
-        const parsed = (await (errRecord.context as Response).clone().json()) as {
+        const parsed = (await resp.clone().json()) as {
           error?: unknown;
           message?: unknown;
           code?: unknown;
+          payment_record_id?: unknown;
         };
         const msg =
           (typeof parsed?.error === 'string' && parsed.error.trim()) ||
           (typeof parsed?.message === 'string' && parsed.message.trim()) ||
           '';
         const code = typeof parsed?.code === 'string' ? parsed.code.trim() : undefined;
-        if (msg) return { message: msg, code };
+        const paymentRecordId =
+          typeof parsed?.payment_record_id === 'string'
+            ? parsed.payment_record_id.trim()
+            : undefined;
+        return { message: msg, code, paymentRecordId, statusCode: resp.status };
       } catch {
-        // Ignore JSON parse errors on non-JSON responses
+        return { message: '', statusCode: resp.status };
       }
     }
     if (typeof errRecord.message === 'string' && errRecord.message.trim()) {
       return { message: errRecord.message.trim() };
     }
   }
-  return { message: fallback };
+  return { message: '' };
 }
 
 export async function initiateLworxPayPayment(input: {
@@ -1715,7 +1756,7 @@ export async function initiateLworxPayPayment(input: {
   paymentMethod: ManualMobileMoneyNetwork;
   phone: string;
   idempotencyKey?: string;
-}): Promise<LworxPayInitiateResult> {
+}): Promise<LworxPayInitiateResponse> {
   const client = requireClient();
   const phoneCheck = inspectUgandaPhoneInput(input.phone);
   if (!phoneCheck.valid) {
@@ -1732,23 +1773,59 @@ export async function initiateLworxPayPayment(input: {
   });
 
   if (error) {
-    const extracted = await extractEdgeFunctionErrorMessage(
-      error,
-      'Unable to send automated mobile money prompt. Try again or use manual MTN/Airtel transfer.'
-    );
-    const wrapped = new Error(extracted.message) as Error & { code?: string };
-    if (extracted.code) wrapped.code = extracted.code;
-    throw wrapped;
+    const extracted = await extractEdgeFunctionPayload(error);
+    if (
+      extracted.code === 'already_active' ||
+      extracted.message.toLowerCase().includes('already holds an active membership')
+    ) {
+      throw new Error(extracted.message);
+    }
+    if (
+      extracted.code === 'invalid_phone' ||
+      extracted.message.toLowerCase().includes('ugandan mobile money number')
+    ) {
+      throw new Error(extracted.message);
+    }
+
+    // Any definitive gateway failure or unconfigured gateway switches checkout cleanly to manual payment
+    return {
+      ok: false,
+      fallbackToManual: true,
+      category: 'initiation_rejected',
+      sourcePaymentRecordId: extracted.paymentRecordId ?? null,
+      safeTitle: SAFE_LWORXPAY_FALLBACK_TITLE,
+      safeMessage: SAFE_LWORXPAY_FALLBACK_MESSAGE,
+    };
   }
 
-  const payload = data as Partial<LworxPayInitiateResult & { error?: string }> | null;
-  if (!payload?.ok || !payload.payment_record_id) {
-    throw new Error(
-      payload?.error ||
-        'LworxPay payment initiation did not return a pending payment reference.'
-    );
+  const payload = data as Partial<
+    LworxPayInitiateResult & {
+      fallback_to_manual?: boolean;
+      failure_category?: LworxPayFallbackCategory;
+      safe_title?: string;
+      safe_message?: string;
+      code?: string;
+      error?: string;
+    }
+  > | null;
+
+  if (payload?.ok && payload.payment_record_id) {
+    return payload as LworxPayInitiateResult;
   }
-  return payload as LworxPayInitiateResult;
+
+  if (payload?.code === 'already_active' && payload.error) {
+    throw new Error(payload.error);
+  }
+
+  // Sanitized server fallback response (HTTP 200 with ok: false, fallback_to_manual: true)
+  return {
+    ok: false,
+    fallbackToManual: true,
+    category: payload?.failure_category ?? 'initiation_rejected',
+    sourcePaymentRecordId: payload?.payment_record_id ?? null,
+    safeTitle: payload?.safe_title || SAFE_LWORXPAY_FALLBACK_TITLE,
+    safeMessage: payload?.safe_message || SAFE_LWORXPAY_FALLBACK_MESSAGE,
+  };
 }
 
 export async function checkLworxPayPaymentStatus(
@@ -1760,16 +1837,17 @@ export async function checkLworxPayPaymentStatus(
   });
 
   if (error) {
-    const extracted = await extractEdgeFunctionErrorMessage(
-      error,
-      'Unable to check LworxPay payment status right now.'
+    // Keep pending status safely without exposing HTTP status codes or gateway internals
+    throw new Error(
+      'Unable to confirm status right now. Your payment check will retry shortly.'
     );
-    throw new Error(extracted.message);
   }
 
-  const payload = data as Partial<LworxPayStatusResult & { error?: string }> | null;
+  const payload = data as Partial<LworxPayStatusResult> | null;
   if (!payload?.ok || !payload.payment) {
-    throw new Error(payload?.error || 'Payment status response was invalid.');
+    throw new Error(
+      'Unable to confirm status right now. Your payment check will retry shortly.'
+    );
   }
   return payload as LworxPayStatusResult;
 }

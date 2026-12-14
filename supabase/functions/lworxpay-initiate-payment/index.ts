@@ -20,12 +20,15 @@ import { normalizeUgandaPhone } from '../_shared/manualPayments.ts';
 import {
   asRecord,
   buildMerchantReference,
+  classifyLworxPayInitiationFailure,
   DEFAULT_LWORXPAY_API_BASE_URL,
   extractBearerToken,
   isValidUuid,
   LWORXPAY_CORS_HEADERS,
   lworxJsonResponse,
   pickFirstString,
+  SAFE_LWORXPAY_FALLBACK_MESSAGE,
+  SAFE_LWORXPAY_FALLBACK_TITLE,
 } from '../_shared/lworxpay.ts';
 
 interface InitiateRequestBody {
@@ -33,6 +36,38 @@ interface InitiateRequestBody {
   paymentMethod?: unknown;
   phone?: unknown;
   idempotencyKey?: unknown;
+}
+
+async function markPaymentFailedWithDiagnostics(
+  adminClient: ReturnType<typeof createClient>,
+  params: {
+    reference: string;
+    providerStatus: 'failed' | 'cancelled' | 'expired';
+    failureReason: string;
+    providerPayload: Record<string, unknown>;
+    merchantReference: string;
+    fallbackTriggered: boolean;
+  }
+) {
+  const { error } = await adminClient.rpc('lworxpay_mark_payment_failed', {
+    p_reference: params.reference,
+    p_provider_status: params.providerStatus,
+    p_failure_reason: params.failureReason,
+    p_provider_payload: params.providerPayload,
+    p_merchant_reference: params.merchantReference,
+    p_fallback_triggered: params.fallbackTriggered,
+  });
+
+  if (error) {
+    // Fallback for environments where migration 0018 has not yet been applied
+    await adminClient.rpc('lworxpay_mark_payment_failed', {
+      p_reference: params.reference,
+      p_provider_status: params.providerStatus,
+      p_failure_reason: params.failureReason,
+      p_provider_payload: params.providerPayload,
+      p_merchant_reference: params.merchantReference,
+    });
+  }
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {
@@ -51,11 +86,21 @@ Deno.serve(async (req: Request): Promise<Response> => {
     Deno.env.get('LWORXPAY_API_BASE_URL')?.trim() || DEFAULT_LWORXPAY_API_BASE_URL
   ).replace(/\/+$/, '');
 
-  if (!supabaseUrl || !serviceRoleKey || !lworxApiKey) {
+  if (!supabaseUrl || !serviceRoleKey) {
     return lworxJsonResponse(503, {
       ok: false,
-      code: 'lworxpay_not_configured',
-      error: 'Automated mobile money checkout is not yet configured on the server.',
+      code: 'service_unavailable',
+      error: 'Checkout service is temporarily unavailable.',
+    });
+  }
+
+  if (!lworxApiKey) {
+    return lworxJsonResponse(200, {
+      ok: false,
+      fallback_to_manual: true,
+      failure_category: 'gateway_unavailable',
+      safe_title: SAFE_LWORXPAY_FALLBACK_TITLE,
+      safe_message: SAFE_LWORXPAY_FALLBACK_MESSAGE,
     });
   }
 
@@ -163,9 +208,20 @@ Deno.serve(async (req: Request): Promise<Response> => {
   );
 
   if (createError || !createdRaw) {
-    return lworxJsonResponse(400, {
+    const createMsg = createError?.message || 'Unable to start mobile money checkout.';
+    if (createMsg.toLowerCase().includes('already holds an active membership')) {
+      return lworxJsonResponse(400, {
+        ok: false,
+        code: 'already_active',
+        error: createMsg,
+      });
+    }
+    return lworxJsonResponse(200, {
       ok: false,
-      error: createError?.message || 'Unable to create pending LworxPay payment.',
+      fallback_to_manual: true,
+      failure_category: 'initiation_rejected',
+      safe_title: SAFE_LWORXPAY_FALLBACK_TITLE,
+      safe_message: SAFE_LWORXPAY_FALLBACK_MESSAGE,
     });
   }
 
@@ -211,45 +267,52 @@ Deno.serve(async (req: Request): Promise<Response> => {
         ? `Could not reach LworxPay gateway: ${networkErr.message}`
         : 'Could not reach LworxPay gateway.';
 
-    await adminClient.rpc('lworxpay_mark_payment_failed', {
-      p_reference: paymentRecordId,
-      p_provider_status: 'failed',
-      p_failure_reason: reason,
-      p_provider_payload: { error: reason },
-      p_merchant_reference: merchantReference,
+    await markPaymentFailedWithDiagnostics(adminClient, {
+      reference: paymentRecordId,
+      providerStatus: 'failed',
+      failureReason: reason,
+      providerPayload: { error: reason },
+      merchantReference,
+      fallbackTriggered: true,
     });
 
-    return lworxJsonResponse(502, {
+    return lworxJsonResponse(200, {
       ok: false,
+      fallback_to_manual: true,
+      failure_category: 'gateway_unavailable',
       payment_record_id: paymentRecordId,
-      error: 'Unable to reach mobile money gateway. Please retry or use manual MTN/Airtel payment.',
+      safe_title: SAFE_LWORXPAY_FALLBACK_TITLE,
+      safe_message: SAFE_LWORXPAY_FALLBACK_MESSAGE,
     });
   }
 
   const payloadData = asRecord(lworxPayload.data);
-  const gatewayExplicitFailure = lworxPayload.success === false || lworxPayload.ok === false;
+  const initiationFailure = classifyLworxPayInitiationFailure(
+    lworxResponse.status,
+    lworxPayload,
+    false
+  );
 
-  if (!lworxResponse.ok || gatewayExplicitFailure) {
-    const gatewayReason =
-      pickFirstString(
-        lworxPayload.message,
-        lworxPayload.error,
-        payloadData.message,
-        payloadData.error
-      ) || `LworxPay declined payment initiation (HTTP ${lworxResponse.status}).`;
-
-    await adminClient.rpc('lworxpay_mark_payment_failed', {
-      p_reference: paymentRecordId,
-      p_provider_status: 'failed',
-      p_failure_reason: gatewayReason,
-      p_provider_payload: lworxPayload,
-      p_merchant_reference: merchantReference,
+  if (initiationFailure) {
+    await markPaymentFailedWithDiagnostics(adminClient, {
+      reference: paymentRecordId,
+      providerStatus: initiationFailure.providerStatus,
+      failureReason: initiationFailure.internalReason,
+      providerPayload: {
+        http_status: lworxResponse.status,
+        ...lworxPayload,
+      },
+      merchantReference,
+      fallbackTriggered: true,
     });
 
-    return lworxJsonResponse(502, {
+    return lworxJsonResponse(200, {
       ok: false,
+      fallback_to_manual: true,
+      failure_category: initiationFailure.category,
       payment_record_id: paymentRecordId,
-      error: gatewayReason,
+      safe_title: SAFE_LWORXPAY_FALLBACK_TITLE,
+      safe_message: SAFE_LWORXPAY_FALLBACK_MESSAGE,
     });
   }
 

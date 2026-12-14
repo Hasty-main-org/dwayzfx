@@ -37,7 +37,7 @@ function getDestinationForState(state: AccessState): {
   if (state === 'profile_unavailable') {
     return { page: 'pending-approval', label: 'Check Profile Status' };
   }
-  return { page: 'pending-approval', label: 'View Approval Status' };
+  return { page: 'pending-approval', label: 'View Account Status' };
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
@@ -152,7 +152,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
             Restoring Session...
           </h2>
           <p className="text-sm leading-relaxed text-[#B8C2D2]">
-            Verifying your account and approval status.
+            Verifying your session and account status.
           </p>
         </div>
       ) : accessState !== 'anonymous' ? (
@@ -278,7 +278,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
               </h2>
               <p className="max-w-lg text-sm leading-relaxed text-[#B8C2D2]">
                 {isAdminMode
-                  ? 'Sign in with administrator credentials to manage approvals, packages, courses, and community rooms.'
+                  ? 'Sign in with administrator credentials to manage payments, packages, courses, learners, and community rooms.'
                   : 'Enter your email and password to open your DWAYZ Forex Academy portal.'}
               </p>
             </div>

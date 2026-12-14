@@ -60,7 +60,6 @@ export type LearnerSectionId =
 export type AdminSectionId =
   | 'overview'
   | 'live-classroom'
-  | 'registration-approvals'
   | 'payment-verification'
   | 'support-tickets'
   | 'learner-management'

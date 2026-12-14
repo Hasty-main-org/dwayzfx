@@ -677,8 +677,8 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                   <p>
                     {profile?.approvalStatus === 'rejected' ||
                     profile?.approvalStatus === 'suspended'
-                      ? 'Your account is not approved for course access or payments. Check your status for details.'
-                      : 'Your registration is awaiting admin approval. Once approved, you can open the portal or submit Mobile Money payments.'}
+                      ? 'Your account is currently restricted from course access or payments. Check your status for details.'
+                      : 'Your account status needs a quick check before opening course payments.'}
                   </p>
                 </div>
 

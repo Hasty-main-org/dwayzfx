@@ -6,6 +6,7 @@ import {
   Copy,
   CreditCard,
   Flag,
+  Phone,
   RefreshCw,
   Save,
   Search,
@@ -24,6 +25,7 @@ import {
   formatPackagePriceUgx,
   formatPaymentMethodLabel,
   formatPaymentProviderLabel,
+  inspectUgandaPhoneInput,
   ManualMobileMoneyNetwork,
   PaymentMerchantSettingRow,
   PaymentRecordRow,
@@ -74,10 +76,18 @@ interface MerchantDraftState {
 
 const DEFAULT_MERCHANT_INSTRUCTIONS: Record<ManualMobileMoneyNetwork, string> = {
   mtn_momo:
-    'Dial *165*3# (MTN MoMo Pay), enter the DWAYZ MTN Merchant Code, confirm account name and exact UGX package amount, enter your PIN, then submit the Transaction ID from your MTN SMS confirmation.',
+    'Dial *165*3# (MTN MoMo Pay), enter the DWAYZ MTN Merchant Code, confirm account name and exact UGX package amount, enter your PIN, then return and submit the phone number used to make payment.',
   airtel_money:
-    'Dial *185*9# (Airtel Money Merchant Pay), enter the DWAYZ Airtel Merchant Code, confirm account name and exact UGX package amount, enter your PIN, then submit the Transaction ID from your Airtel SMS confirmation.',
+    'Dial *185*9# (Airtel Money Merchant Pay), enter the DWAYZ Airtel Merchant Code, confirm account name and exact UGX package amount, enter your PIN, then return and submit the phone number used to make payment.',
 };
+
+function normalizePhoneMatchKey(rawPhone?: string | null): string {
+  const raw = (rawPhone ?? '').trim();
+  if (!raw) return '';
+  const check = inspectUgandaPhoneInput(raw);
+  if (check.valid) return check.normalized;
+  return raw.replace(/[\s\-()]/g, '').toLowerCase();
+}
 
 function makeDraftFromRow(
   network: ManualMobileMoneyNetwork,
@@ -94,7 +104,10 @@ function makeDraftFromRow(
   };
 }
 
-function formatPaymentStatusBadge(row: PaymentRecordRow): {
+function formatPaymentStatusBadge(
+  row: PaymentRecordRow,
+  hasLinkedManualFallback = false
+): {
   label: string;
   className: string;
 } {
@@ -107,28 +120,47 @@ function formatPaymentStatusBadge(row: PaymentRecordRow): {
   switch (row.verification_status) {
     case 'verified':
       return {
-        label: 'Verified',
+        label: row.provider === 'lworxpay' ? 'Automated Succeeded' : 'Manual Approved',
         className: 'border-emerald-400/40 bg-emerald-950/60 text-emerald-200',
       };
     case 'pending':
       return {
-        label: 'Pending Verification',
+        label:
+          row.provider === 'manual' && row.fallback_source_payment_id
+            ? 'Pending · Fallback'
+            : 'Pending Verification',
         className: 'border-[#F4BE2C]/45 bg-[#F4BE2C]/15 text-[#F4BE2C]',
       };
     case 'rejected':
       return {
-        label: 'Rejected',
+        label: row.provider === 'manual' ? 'Manual Rejected' : 'Rejected',
         className: 'border-red-400/40 bg-red-950/60 text-red-200',
       };
     case 'cancelled':
+      if (row.provider === 'lworxpay' && (row.fallback_triggered || hasLinkedManualFallback)) {
+        return {
+          label: 'Cancelled · Fallback',
+          className: 'border-amber-400/40 bg-amber-950/50 text-amber-200',
+        };
+      }
       return {
         label: 'Cancelled',
         className: 'border-white/15 bg-white/5 text-[#94A3B8]',
       };
-    case 'reversed':
     case 'failed':
+      if (row.provider === 'lworxpay' && (row.fallback_triggered || hasLinkedManualFallback)) {
+        return {
+          label: 'Failed · Fallback',
+          className: 'border-amber-400/40 bg-amber-950/50 text-amber-200',
+        };
+      }
       return {
-        label: row.verification_status,
+        label: 'Failed',
+        className: 'border-red-400/40 bg-red-950/60 text-red-200',
+      };
+    case 'reversed':
+      return {
+        label: 'Reversed',
         className: 'border-red-400/40 bg-red-950/60 text-red-200',
       };
   }
@@ -188,14 +220,46 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
 
   const payments = membershipSnapshot?.paymentRecords ?? [];
 
+  const paymentById = useMemo(
+    () => new Map(payments.map((p) => [p.id, p])),
+    [payments]
+  );
+
+  const fallbackChildrenBySourceId = useMemo(() => {
+    const map = new Map<string, PaymentRecordRow[]>();
+    for (const p of payments) {
+      if (!p.fallback_source_payment_id) continue;
+      const list = map.get(p.fallback_source_payment_id) ?? [];
+      list.push(p);
+      map.set(p.fallback_source_payment_id, list);
+    }
+    return map;
+  }, [payments]);
+
+  const phoneMatchMap = useMemo(() => {
+    const map = new Map<string, PaymentRecordRow[]>();
+    for (const p of payments) {
+      const key = normalizePhoneMatchKey(p.payer_phone);
+      if (!key) continue;
+      const list = map.get(key) ?? [];
+      list.push(p);
+      map.set(key, list);
+    }
+    return map;
+  }, [payments]);
+
   const counts = useMemo(() => {
     let pending = 0;
     let flagged = 0;
     let verified = 0;
     let verifiedRevenueUgx = 0;
     let rejectedOrCancelled = 0;
+    let fallbackTriggeredCount = 0;
 
     for (const p of payments) {
+      if (p.fallback_triggered || Boolean(p.fallback_source_payment_id)) {
+        fallbackTriggeredCount += 1;
+      }
       if (p.verification_status === 'pending') {
         pending += 1;
         if (p.review_flagged) flagged += 1;
@@ -206,7 +270,14 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
         rejectedOrCancelled += 1;
       }
     }
-    return { pending, flagged, verified, verifiedRevenueUgx, rejectedOrCancelled };
+    return {
+      pending,
+      flagged,
+      verified,
+      verifiedRevenueUgx,
+      rejectedOrCancelled,
+      fallbackTriggeredCount,
+    };
   }, [payments]);
 
   const filteredPayments = useMemo(() => {
@@ -258,6 +329,9 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
         p.merchant_reference ?? '',
         p.lworxpay_reference ?? '',
         p.provider ?? '',
+        p.provider_status ?? '',
+        p.failure_reason ?? '',
+        p.fallback_triggered || p.fallback_source_payment_id ? 'fallback' : '',
         p.payer_phone,
         p.payer_name,
       ]
@@ -290,14 +364,16 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
     const pkg = packageMap.get(payment.package_id);
     const learnerLabel = learner?.full_name ?? payment.payer_name ?? 'Learner';
     const pkgLabel = pkg?.name ?? 'Selected Package';
+    const internalRef = payment.merchant_reference || payment.external_reference;
+    const senderPhone = payment.payer_phone || 'recorded sender phone';
 
     onRequestConfirm({
       title: `Approve Payment & Activate ${pkgLabel}`,
       description: `Confirm incoming ${formatPaymentMethodLabel(
         payment.payment_method
-      )} transfer of ${formatPackagePriceUgx(payment.amount_ugx)} (TX ID: ${
-        payment.external_reference
-      })? Approving activates ${pkgLabel} for ${learnerLabel}.`,
+      )} transfer of ${formatPackagePriceUgx(
+        payment.amount_ugx
+      )} from ${senderPhone} (Ref: ${internalRef})? Approving activates ${pkgLabel} for ${learnerLabel}.`,
       confirmLabel: 'Confirm & Activate',
       tone: 'gold',
       showReasonField: true,
@@ -305,7 +381,7 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
       reasonLabel: 'Verification Notes',
       initialReason: `Verified incoming ${formatPaymentMethodLabel(
         payment.payment_method
-      )} TX ID ${payment.external_reference}.`,
+      )} payment from ${senderPhone} (Ref: ${internalRef}).`,
       onConfirm: async ({ reason }) => {
         await adminApproveManualPayment({
           paymentRecordId: payment.id,
@@ -314,25 +390,28 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
         await onRefresh();
         onNotify(
           'success',
-          `Verified TX ID ${payment.external_reference} and activated ${pkgLabel} for ${learnerLabel}.`
+          `Verified payment ${internalRef} (${senderPhone}) and activated ${pkgLabel} for ${learnerLabel}.`
         );
       },
     });
   };
 
   const handleFlagPayment = (payment: PaymentRecordRow) => {
+    const internalRef = payment.merchant_reference || payment.external_reference;
+    const senderPhone = payment.payer_phone || 'recorded sender phone';
+
     onRequestConfirm({
       title: `Flag Payment for Review`,
-      description: `Flag TX ID "${payment.external_reference}" (${formatPackagePriceUgx(
+      description: `Flag payment ${internalRef} from ${senderPhone} (${formatPackagePriceUgx(
         payment.amount_ugx
-      )}) to notify the learner while checking the statement.`,
+      )}) to notify the learner while checking merchant records.`,
       confirmLabel: 'Flag for Review',
       tone: 'gold',
       showReasonField: true,
       requireReason: true,
       reasonLabel: 'Review Note',
       reasonPlaceholder:
-        'e.g. Transaction ID not yet visible — please check SMS code.',
+        'e.g. Incoming merchant transfer from this number not yet visible — verifying statement.',
       initialReason: payment.flagged_reason || '',
       onConfirm: async ({ reason }) => {
         await adminFlagManualPayment({
@@ -340,30 +419,33 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
           reason,
         });
         await onRefresh();
-        onNotify('success', `Flagged TX ID ${payment.external_reference} for review.`);
+        onNotify('success', `Flagged payment ${internalRef} for review.`);
       },
     });
   };
 
   const handleRejectPayment = (payment: PaymentRecordRow) => {
     const pkg = packageMap.get(payment.package_id);
+    const internalRef = payment.merchant_reference || payment.external_reference;
+    const senderPhone = payment.payer_phone || 'recorded sender phone';
+
     onRequestConfirm({
       title: `Reject Payment (${pkg?.name ?? 'Course Package'})`,
-      description: `Reject TX ID "${payment.external_reference}". The learner will see your reason and membership remains unchanged.`,
+      description: `Reject submission ${internalRef} (${senderPhone}). The learner will see your reason and their active membership remains unchanged.`,
       confirmLabel: 'Reject Payment',
       tone: 'danger',
       showReasonField: true,
       requireReason: true,
       reasonLabel: 'Rejection Reason',
       reasonPlaceholder:
-        'e.g. No matching deposit found or incorrect amount.',
+        'e.g. No matching incoming payment found for this phone number or incorrect UGX amount.',
       onConfirm: async ({ reason }) => {
         await adminRejectManualPayment({
           paymentRecordId: payment.id,
           reason,
         });
         await onRefresh();
-        onNotify('success', `Rejected TX ID ${payment.external_reference}.`);
+        onNotify('success', `Rejected payment ${internalRef}.`);
       },
     });
   };
@@ -484,7 +566,9 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
           <p className="mt-2 font-mono-tabular text-3xl font-bold text-white">
             {counts.rejectedOrCancelled}
           </p>
-          <p className="mt-1 text-xs text-[#94A3B8]">Audit trail preserved</p>
+          <p className="mt-1 font-mono-tabular text-xs text-[#94A3B8]">
+            {counts.fallbackTriggeredCount} fallback-linked · Audit trail preserved
+          </p>
         </div>
 
         <button
@@ -596,7 +680,7 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search learner, TX ID, ref, phone..."
+                  placeholder="Search learner, phone, ref..."
                   aria-label="Search payments"
                   className="h-10 w-full rounded-xl border border-white/15 bg-[#07152B] pr-4 pl-10 text-xs text-white placeholder:text-[#64748B] focus:border-[#F4BE2C] focus:outline-none"
                 />
@@ -618,7 +702,7 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-white/10 bg-[#061124] text-[11px] font-semibold tracking-wider text-[#94A3B8] uppercase">
                     <tr>
-                      <th className="px-4 py-3">Learner &amp; TX ID</th>
+                      <th className="px-4 py-3">Learner &amp; Sender Phone</th>
                       <th className="px-4 py-3">Amount</th>
                       <th className="px-4 py-3">Status</th>
                     </tr>
@@ -627,8 +711,13 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                     {filteredPayments.map((pay) => {
                       const learner = learnerMap.get(pay.user_id);
                       const pkg = packageMap.get(pay.package_id);
-                      const badge = formatPaymentStatusBadge(pay);
+                      const linkedFallbackRows = fallbackChildrenBySourceId.get(pay.id) ?? [];
+                      const badge = formatPaymentStatusBadge(pay, linkedFallbackRows.length > 0);
                       const isSel = selectedPayment?.id === pay.id;
+                      const phoneKey = normalizePhoneMatchKey(pay.payer_phone);
+                      const phoneOccurrences = phoneKey
+                        ? (phoneMatchMap.get(phoneKey)?.length ?? 0)
+                        : 0;
 
                       return (
                         <tr
@@ -642,13 +731,24 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                             <p className="font-semibold text-white">
                               {learner?.full_name ?? pay.payer_name ?? 'Learner'}
                             </p>
-                            <p className="mt-0.5 font-mono-tabular text-[11px] text-[#F4BE2C]">
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono-tabular text-[11px] text-[#F4BE2C]">
+                              <span>{pay.payer_phone || 'No phone'}</span>
+                              {phoneOccurrences > 1 && (
+                                <span className="rounded border border-amber-400/40 bg-amber-950/60 px-1.5 py-0.5 text-[9px] font-bold text-amber-200">
+                                  {phoneOccurrences}x Phone
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-0.5 font-mono-tabular text-[10px] text-[#CBD5E1]">
                               {pay.merchant_reference || pay.external_reference}
                             </p>
                             <p className="mt-0.5 text-[11px] text-[#94A3B8]">
                               {pkg?.name ?? 'Course'} ·{' '}
                               {formatPaymentMethodLabel(pay.payment_method)} ·{' '}
                               {formatPaymentProviderLabel(pay.provider)}
+                            </p>
+                            <p className="mt-0.5 font-mono-tabular text-[10px] text-[#64748B]">
+                              {formatAdminDateTime(pay.created_at)}
                             </p>
                           </td>
                           <td className="px-4 py-3 font-mono-tabular font-semibold text-white whitespace-nowrap">
@@ -673,7 +773,15 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                 {selectedPayment && (() => {
                   const learner = learnerMap.get(selectedPayment.user_id);
                   const pkg = packageMap.get(selectedPayment.package_id);
-                  const badge = formatPaymentStatusBadge(selectedPayment);
+                  const linkedFallbackChildren =
+                    fallbackChildrenBySourceId.get(selectedPayment.id) ?? [];
+                  const linkedFallbackSource = selectedPayment.fallback_source_payment_id
+                    ? paymentById.get(selectedPayment.fallback_source_payment_id) ?? null
+                    : null;
+                  const badge = formatPaymentStatusBadge(
+                    selectedPayment,
+                    linkedFallbackChildren.length > 0
+                  );
                   const isSelfPayment = selectedPayment.user_id === currentAdminId;
                   const learnerNotApproved =
                     learner && learner.approval_status !== 'approved';
@@ -687,14 +795,30 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                     ? adminMap.get(selectedPayment.rejected_by) ?? 'Administrator'
                     : null;
 
+                  const selectedPhoneKey = normalizePhoneMatchKey(selectedPayment.payer_phone);
+                  const matchingPhonePayments = selectedPhoneKey
+                    ? (phoneMatchMap.get(selectedPhoneKey) ?? []).filter(
+                        (other) => other.id !== selectedPayment.id
+                      )
+                    : [];
+                  const internalRef =
+                    selectedPayment.merchant_reference ||
+                    selectedPayment.external_reference ||
+                    `Payment #${selectedPayment.id.slice(0, 8)}`;
+                  const distinctCarrierRef =
+                    selectedPayment.lworxpay_reference ||
+                    (selectedPayment.external_reference &&
+                    selectedPayment.external_reference !== selectedPayment.merchant_reference
+                      ? selectedPayment.external_reference
+                      : null);
+
                   return (
                     <div className="rounded-xl border border-white/10 bg-[#07152B] p-5 sm:p-6 space-y-5">
                       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-4">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="font-mono-tabular text-[11px] font-semibold text-[#F4BE2C] uppercase">
-                              {selectedPayment.merchant_reference ||
-                                `Payment #${selectedPayment.id.slice(0, 8)}`}
+                              {internalRef}
                             </p>
                             <span className="rounded border border-white/15 bg-[#030B1C] px-2 py-0.5 text-[10px] font-semibold text-[#CBD5E1]">
                               {formatPaymentProviderLabel(selectedPayment.provider)}
@@ -722,8 +846,8 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
 
                       {learnerNotApproved && (
                         <div className="rounded-xl border border-amber-400/35 bg-amber-950/35 p-3.5 text-xs text-amber-100">
-                          Learner account is <strong>{learner.approval_status}</strong>. Approve the
-                          account before approving paid packages.
+                          Learner account is <strong>{learner.approval_status}</strong>. Reinstate
+                          the learner account before approving paid packages.
                         </div>
                       )}
 
@@ -734,10 +858,77 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                         </div>
                       )}
 
+                      {/* Duplicate / Matching Sender Phone Alert */}
+                      {matchingPhonePayments.length > 0 && (
+                        <div className="rounded-xl border border-amber-400/45 bg-amber-950/40 p-4 text-xs text-amber-100 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 font-bold text-[#F4BE2C]">
+                              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                              <span>
+                                Matching Sender Phone Alert ({matchingPhonePayments.length} other{' '}
+                                {matchingPhonePayments.length === 1 ? 'submission' : 'submissions'})
+                              </span>
+                            </div>
+                            {selectedPayment.payer_phone && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setStatusFilter('all');
+                                  setSearchQuery(selectedPayment.payer_phone);
+                                }}
+                                className="rounded-lg border border-[#F4BE2C]/45 bg-[#030B1C] px-2.5 py-1 text-[11px] font-semibold text-[#F4BE2C] hover:bg-[#F4BE2C] hover:text-[#030B1C] cursor-pointer"
+                              >
+                                Filter All by {selectedPayment.payer_phone}
+                              </button>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-amber-100/90">
+                            Check incoming merchant timestamps carefully before approving to ensure
+                            the same transfer is not claimed twice.
+                          </p>
+                          <div className="space-y-1.5 border-t border-amber-400/20 pt-2">
+                            {matchingPhonePayments.slice(0, 5).map((other) => {
+                              const otherLearner = learnerMap.get(other.user_id);
+                              const otherPkg = packageMap.get(other.package_id);
+                              const otherBadge = formatPaymentStatusBadge(other);
+                              return (
+                                <div
+                                  key={other.id}
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#030B1C]/80 px-2.5 py-1.5 text-[11px]"
+                                >
+                                  <div className="min-w-0">
+                                    <span className="font-semibold text-white">
+                                      {otherLearner?.full_name ?? other.payer_name ?? 'Learner'}
+                                    </span>
+                                    <span className="text-[#94A3B8]">
+                                      {' '}
+                                      · {otherPkg?.name ?? 'Package'} ·{' '}
+                                      <span className="font-mono-tabular">
+                                        {other.merchant_reference || other.external_reference}
+                                      </span>
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <span className="font-mono-tabular text-[10px] text-[#94A3B8]">
+                                      {formatAdminDateTime(other.created_at)}
+                                    </span>
+                                    <span
+                                      className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${otherBadge.className}`}
+                                    >
+                                      {otherBadge.label}
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
                       {/* Payment Inspection Grid */}
                       <dl className="grid grid-cols-1 gap-4 rounded-xl border border-white/10 bg-[#030B1C] p-4 text-xs sm:grid-cols-2">
                         <div>
-                          <dt className="text-[#94A3B8]">Package &amp; Expected Price</dt>
+                          <dt className="text-[#94A3B8]">Selected Package &amp; Expected Amount</dt>
                           <dd className="mt-1 font-semibold text-white">
                             {pkg?.name ?? 'Course Package'}{' '}
                             <span className="font-mono-tabular text-[#F4BE2C]">
@@ -747,14 +938,53 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                         </div>
 
                         <div>
-                          <dt className="text-[#94A3B8]">Payment Amount</dt>
+                          <dt className="text-[#94A3B8]">Submitted Amount</dt>
                           <dd className="mt-1 font-mono-tabular text-base font-bold text-[#F4BE2C]">
                             {formatPackagePriceUgx(selectedPayment.amount_ugx)}
                           </dd>
                         </div>
 
                         <div>
-                          <dt className="text-[#94A3B8]">Channel &amp; Provider</dt>
+                          <dt className="text-[#94A3B8]">Sender Phone Number</dt>
+                          <dd className="mt-1 flex items-center gap-2">
+                            <Phone className="h-3.5 w-3.5 shrink-0 text-[#F4BE2C]" aria-hidden="true" />
+                            <span className="font-mono-tabular font-bold text-white">
+                              {selectedPayment.payer_phone || '—'}
+                            </span>
+                            {selectedPayment.payer_phone && (
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyText(selectedPayment.payer_phone)}
+                                className="inline-flex shrink-0 items-center gap-1 rounded border border-white/15 px-2 py-0.5 text-[10px] text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white cursor-pointer"
+                              >
+                                <Copy className="h-3 w-3" />
+                                <span>
+                                  {copiedTxId === selectedPayment.payer_phone ? 'Copied' : 'Copy'}
+                                </span>
+                              </button>
+                            )}
+                          </dd>
+                        </div>
+
+                        <div>
+                          <dt className="text-[#94A3B8]">Internal Payment Reference</dt>
+                          <dd className="mt-1 flex items-center gap-2">
+                            <span className="font-mono-tabular font-bold text-white break-all">
+                              {internalRef}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyText(internalRef)}
+                              className="inline-flex shrink-0 items-center gap-1 rounded border border-white/15 px-2 py-0.5 text-[10px] text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white cursor-pointer"
+                            >
+                              <Copy className="h-3 w-3" />
+                              <span>{copiedTxId === internalRef ? 'Copied' : 'Copy'}</span>
+                            </button>
+                          </dd>
+                        </div>
+
+                        <div>
+                          <dt className="text-[#94A3B8]">Payment Method &amp; Provider</dt>
                           <dd className="mt-1 font-semibold text-white">
                             {formatPaymentMethodLabel(selectedPayment.payment_method)} ·{' '}
                             <span className="text-[#F4BE2C]">
@@ -764,55 +994,40 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
                         </div>
 
                         <div>
-                          <dt className="text-[#94A3B8]">
-                            {selectedPayment.provider === 'lworxpay'
-                              ? 'Gateway / External Reference'
-                              : 'Transaction ID (From SMS)'}
-                          </dt>
-                          <dd className="mt-1 flex items-center gap-2">
-                            <span className="font-mono-tabular font-bold text-white break-all">
-                              {selectedPayment.lworxpay_reference ||
-                                selectedPayment.external_reference}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void handleCopyText(
-                                  selectedPayment.lworxpay_reference ||
-                                    selectedPayment.external_reference
-                                )
-                              }
-                              className="inline-flex shrink-0 items-center gap-1 rounded border border-white/15 px-2 py-0.5 text-[10px] text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white cursor-pointer"
-                            >
-                              <Copy className="h-3 w-3" />
-                              <span>
-                                {copiedTxId ===
-                                (selectedPayment.lworxpay_reference ||
-                                  selectedPayment.external_reference)
-                                  ? 'Copied'
-                                  : 'Copy'}
-                              </span>
-                            </button>
-                          </dd>
-                        </div>
-
-                        <div>
-                          <dt className="text-[#94A3B8]">Payer Phone Number</dt>
-                          <dd className="mt-1 font-mono-tabular text-white">
-                            {selectedPayment.payer_phone || '—'}
-                          </dd>
-                        </div>
-
-                        <div>
-                          <dt className="text-[#94A3B8]">Initiated / Submitted On</dt>
+                          <dt className="text-[#94A3B8]">Submission Date &amp; Time</dt>
                           <dd className="mt-1 font-mono-tabular text-[#CBD5E1]">
                             {formatAdminDateTime(selectedPayment.created_at)}
                           </dd>
                         </div>
 
+                        {distinctCarrierRef && (
+                          <div>
+                            <dt className="text-[#94A3B8]">
+                              {selectedPayment.provider === 'lworxpay'
+                                ? 'Gateway Reference'
+                                : 'Receipt / Carrier Reference'}
+                            </dt>
+                            <dd className="mt-1 flex items-center gap-2">
+                              <span className="font-mono-tabular font-semibold text-white break-all">
+                                {distinctCarrierRef}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyText(distinctCarrierRef)}
+                                className="inline-flex shrink-0 items-center gap-1 rounded border border-white/15 px-2 py-0.5 text-[10px] text-[#CBD5E1] hover:border-[#F4BE2C] hover:text-white cursor-pointer"
+                              >
+                                <Copy className="h-3 w-3" />
+                                <span>
+                                  {copiedTxId === distinctCarrierRef ? 'Copied' : 'Copy'}
+                                </span>
+                              </button>
+                            </dd>
+                          </div>
+                        )}
+
                         {selectedPayment.provider_status && (
                           <div>
-                            <dt className="text-[#94A3B8]">Gateway Provider Status</dt>
+                            <dt className="text-[#94A3B8]">Status Detail</dt>
                             <dd className="mt-1 font-mono-tabular font-semibold text-white uppercase">
                               {selectedPayment.provider_status}
                             </dd>
@@ -841,20 +1056,137 @@ export const AdminPaymentsSection: React.FC<AdminPaymentsSectionProps> = ({
 
                       {(selectedPayment.verification_status === 'rejected' ||
                         selectedPayment.verification_status === 'failed' ||
+                        selectedPayment.verification_status === 'cancelled' ||
                         selectedPayment.verification_status === 'reversed') &&
                         (selectedPayment.rejection_reason ||
                           selectedPayment.failure_reason ||
                           selectedPayment.verification_notes) && (
                           <div className="rounded-xl border border-red-400/35 bg-red-950/35 p-3.5 text-xs text-red-100 space-y-1">
                             <p className="font-bold text-red-200 capitalize">
-                              {selectedPayment.verification_status}
-                              {rejectorName ? ` by ${rejectorName}` : ''}:
+                              Internal Diagnostic ({selectedPayment.verification_status}
+                              {selectedPayment.provider_status
+                                ? ` · ${selectedPayment.provider_status}`
+                                : ''}
+                              ){rejectorName ? ` by ${rejectorName}` : ''}:
                             </p>
-                            <p>
+                            <p className="break-words">
                               {selectedPayment.rejection_reason ||
                                 selectedPayment.failure_reason ||
                                 selectedPayment.verification_notes}
                             </p>
+                          </div>
+                        )}
+
+                      {/* Internal LworxPay Fallback Telemetry & Cross-Linkage (Admin Only) */}
+                      {selectedPayment.provider === 'lworxpay' &&
+                        (selectedPayment.fallback_triggered ||
+                          linkedFallbackChildren.length > 0) && (
+                          <div className="rounded-xl border border-amber-400/35 bg-amber-950/35 p-4 text-xs text-amber-100 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="font-bold text-[#F4BE2C]">
+                                Manual Fallback Triggered for This Checkout
+                              </p>
+                              {selectedPayment.fallback_triggered_at && (
+                                <span className="font-mono-tabular text-[11px] text-amber-200/80">
+                                  {formatAdminDateTime(selectedPayment.fallback_triggered_at)}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-amber-100/90">
+                              LworxPay was not disabled globally; only this failed/cancelled checkout
+                              session transitioned to manual merchant payment.
+                            </p>
+                            {linkedFallbackChildren.length > 0 ? (
+                              <div className="space-y-1.5 border-t border-amber-400/20 pt-2">
+                                <p className="text-[11px] font-semibold text-white">
+                                  Subsequent Manual Payment Confirmation(s):
+                                </p>
+                                {linkedFallbackChildren.map((child) => {
+                                  const childBadge = formatPaymentStatusBadge(child);
+                                  return (
+                                    <div
+                                      key={child.id}
+                                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#030B1C] px-3 py-2 text-[11px]"
+                                    >
+                                      <div className="font-mono-tabular text-white">
+                                        {child.merchant_reference || child.external_reference} ·{' '}
+                                        {child.payer_phone}
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        <span
+                                          className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${childBadge.className}`}
+                                        >
+                                          {childBadge.label}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setStatusFilter('all');
+                                            setProviderFilter('all');
+                                            setSearchQuery('');
+                                            setSelectedPaymentId(child.id);
+                                          }}
+                                          className="rounded border border-[#F4BE2C]/50 px-2 py-0.5 text-[10px] font-semibold text-[#F4BE2C] hover:bg-[#F4BE2C] hover:text-[#030B1C] cursor-pointer"
+                                        >
+                                          Inspect Manual Record
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <p className="text-[11px] text-amber-200/80">
+                                Learner has not yet submitted the manual merchant phone
+                                confirmation form.
+                              </p>
+                            )}
+                          </div>
+                        )}
+
+                      {selectedPayment.provider === 'manual' &&
+                        selectedPayment.fallback_source_payment_id && (
+                          <div className="rounded-xl border border-amber-400/35 bg-amber-950/35 p-4 text-xs text-amber-100 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="font-bold text-[#F4BE2C]">
+                                Created via Automatic LworxPay Fallback
+                              </p>
+                              {linkedFallbackSource && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setStatusFilter('all');
+                                    setProviderFilter('all');
+                                    setSearchQuery('');
+                                    setSelectedPaymentId(linkedFallbackSource.id);
+                                  }}
+                                  className="rounded border border-[#F4BE2C]/50 px-2.5 py-1 text-[10px] font-semibold text-[#F4BE2C] hover:bg-[#F4BE2C] hover:text-[#030B1C] cursor-pointer"
+                                >
+                                  Inspect Original LworxPay Attempt
+                                </button>
+                              )}
+                            </div>
+                            {linkedFallbackSource ? (
+                              <div className="space-y-1 text-[11px] text-amber-100/90">
+                                <p className="font-mono-tabular">
+                                  LworxPay Ref:{' '}
+                                  {linkedFallbackSource.lworxpay_reference ||
+                                    linkedFallbackSource.merchant_reference ||
+                                    linkedFallbackSource.id}{' '}
+                                  · Provider Status:{' '}
+                                  {(linkedFallbackSource.provider_status || 'failed').toUpperCase()}
+                                </p>
+                                {linkedFallbackSource.failure_reason && (
+                                  <p className="text-red-200">
+                                    Internal Reason: {linkedFallbackSource.failure_reason}
+                                  </p>
+                                )}
+                              </div>
+                            ) : (
+                              <p className="font-mono-tabular text-[11px] text-amber-200/85">
+                                Source LworxPay ID: {selectedPayment.fallback_source_payment_id}
+                              </p>
+                            )}
                           </div>
                         )}
 

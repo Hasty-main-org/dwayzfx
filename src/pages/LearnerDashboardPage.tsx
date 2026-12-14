@@ -50,6 +50,7 @@ import {
   formatPackagePriceUgx,
   formatPaymentMethodLabel,
   formatPaymentProviderLabel,
+  getLearnerSafePaymentIssueSummary,
   isMembershipCurrentlyActive,
   LearnerPortalSnapshot,
   markAllMemberNotificationsRead,
@@ -1640,14 +1641,24 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                                 </p>
                                 <p className="font-mono-tabular">
                                   {isPendingLworxPay
-                                    ? `Ref: ${
-                                        pendingPay.merchant_reference ||
-                                        pendingPay.lworxpay_reference ||
-                                        pendingPay.external_reference
+                                    ? `${formatPaymentMethodLabel(pendingPay.payment_method)}${
+                                        pendingPay.payer_phone
+                                          ? ` · Phone: ${pendingPay.payer_phone}`
+                                          : ''
                                       }`
-                                    : `TX ID: ${pendingPay.external_reference}${
-                                        pendingPay.merchant_reference
-                                          ? ` · Ref: ${pendingPay.merchant_reference}`
+                                    : `Ref: ${
+                                        pendingPay.merchant_reference ||
+                                        pendingPay.external_reference
+                                      }${
+                                        pendingPay.payer_phone
+                                          ? ` · Phone: ${pendingPay.payer_phone}`
+                                          : ''
+                                      }${
+                                        pendingPay.external_reference &&
+                                        pendingPay.merchant_reference &&
+                                        pendingPay.external_reference !==
+                                          pendingPay.merchant_reference
+                                          ? ` · Receipt: ${pendingPay.external_reference}`
                                           : ''
                                       }`}
                                 </p>
@@ -1663,20 +1674,25 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                               </div>
                             )}
 
-                            {retryPay && (
-                              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-900 space-y-1">
-                                <p className="font-bold capitalize">
-                                  Last payment {retryPay.verification_status} (
-                                  {retryPay.merchant_reference || retryPay.external_reference})
-                                </p>
-                                <p>
-                                  {retryPay.rejection_reason ||
-                                    retryPay.failure_reason ||
-                                    retryPay.verification_notes ||
-                                    'Please retry your mobile money payment.'}
-                                </p>
-                              </div>
-                            )}
+                            {retryPay && (() => {
+                              const safeIssue = getLearnerSafePaymentIssueSummary(retryPay);
+                              return (
+                                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-900 space-y-1">
+                                  <p className="font-bold capitalize">
+                                    {retryPay.provider === 'lworxpay'
+                                      ? 'Previous payment did not complete'
+                                      : `Last payment ${retryPay.verification_status} (${
+                                          retryPay.merchant_reference || retryPay.external_reference
+                                        })`}
+                                  </p>
+                                  <p>
+                                    {safeIssue ||
+                                      retryPay.verification_notes ||
+                                      'Please retry your mobile money payment.'}
+                                  </p>
+                                </div>
+                              );
+                            })()}
                           </div>
 
                           <div className="mt-4 space-y-2">
@@ -2329,11 +2345,17 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                               </div>
                               <p className="font-mono-tabular text-[#64748B]">
                                 {isLworx
-                                  ? `Ref: ${p.merchant_reference || p.lworxpay_reference || p.external_reference}`
-                                  : `TX ID: ${p.external_reference}${
-                                      p.merchant_reference ? ` · Ref: ${p.merchant_reference}` : ''
-                                    }`}{' '}
-                                · {formatPaymentMethodLabel(p.payment_method)} ·{' '}
+                                  ? `${p.payer_phone ? `Phone: ${p.payer_phone} · ` : ''}`
+                                  : `Ref: ${p.merchant_reference || p.external_reference}${
+                                      p.payer_phone ? ` · Phone: ${p.payer_phone}` : ''
+                                    }${
+                                      p.external_reference &&
+                                      p.merchant_reference &&
+                                      p.external_reference !== p.merchant_reference
+                                        ? ` · Receipt: ${p.external_reference}`
+                                        : ''
+                                    } · `}
+                                {formatPaymentMethodLabel(p.payment_method)} ·{' '}
                                 {p.paid_at
                                   ? `Paid ${formatShortDate(p.paid_at)}`
                                   : `Submitted ${formatShortDate(p.created_at)}`}
@@ -2343,11 +2365,12 @@ export const LearnerDashboardPage: React.FC<LearnerDashboardPageProps> = ({
                                   Flagged for review: {p.flagged_reason}
                                 </p>
                               )}
-                              {(p.rejection_reason || p.failure_reason) && (
-                                <p className="text-[11px] text-red-700">
-                                  {p.rejection_reason || p.failure_reason}
-                                </p>
-                              )}
+                              {(() => {
+                                const safeIssue = getLearnerSafePaymentIssueSummary(p);
+                                return safeIssue ? (
+                                  <p className="text-[11px] text-red-700">{safeIssue}</p>
+                                ) : null;
+                              })()}
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
                               {isPending && pkg && (

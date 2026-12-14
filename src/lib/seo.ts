@@ -191,7 +191,6 @@ const PRIVATE_PAGE_SEO: Record<
 const ADMIN_SECTION_TITLES: Record<AdminSectionId, string> = {
   overview: 'Admin Overview — DWAYZ Forex Academy',
   'live-classroom': 'Live Classroom Control Room — DWAYZ Admin',
-  'registration-approvals': 'Registration Management — DWAYZ Admin',
   'payment-verification': 'Payments & Merchant — DWAYZ Admin',
   'learner-management': 'Learner Management — DWAYZ Admin',
   'support-tickets': 'Support Tickets — DWAYZ Admin',

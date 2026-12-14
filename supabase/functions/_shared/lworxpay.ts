@@ -268,3 +268,129 @@ export function buildMerchantReference(): string {
   const suffix = crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase();
   return `DWAYZ-LWX-${y}${m}${d}-${suffix}`;
 }
+
+export const SAFE_LWORXPAY_FALLBACK_TITLE = 'Complete Your Payment';
+export const SAFE_LWORXPAY_FALLBACK_MESSAGE =
+  "We're unable to complete your mobile money payment automatically. You can continue securely using our merchant-code payment option.";
+export const SAFE_LWORXPAY_PENDING_MESSAGE =
+  'Waiting for confirmation on your phone. Please approve the prompt or check status again shortly.';
+
+export type LworxPayFallbackCategory =
+  | 'initiation_rejected'
+  | 'provider_failed'
+  | 'provider_cancelled'
+  | 'gateway_unavailable';
+
+export interface LworxPayInitiationFailureDecision {
+  shouldFallback: boolean;
+  category: LworxPayFallbackCategory;
+  providerStatus: 'failed';
+  internalReason: string;
+}
+
+export function classifyLworxPayInitiationFailure(
+  httpStatus: number,
+  payload: Record<string, unknown>,
+  networkError = false
+): LworxPayInitiationFailureDecision | null {
+  if (networkError) {
+    return {
+      shouldFallback: true,
+      category: 'gateway_unavailable',
+      providerStatus: 'failed',
+      internalReason: 'Could not reach LworxPay gateway during payment initiation.',
+    };
+  }
+
+  const data = asRecord(payload.data);
+  const rawBodyStatus = pickFirstString(
+    data.status,
+    payload.status,
+    data.payment_status,
+    payload.payment_status,
+    data.state,
+    payload.state
+  ).toLowerCase();
+
+  const gatewayExplicitFailure =
+    payload.success === false ||
+    payload.ok === false ||
+    rawBodyStatus === 'failed' ||
+    rawBodyStatus === 'rejected' ||
+    rawBodyStatus === 'error' ||
+    rawBodyStatus === 'cancelled' ||
+    rawBodyStatus === 'canceled';
+
+  if (httpStatus < 400 && !gatewayExplicitFailure) {
+    return null;
+  }
+
+  const gatewayReason =
+    pickFirstString(
+      payload.message,
+      payload.error,
+      data.message,
+      data.error
+    ) || `LworxPay declined payment initiation (HTTP ${httpStatus || 502}).`;
+
+  const category: LworxPayFallbackCategory =
+    httpStatus >= 400 && httpStatus < 500
+      ? 'initiation_rejected'
+      : gatewayExplicitFailure
+        ? 'initiation_rejected'
+        : 'gateway_unavailable';
+
+  return {
+    shouldFallback: true,
+    category,
+    providerStatus: 'failed',
+    internalReason: gatewayReason,
+  };
+}
+
+export interface LworxPayPollingFallbackDecision {
+  action: 'verified' | 'switch_manual' | 'offer_manual' | 'keep_pending' | 'terminal_other';
+  fallbackToManual: boolean;
+  category?: LworxPayFallbackCategory;
+  safeTitle?: string;
+  safeMessage?: string;
+}
+
+export function evaluateLworxPayPollingFallback(
+  verificationStatus: string,
+  _providerStatus?: string | null
+): LworxPayPollingFallbackDecision {
+  const status = (verificationStatus || '').trim().toLowerCase();
+
+  if (status === 'verified') {
+    return { action: 'verified', fallbackToManual: false };
+  }
+
+  if (status === 'failed') {
+    return {
+      action: 'switch_manual',
+      fallbackToManual: true,
+      category: 'provider_failed',
+      safeTitle: SAFE_LWORXPAY_FALLBACK_TITLE,
+      safeMessage: SAFE_LWORXPAY_FALLBACK_MESSAGE,
+    };
+  }
+
+  if (status === 'cancelled') {
+    return {
+      action: 'offer_manual',
+      fallbackToManual: true,
+      category: 'provider_cancelled',
+      safeTitle: SAFE_LWORXPAY_FALLBACK_TITLE,
+      safeMessage: SAFE_LWORXPAY_FALLBACK_MESSAGE,
+    };
+  }
+
+  if (status === 'rejected' || status === 'reversed') {
+    return { action: 'terminal_other', fallbackToManual: false };
+  }
+
+  // Strictly preserve pending / unknown outcomes without triggering fallback or duplicate requests
+  return { action: 'keep_pending', fallbackToManual: false };
+}
+

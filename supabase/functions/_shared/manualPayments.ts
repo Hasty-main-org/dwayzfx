@@ -28,7 +28,8 @@ export function normalizeUgandaPhone(rawPhone: string):
   if (!/^\+2567\d{8}$/.test(normalized)) {
     return {
       ok: false,
-      error: 'Use a valid Ugandan mobile money number (+2567XXXXXXXX or 07XXXXXXXX).',
+      error:
+        'Use a valid Ugandan phone number (e.g. 077XXXXXXX, 25677XXXXXXX, or +25677XXXXXXX).',
     };
   }
 

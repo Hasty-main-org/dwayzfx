@@ -79,7 +79,7 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
               Member Login Required
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-[#B8C2D2] sm:text-base">
-              Lessons, private resources, member chat, and admin tools require an approved DWAYZ
+              Lessons, private resources, member chat, and admin tools require an active DWAYZ
               account.
             </p>
 
@@ -276,7 +276,7 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-[#B8C2D2]">
               The Learner Portal is reserved for learners. Use the Admin Console to manage
-              approvals, courses, resources, and community chat.
+              payments, learners, courses, resources, and community chat.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <button

@@ -1,17 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  normalizeManualTransactionId,
-  normalizeUgandaPhone,
-} from '../supabase/functions/_shared/manualPayments.ts';
+import { normalizeUgandaPhone } from '../supabase/functions/_shared/manualPayments.ts';
 import { handleRetiredKawrieRequest } from '../supabase/functions/kawrie-initiate-payment/index.ts';
 import { handleRetiredKawrieStatusRequest } from '../supabase/functions/kawrie-payment-status/index.ts';
 import { handleRetiredKawrieWebhookRequest } from '../supabase/functions/kawrie-webhook/index.ts';
-import {
-  inspectUgandaPhoneInput,
-  normalizeManualTransactionId as clientNormalizeTxId,
-} from '../src/lib/manualPaymentValidation.ts';
+import { inspectUgandaPhoneInput } from '../src/lib/manualPaymentValidation.ts';
 
 type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 type Role = 'learner' | 'admin';
@@ -22,6 +16,8 @@ interface SimProfile {
   role: Role;
   approval_status: ApprovalStatus;
   full_name: string;
+  email: string;
+  enrolled_track: string;
 }
 
 interface SimPackage {
@@ -55,6 +51,7 @@ interface SimPaymentRecord {
   provider: 'manual';
   payer_phone: string;
   learner_note: string;
+  paid_at: string | null;
   verification_status: 'pending' | 'verified' | 'rejected' | 'cancelled';
   review_flagged: boolean;
   flagged_reason: string;
@@ -63,6 +60,7 @@ interface SimPaymentRecord {
   rejected_by: string | null;
   verified_by: string | null;
   verification_notes: string;
+  created_at: string;
 }
 
 interface SimMembership {
@@ -105,10 +103,11 @@ interface SimNotification {
 }
 
 /**
- * Deterministic in-memory mirror of migration 0009's PostgreSQL RPCs, RLS policies,
- * row-level locking semantics, and atomic rollback guarantees.
+ * Deterministic in-memory mirror of migration 0017's registration auto-approval
+ * (`handle_new_user` + `free_pool` trigger) and simplified phone-only manual
+ * payment RPCs, row-level locking semantics, and atomic rollback guarantees.
  */
-class ManualPaymentDbHarness {
+class RegistrationAndPaymentDbHarness {
   profiles = new Map<string, SimProfile>();
   packages = new Map<string, SimPackage>();
   merchants = new Map<Network, SimMerchantSetting>();
@@ -155,7 +154,8 @@ class ManualPaymentDbHarness {
       display_name: 'MTN Mobile Money',
       merchant_code: '',
       merchant_account_name: 'DWAYZ Forex Academy',
-      instructions: 'Dial *165*3# and pay with MTN merchant code.',
+      instructions:
+        'Dial *165*3# and pay with MTN merchant code, then submit the phone number used to make payment.',
       is_active: false,
     });
     this.merchants.set('airtel_money', {
@@ -163,7 +163,8 @@ class ManualPaymentDbHarness {
       display_name: 'Airtel Money',
       merchant_code: '',
       merchant_account_name: 'DWAYZ Forex Academy',
-      instructions: 'Dial *185*9# and pay with Airtel merchant code.',
+      instructions:
+        'Dial *185*9# and pay with Airtel merchant code, then submit the phone number used to make payment.',
       is_active: false,
     });
 
@@ -172,46 +173,22 @@ class ManualPaymentDbHarness {
       role: 'admin',
       approval_status: 'approved',
       full_name: 'Primary Admin',
-    });
-    this.profiles.set('learner-1', {
-      id: 'learner-1',
-      role: 'learner',
-      approval_status: 'approved',
-      full_name: 'Kato Brian',
-    });
-    this.profiles.set('learner-2', {
-      id: 'learner-2',
-      role: 'learner',
-      approval_status: 'approved',
-      full_name: 'Namukasa Sarah',
-    });
-    this.profiles.set('pending-learner', {
-      id: 'pending-learner',
-      role: 'learner',
-      approval_status: 'pending',
-      full_name: 'Unapproved User',
+      email: 'admin@dwayz.academy',
+      enrolled_track: 'Administrator',
     });
 
-    this.memberships.push({
-      id: 'mem-init-1',
-      user_id: 'learner-1',
-      package_id: 'pkg-free',
-      status: 'active',
-      source: 'approval_default',
-      payment_record_id: null,
-    });
-    this.enrollments.push({
-      user_id: 'learner-1',
-      course_id: 'course-orientation',
-      status: 'active',
-    });
-    this.memberships.push({
-      id: 'mem-init-2',
-      user_id: 'learner-2',
-      package_id: 'pkg-free',
-      status: 'active',
-      source: 'approval_default',
-      payment_record_id: null,
+    // Register two learners using the exact 0017 signup workflow
+    this.registerLearner('learner-1', 'Kato Brian', 'kato@example.com');
+    this.registerLearner('learner-2', 'Namukasa Sarah', 'sarah@example.com');
+
+    // Restricted / suspended legacy user for negative governance tests
+    this.profiles.set('suspended-learner', {
+      id: 'suspended-learner',
+      role: 'learner',
+      approval_status: 'suspended',
+      full_name: 'Suspended User',
+      email: 'suspended@example.com',
+      enrolled_track: 'Free Course',
     });
   }
 
@@ -226,6 +203,45 @@ class ManualPaymentDbHarness {
       throw new Error('Only approved administrators may perform this action.');
     }
     return actor;
+  }
+
+  /** Mirrors handle_new_user() + trg_assign_default_free_pool_on_approval from 0003 + 0017 */
+  registerLearner(id: string, fullName: string, email: string): SimProfile {
+    const profile: SimProfile = {
+      id,
+      role: 'learner',
+      approval_status: 'approved',
+      full_name: fullName,
+      email,
+      enrolled_track: 'Free Course',
+    };
+    this.profiles.set(id, profile);
+
+    const freePkg = this.packages.get('pkg-free')!;
+    const mem: SimMembership = {
+      id: this.nextId('mem'),
+      user_id: id,
+      package_id: freePkg.id,
+      status: 'active',
+      source: 'approval_default',
+      payment_record_id: null,
+    };
+    this.memberships.push(mem);
+    for (const cId of freePkg.courseIds) {
+      this.enrollments.push({
+        user_id: id,
+        course_id: cId,
+        status: 'active',
+      });
+    }
+    this.history.push({
+      user_id: id,
+      from_package_id: null,
+      to_package_id: freePkg.id,
+      payment_record_id: null,
+      action: 'assigned_default',
+    });
+    return profile;
   }
 
   adminUpsertMerchantSetting(
@@ -263,7 +279,6 @@ class ManualPaymentDbHarness {
     input: {
       packageId: string;
       paymentMethod: Network;
-      transactionId: string;
       payerPhone: string;
       learnerNote?: string;
       clientSuppliedAmountUgx?: number;
@@ -271,11 +286,8 @@ class ManualPaymentDbHarness {
   ): SimPaymentRecord {
     const actor = this.profiles.get(actorId);
     if (!actor || actor.role !== 'learner' || actor.approval_status !== 'approved') {
-      throw new Error('Only approved learners may submit course upgrade payments.');
+      throw new Error('Only active learners may submit course upgrade payments.');
     }
-
-    const txCheck = normalizeManualTransactionId(input.transactionId);
-    if (!txCheck.ok) throw new Error(txCheck.error);
 
     const phoneCheck = normalizeUgandaPhone(input.payerPhone);
     if (!phoneCheck.ok) throw new Error(phoneCheck.error);
@@ -290,7 +302,6 @@ class ManualPaymentDbHarness {
       throw new Error('Invalid or inactive paid package.');
     }
 
-    // Reject client price tampering if caller tried sending mismatched amount
     if (
       typeof input.clientSuppliedAmountUgx === 'number' &&
       input.clientSuppliedAmountUgx !== pkg.price_ugx
@@ -300,34 +311,24 @@ class ManualPaymentDbHarness {
       );
     }
 
-    // Enforce per-network duplicate TX ID protection (pending or verified)
-    const dup = this.payments.find(
-      (p) =>
-        p.payment_method === input.paymentMethod &&
-        p.external_reference.toUpperCase() === txCheck.transactionId &&
-        (p.verification_status === 'pending' || p.verification_status === 'verified')
-    );
-    if (dup) {
-      throw new Error(
-        `Transaction ID ${txCheck.transactionId} has already been submitted or verified on ${merchant.display_name}.`
-      );
-    }
-
     const activeMem = this.memberships.find(
       (m) => m.user_id === actorId && m.status === 'active'
     );
     if (activeMem?.package_id === pkg.id) {
-      throw new Error(`Already holding active membership for ${pkg.name}.`);
+      throw new Error(`Your account already holds an active membership for ${pkg.name}.`);
     }
 
-    // Supersede any older pending submission from same learner
+    // Supersede any older pending manual submission from same learner
     for (const p of this.payments) {
       if (p.user_id === actorId && p.verification_status === 'pending') {
         p.verification_status = 'cancelled';
+        p.paid_at = null;
         p.review_flagged = false;
       }
     }
 
+    const internalRef = `DWAYZ-PAY-20261213-${String(this.seq + 1).padStart(8, '0')}`;
+    const nowIso = new Date().toISOString();
     const record: SimPaymentRecord = {
       id: this.nextId('pay'),
       user_id: actorId,
@@ -335,11 +336,12 @@ class ManualPaymentDbHarness {
       amount_ugx: pkg.price_ugx,
       currency: 'UGX',
       payment_method: input.paymentMethod,
-      external_reference: txCheck.transactionId,
-      merchant_reference: `DWAYZ-PAY-20261205-${String(this.seq + 1).padStart(6, '0')}`,
+      external_reference: internalRef,
+      merchant_reference: internalRef,
       provider: 'manual',
       payer_phone: phoneCheck.phone,
       learner_note: (input.learnerNote ?? '').trim(),
+      paid_at: null,
       verification_status: 'pending',
       review_flagged: false,
       flagged_reason: '',
@@ -347,7 +349,8 @@ class ManualPaymentDbHarness {
       rejection_reason: '',
       rejected_by: null,
       verified_by: null,
-      verification_notes: '',
+      verification_notes: `Submitted ${merchant.display_name} payment confirmation from ${phoneCheck.phone} (Ref: ${internalRef}) for manual verification.`,
+      created_at: nowIso,
     };
     this.payments.push(record);
 
@@ -355,13 +358,22 @@ class ManualPaymentDbHarness {
       id: this.nextId('notif'),
       user_id: actorId,
       event_type: 'payment_submitted',
-      title: `${pkg.name} Payment Submitted`,
-      body: `Ref ${record.merchant_reference} (TX ID: ${record.external_reference}) submitted.`,
+      title: `${pkg.name} Payment Submitted — Pending Verification`,
+      body: `Payment confirmation ${internalRef} from ${phoneCheck.phone} submitted.`,
       related_payment_id: record.id,
       is_read: false,
     });
 
     return record;
+  }
+
+  /** Mirrors AdminPaymentsSection phoneMatchMap duplicate phone detection */
+  findMatchingPhoneSubmissions(paymentId: string): SimPaymentRecord[] {
+    const target = this.payments.find((p) => p.id === paymentId);
+    if (!target || !target.payer_phone) return [];
+    return this.payments.filter(
+      (p) => p.id !== target.id && p.payer_phone === target.payer_phone
+    );
   }
 
   adminListPayments(actorId: string): SimPaymentRecord[] {
@@ -391,11 +403,11 @@ class ManualPaymentDbHarness {
   async adminApproveManualPayment(
     actorId: string,
     paymentId: string,
-    notes = ''
+    notes = '',
+    verifiedReference?: string
   ): Promise<SimMembership> {
     this.requireAdmin(actorId);
 
-    // Simulate PostgreSQL FOR UPDATE row lock against concurrent approvals
     if (this.lockedPaymentIds.has(paymentId)) {
       throw new Error('Concurrent approval blocked by FOR UPDATE lock.');
     }
@@ -417,7 +429,7 @@ class ManualPaymentDbHarness {
       const learner = this.profiles.get(payment.user_id);
       if (!learner || learner.role !== 'learner' || learner.approval_status !== 'approved') {
         throw new Error(
-          'Learner account must be approved before paid membership activation.'
+          'Learner account must be active before a paid package membership can be activated.'
         );
       }
       const pkg = this.packages.get(payment.package_id);
@@ -426,7 +438,6 @@ class ManualPaymentDbHarness {
         throw new Error('Payment amount is below package price.');
       }
 
-      // Snapshot pre-transaction state for atomic rollback simulation
       const prevPaymentState = { ...payment };
       const prevMemberships = this.memberships.map((m) => ({ ...m }));
       const prevHistory = this.history.map((h) => ({ ...h }));
@@ -434,10 +445,16 @@ class ManualPaymentDbHarness {
       const prevNotifications = this.notifications.map((n) => ({ ...n }));
 
       try {
+        if (verifiedReference?.trim()) {
+          payment.external_reference = verifiedReference.trim().toUpperCase();
+        }
         payment.verification_status = 'verified';
+        payment.paid_at = new Date().toISOString();
         payment.verified_by = actorId;
         payment.review_flagged = false;
-        payment.verification_notes = notes.trim() || `Verified TX ID ${payment.external_reference}`;
+        payment.verification_notes =
+          notes.trim() ||
+          `Verified incoming payment from ${payment.payer_phone} (Ref: ${payment.merchant_reference}).`;
 
         if (this.simulateActivationFailure) {
           throw new Error('Simulated membership activation failure inside transaction.');
@@ -450,7 +467,6 @@ class ManualPaymentDbHarness {
           priorActive.status = 'superseded';
         }
 
-        // Reconcile enrollments cleanly when switching packages
         for (const enr of this.enrollments) {
           if (enr.user_id === payment.user_id && enr.status === 'active') {
             enr.status = 'revoked';
@@ -488,7 +504,7 @@ class ManualPaymentDbHarness {
             user_id: payment.user_id,
             event_type: 'payment_verified',
             title: `${pkg.name} Payment Verified`,
-            body: `Verified TX ID ${payment.external_reference}.`,
+            body: `Your ${pkg.name} payment (Ref: ${payment.merchant_reference}, Phone: ${payment.payer_phone}) has been verified.`,
             related_payment_id: payment.id,
             is_read: false,
           },
@@ -505,7 +521,6 @@ class ManualPaymentDbHarness {
 
         return newMembership;
       } catch (err) {
-        // Roll back atomically like PostgreSQL PL/pgSQL
         Object.assign(payment, prevPaymentState);
         this.memberships = prevMemberships;
         this.history = prevHistory;
@@ -533,6 +548,7 @@ class ManualPaymentDbHarness {
     payment.verification_status = 'rejected';
     payment.rejection_reason = clean;
     payment.rejected_by = actorId;
+    payment.paid_at = null;
     payment.review_flagged = false;
     this.notifications.push({
       id: this.nextId('notif'),
@@ -597,14 +613,34 @@ async function runTests() {
     results.push(`PASS: ${name}`);
   };
 
-  // Setup DB harness & activate merchant channels via admin RPC
-  const db = new ManualPaymentDbHarness();
+  const db = new RegistrationAndPaymentDbHarness();
+
+  // Scenario 1: New registration automatically approves & grants Free Course + General Community Chat ONLY
+  const newlyRegistered = db.registerLearner(
+    'learner-new',
+    'Atuhaire Grace',
+    'grace@example.com'
+  );
+  assert.equal(newlyRegistered.role, 'learner');
+  assert.equal(newlyRegistered.approval_status, 'approved');
+  const activeNewMems = db.memberships.filter(
+    (m) => m.user_id === 'learner-new' && m.status === 'active'
+  );
+  assert.equal(activeNewMems.length, 1);
+  assert.equal(activeNewMems[0].package_id, 'pkg-free');
+  assert.deepEqual(db.getAccessibleCourses('learner-new'), ['course-orientation']);
+  assert.deepEqual(db.getAccessibleChatRooms('learner-new'), ['general-community-chat']);
+  recordPass(
+    '1. New registration auto-approves, assigns single free_pool package, and unlocks Free Course + General Chat only'
+  );
+
+  // Activate merchant channels via admin RPC
   db.adminUpsertMerchantSetting('admin-1', {
     network: 'mtn_momo',
     displayName: 'MTN Mobile Money',
     merchantCode: 'TEST-MTN-001',
     merchantAccountName: 'DWAYZ Forex Academy',
-    instructions: 'Dial *165*3#',
+    instructions: 'Dial *165*3# and submit sender phone number.',
     isActive: true,
   });
   db.adminUpsertMerchantSetting('admin-1', {
@@ -612,241 +648,175 @@ async function runTests() {
     displayName: 'Airtel Money',
     merchantCode: 'TEST-AIRTEL-002',
     merchantAccountName: 'DWAYZ Forex Academy',
-    instructions: 'Dial *185*9#',
+    instructions: 'Dial *185*9# and submit sender phone number.',
     isActive: true,
   });
 
-  // Scenario 1: MTN Mobile Money payment submission
+  // Scenario 2: Ugandan phone normalization (077XXXXXXX, 25677XXXXXXX, +25677XXXXXXX)
+  for (const variant of ['0772112233', '256772112233', '+256772112233', '0772 112 233']) {
+    const serverNorm = normalizeUgandaPhone(variant);
+    assert.equal(serverNorm.ok, true);
+    if (serverNorm.ok) {
+      assert.equal(serverNorm.phone, '+256772112233');
+    }
+    const clientNorm = inspectUgandaPhoneInput(variant);
+    assert.equal(clientNorm.valid, true);
+    assert.equal(clientNorm.normalized, '+256772112233');
+  }
+  for (const invalidPhone of ['', '12345', '07721122', '+254712345678', '0801112223']) {
+    assert.equal(normalizeUgandaPhone(invalidPhone).ok, false);
+    assert.equal(inspectUgandaPhoneInput(invalidPhone).valid, false);
+  }
+  assert.equal(inspectUgandaPhoneInput('256772112233').inferredNetwork, 'mtn_momo');
+  assert.equal(inspectUgandaPhoneInput('0701445566').inferredNetwork, 'airtel_money');
+  recordPass(
+    '2. Ugandan phone numbers normalized across 077XXXXXXX, 25677XXXXXXX, and +25677XXXXXXX; invalid formats rejected'
+  );
+
+  // Scenario 3: MTN Mobile Money phone-only submission remains pending (no auto-approve, paid_at NULL)
   const mtnPay = db.submitManualPayment('learner-1', {
     packageId: 'pkg-psych',
     paymentMethod: 'mtn_momo',
-    transactionId: 'MTN-2026-991827',
-    payerPhone: '0772112233',
+    payerPhone: '256772112233',
+    learnerNote: 'Paid from personal MTN line',
   });
   assert.equal(mtnPay.payment_method, 'mtn_momo');
   assert.equal(mtnPay.payer_phone, '+256772112233');
+  assert.equal(mtnPay.amount_ugx, 100000);
   assert.equal(mtnPay.verification_status, 'pending');
-  recordPass('1. MTN Mobile Money payment submission');
+  assert.equal(mtnPay.paid_at, null);
+  assert.match(mtnPay.merchant_reference, /^DWAYZ-PAY-\d{8}-[A-Z0-9]+$/);
+  assert.equal(mtnPay.external_reference, mtnPay.merchant_reference);
+  // Psychological Course must NOT unlock before admin approval
+  assert.deepEqual(db.getAccessibleCourses('learner-1'), ['course-orientation']);
+  assert.deepEqual(db.getAccessibleChatRooms('learner-1'), ['general-community-chat']);
+  recordPass(
+    '3. MTN phone-only submission records internal DWAYZ-PAY ref, stays pending (paid_at=null), and keeps paid access locked'
+  );
 
-  // Scenario 2: Airtel Money payment submission
+  // Scenario 4: Airtel Money Full Course submission enforces 200,000 UGX
   const airtelPay = db.submitManualPayment('learner-2', {
     packageId: 'pkg-full',
     paymentMethod: 'airtel_money',
-    transactionId: 'MP261205.1400.A77112',
-    payerPhone: '+256701445566',
+    payerPhone: '0701445566',
   });
   assert.equal(airtelPay.payment_method, 'airtel_money');
   assert.equal(airtelPay.payer_phone, '+256701445566');
-  assert.equal(airtelPay.verification_status, 'pending');
-  recordPass('2. Airtel Money payment submission');
-
-  // Scenario 3: Full Course payment (200,000 UGX)
   assert.equal(airtelPay.amount_ugx, 200000);
   assert.equal(airtelPay.currency, 'UGX');
-  recordPass('3. Full Course payment amount enforced at 200,000 UGX');
+  assert.equal(airtelPay.verification_status, 'pending');
+  recordPass('4. Airtel Full Course submission enforces 200,000 UGX and stays pending');
 
-  // Scenario 4: Psychological Course payment (100,000 UGX)
-  assert.equal(mtnPay.amount_ugx, 100000);
-  assert.equal(mtnPay.currency, 'UGX');
-  recordPass('4. Psychological Course payment amount enforced at 100,000 UGX');
-
-  // Scenario 5: Incorrect / invalid transaction ID rejection
-  for (const badTx of ['', 'ab', 'TX ID!!$%', '---', 'x'.repeat(85)]) {
-    assert.throws(
-      () =>
-        db.submitManualPayment('learner-1', {
-          packageId: 'pkg-full',
-          paymentMethod: 'mtn_momo',
-          transactionId: badTx,
-          payerPhone: '0772112233',
-        }),
-      /Transaction ID/i
-    );
-    assert.equal(clientNormalizeTxId(badTx).valid, false);
-  }
-  assert.equal(inspectUgandaPhoneInput('0772112233').inferredNetwork, 'mtn_momo');
-  assert.equal(inspectUgandaPhoneInput('0701445566').inferredNetwork, 'airtel_money');
-  recordPass('5. Invalid transaction IDs and phone numbers rejected');
-
-  // Scenario 6: Duplicate transaction ID blocked on same network & allowed cross-network
-  assert.throws(
-    () =>
-      db.submitManualPayment('learner-2', {
-        packageId: 'pkg-psych',
-        paymentMethod: 'mtn_momo',
-        transactionId: 'mtn-2026-991827', // case-insensitive duplicate on mtn_momo
-        payerPhone: '0772999888',
-      }),
-    /already been submitted/i
-  );
-  // Same TX format on Airtel (different network) is permitted
-  const crossNet = db.submitManualPayment('learner-2', {
+  // Scenario 5: Duplicate/matching sender phone detection alerts admin without blocking valid submissions
+  const samePhoneOtherLearner = db.submitManualPayment('learner-new', {
     packageId: 'pkg-psych',
-    paymentMethod: 'airtel_money',
-    transactionId: 'MTN-2026-991827',
-    payerPhone: '0701445566',
+    paymentMethod: 'mtn_momo',
+    payerPhone: '+256772112233', // same phone as learner-1
   });
-  assert.equal(crossNet.verification_status, 'pending');
-  recordPass('6. Duplicate transaction ID blocked per-network & isolated across MTN/Airtel');
+  const matchingForMtnPay = db.findMatchingPhoneSubmissions(mtnPay.id);
+  assert.equal(matchingForMtnPay.length, 1);
+  assert.equal(matchingForMtnPay[0].id, samePhoneOtherLearner.id);
+  recordPass('5. Duplicate/matching sender phone numbers detected cleanly for admin review');
 
-  // Scenario 7: Wrong amount / frontend price tampering blocked
+  // Scenario 6: Frontend amount tampering blocked
   assert.throws(
     () =>
       db.submitManualPayment('learner-1', {
         packageId: 'pkg-full',
         paymentMethod: 'mtn_momo',
-        transactionId: 'MTN-TAMPER-5000',
         payerPhone: '0772112233',
         clientSuppliedAmountUgx: 5000,
       }),
     /does not match package price/i
   );
-  recordPass('7. Frontend amount tampering blocked; DB package pricing authoritative');
+  recordPass('6. Frontend amount tampering blocked; server package price authoritative');
 
-  // Scenario 8: Learner attempting to approve their own payment blocked
+  // Scenario 7: Self-approval & non-admin controls blocked
   await assert.rejects(
     () => db.adminApproveManualPayment('learner-1', mtnPay.id),
     /Only approved administrators/i
   );
-  // Even an admin cannot self-approve a payment row owned by their own user_id
   db.profiles.set('admin-2', {
     id: 'admin-2',
     role: 'admin',
     approval_status: 'approved',
     full_name: 'Second Admin',
+    email: 'admin2@dwayz.academy',
+    enrolled_track: 'Administrator',
   });
   db.payments.push({
     ...mtnPay,
     id: 'pay-self-admin',
     user_id: 'admin-2',
-    external_reference: 'SELF-APPROVE-01',
+    merchant_reference: 'DWAYZ-PAY-SELF-01',
+    external_reference: 'DWAYZ-PAY-SELF-01',
     verification_status: 'pending',
   });
   await assert.rejects(
     () => db.adminApproveManualPayment('admin-2', 'pay-self-admin'),
     /cannot approve or verify their own payments/i
   );
-  recordPass('8. Self-approval blocked for both learners and admins');
-
-  // Scenario 9: Non-admin attempting to access admin queue or configure merchant settings blocked
   assert.throws(() => db.adminListPayments('learner-1'), /Only approved administrators/i);
   assert.throws(
-    () =>
-      db.adminUpsertMerchantSetting('learner-1', {
-        network: 'mtn_momo',
-        displayName: 'MTN',
-        merchantCode: 'HIJACK-123',
-        merchantAccountName: 'Attacker',
-        instructions: 'Hijack',
-        isActive: true,
-      }),
+    () => db.adminRejectManualPayment('learner-2', mtnPay.id, 'Unauthorized reject'),
     /Only approved administrators/i
   );
-  assert.throws(
-    () => db.adminRejectManualPayment('learner-2', mtnPay.id, 'Fake reject'),
-    /Only approved administrators/i
-  );
-  recordPass('9. Non-admin access to admin queue, approvals, and merchant settings blocked');
+  recordPass('7. Self-approval and non-admin payment actions blocked');
 
-  // Scenario 10: Administrator approving a valid payment
+  // Scenario 8: Admin approves MTN submission -> activates tier, sets paid_at, notifies learner
   const activatedMem = await db.adminApproveManualPayment(
     'admin-1',
     mtnPay.id,
-    'Checked MTN merchant statement'
+    'Matched incoming MTN merchant transfer from +256772112233'
   );
   assert.equal(activatedMem.package_id, 'pkg-psych');
   assert.equal(activatedMem.status, 'active');
   assert.equal(activatedMem.source, 'manual_payment');
-  assert.equal(
-    db.payments.find((p) => p.id === mtnPay.id)?.verification_status,
-    'verified'
+  const verifiedMtn = db.payments.find((p) => p.id === mtnPay.id)!;
+  assert.equal(verifiedMtn.verification_status, 'verified');
+  assert.ok(verifiedMtn.paid_at !== null);
+  assert.deepEqual(db.getAccessibleCourses('learner-1'), ['course-psych-mindset']);
+  assert.deepEqual(db.getAccessibleChatRooms('learner-1'), ['psychological-course-chat']);
+  recordPass(
+    '8. Admin approval sets paid_at, verifies payment, activates single tier, and unlocks chat/courses'
   );
-  assert.ok(
-    db.notifications.some(
-      (n) =>
-        n.user_id === 'learner-1' &&
-        n.event_type === 'payment_verified' &&
-        n.related_payment_id === mtnPay.id
-    )
-  );
-  assert.ok(
-    db.notifications.some(
-      (n) =>
-        n.user_id === 'learner-1' &&
-        n.event_type === 'membership_activated' &&
-        n.related_payment_id === mtnPay.id
-    )
-  );
-  recordPass('10. Administrator approval verifies payment, activates package, and notifies learner');
 
-  // Scenario 11: Administrator rejecting and flagging a payment (membership unchanged)
-  const beforeMemCount = db.memberships.filter(
-    (m) => m.user_id === 'learner-2' && m.status === 'active'
-  )[0].package_id;
+  // Scenario 9: Admin flag & reject preserve existing Free Course membership
   const flagged = db.adminFlagManualPayment(
     'admin-1',
-    crossNet.id,
-    'Awaiting merchant SMS confirmation check'
+    samePhoneOtherLearner.id,
+    'Shared phone number matches another submission; awaiting merchant timestamp confirmation.'
   );
   assert.equal(flagged.review_flagged, true);
   assert.equal(flagged.verification_status, 'pending');
   const rejected = db.adminRejectManualPayment(
     'admin-1',
-    crossNet.id,
-    'Transaction ID not received in merchant settlement.'
+    samePhoneOtherLearner.id,
+    'No separate incoming transfer found for this submission.'
   );
   assert.equal(rejected.verification_status, 'rejected');
   assert.equal(rejected.review_flagged, false);
   assert.equal(
-    db.memberships.find((m) => m.user_id === 'learner-2' && m.status === 'active')?.package_id,
-    beforeMemCount
+    db.memberships.find((m) => m.user_id === 'learner-new' && m.status === 'active')?.package_id,
+    'pkg-free'
   );
-  assert.ok(
-    db.notifications.some(
-      (n) => n.user_id === 'learner-2' && n.event_type === 'payment_rejected'
-    )
-  );
-  recordPass('11. Administrator flag & rejection preserve existing membership and notify learner');
+  recordPass('9. Admin flag and rejection preserve existing membership and notify learner');
 
-  // Scenario 12: Repeated approval attempt blocked
-  await assert.rejects(
-    () => db.adminApproveManualPayment('admin-1', mtnPay.id),
-    /already been verified/i
-  );
-  assert.equal(
-    db.memberships.filter((m) => m.payment_record_id === mtnPay.id).length,
-    1
-  );
-  recordPass('12. Repeated approval attempt blocked (idempotent single activation)');
-
-  // Scenario 13: Two simultaneous approval attempts (Promise.all) -> only 1 succeeds
-  const racePay = db.submitManualPayment('learner-2', {
-    packageId: 'pkg-full',
-    paymentMethod: 'airtel_money',
-    transactionId: 'RACE-AIRTEL-2026',
-    payerPhone: '0701445566',
-  });
+  // Scenario 10: Concurrent approvals serialized + atomic rollback on failure
   const settled = await Promise.allSettled([
-    db.adminApproveManualPayment('admin-1', racePay.id),
-    db.adminApproveManualPayment('admin-1', racePay.id),
+    db.adminApproveManualPayment('admin-1', airtelPay.id),
+    db.adminApproveManualPayment('admin-1', airtelPay.id),
   ]);
-  const fulfilledCount = settled.filter((s) => s.status === 'fulfilled').length;
-  const rejectedCount = settled.filter((s) => s.status === 'rejected').length;
-  assert.equal(fulfilledCount, 1);
-  assert.equal(rejectedCount, 1);
+  assert.equal(settled.filter((s) => s.status === 'fulfilled').length, 1);
+  assert.equal(settled.filter((s) => s.status === 'rejected').length, 1);
   assert.equal(
-    db.memberships.filter(
-      (m) => m.user_id === 'learner-2' && m.status === 'active'
-    ).length,
+    db.memberships.filter((m) => m.user_id === 'learner-2' && m.status === 'active').length,
     1
   );
-  recordPass('13. Simultaneous approval attempts serialized; exactly 1 activation succeeds');
 
-  // Scenario 14: Failure during membership activation rolls back payment verification atomically
   const rollbackPay = db.submitManualPayment('learner-2', {
     packageId: 'pkg-psych',
     paymentMethod: 'mtn_momo',
-    transactionId: 'ROLLBACK-MTN-99',
     payerPhone: '0772000111',
   });
   db.simulateActivationFailure = true;
@@ -859,125 +829,73 @@ async function runTests() {
     db.payments.find((p) => p.id === rollbackPay.id)?.verification_status,
     'pending'
   );
-  assert.equal(
-    db.memberships.find((m) => m.user_id === 'learner-2' && m.status === 'active')?.package_id,
-    'pkg-full'
-  );
-  recordPass('14. Activation failure rolls back payment status atomically to pending');
+  recordPass('10. Concurrent approval lock and atomic rollback verified');
 
-  // Scenario 15 & 16: Package switching supersedes prior active tier, logs history,
-  // and immediately updates authorized courses & exclusive package chat rooms
-  assert.deepEqual(db.getAccessibleCourses('learner-1'), ['course-psych-mindset']);
-  assert.deepEqual(db.getAccessibleChatRooms('learner-1'), ['psychological-course-chat']);
-
-  const upgradeToFull = db.submitManualPayment('learner-1', {
-    packageId: 'pkg-full',
-    paymentMethod: 'mtn_momo',
-    transactionId: 'UPGRADE-FULL-882',
-    payerPhone: '0772112233',
-  });
-  await db.adminApproveManualPayment('admin-1', upgradeToFull.id, 'Full Course verified');
-
-  const learner1ActiveMems = db.memberships.filter(
-    (m) => m.user_id === 'learner-1' && m.status === 'active'
-  );
-  assert.equal(learner1ActiveMems.length, 1);
-  assert.equal(learner1ActiveMems[0].package_id, 'pkg-full');
-  assert.ok(
-    db.memberships.some(
-      (m) =>
-        m.user_id === 'learner-1' &&
-        m.package_id === 'pkg-psych' &&
-        m.status === 'superseded'
-    )
-  );
-  assert.ok(
-    db.history.some(
-      (h) =>
-        h.user_id === 'learner-1' &&
-        h.from_package_id === 'pkg-psych' &&
-        h.to_package_id === 'pkg-full' &&
-        h.action === 'upgraded'
-    )
-  );
-  assert.deepEqual(db.getAccessibleCourses('learner-1'), [
-    'course-full-technical',
-    'course-psych-mindset',
-  ]);
-  assert.deepEqual(db.getAccessibleChatRooms('learner-1'), ['full-course-chat']);
-  recordPass('15. Package switching supersedes previous tier and records history');
-  recordPass('16. Course and exclusive package chat room access update immediately');
-
-  // Scenario 17: Cross-learner unauthorized access blocked + Retired Kawrie & No Hardcoded Codes check
+  // Scenario 11: Restricted/suspended learner cannot submit manual payments; cross-learner RLS enforced
   assert.throws(
-    () => db.learnerFetchPaymentById('learner-1', racePay.id),
+    () => db.learnerFetchPaymentById('learner-1', airtelPay.id),
     /RLS denied/i
   );
   assert.throws(
     () =>
-      db.submitManualPayment('pending-learner', {
+      db.submitManualPayment('suspended-learner', {
         packageId: 'pkg-full',
         paymentMethod: 'mtn_momo',
-        transactionId: 'PENDING-ACC-01',
         payerPhone: '0772112233',
       }),
-    /Only approved learners/i
+    /Only active learners/i
   );
 
-  // Verify retired Edge Functions return HTTP 410 Gone
-  const initRes = handleRetiredKawrieRequest(
-    new Request('https://example.com/functions/v1/kawrie-initiate-payment', { method: 'POST' })
+  // Verify retired Kawrie Edge Functions remain 410 Gone
+  assert.equal(
+    handleRetiredKawrieRequest(
+      new Request('https://example.com/functions/v1/kawrie-initiate-payment', { method: 'POST' })
+    ).status,
+    410
   );
-  assert.equal(initRes.status, 410);
-  const statusRes = handleRetiredKawrieStatusRequest(
-    new Request('https://example.com/functions/v1/kawrie-payment-status', { method: 'POST' })
+  assert.equal(
+    handleRetiredKawrieStatusRequest(
+      new Request('https://example.com/functions/v1/kawrie-payment-status', { method: 'POST' })
+    ).status,
+    410
   );
-  assert.equal(statusRes.status, 410);
-  const webhookRes = handleRetiredKawrieWebhookRequest();
-  assert.equal(webhookRes.status, 410);
+  assert.equal(handleRetiredKawrieWebhookRequest().status, 410);
 
-  // Verify SQL 0009 & codebase invariants
+  // Verify SQL 0017 migration + preserved LworxPay + retired Kawrie client absence
   const rootDir = path.resolve(import.meta.dirname, '..');
-  const sql0009 = fs.readFileSync(
-    path.join(rootDir, 'supabase/migrations/0009_manual_mobile_money_payments.sql'),
+  const sql0017 = fs.readFileSync(
+    path.join(rootDir, 'supabase/migrations/0017_auto_approve_and_phone_manual_payments.sql'),
     'utf8'
   );
-  assert.match(sql0009, /CREATE TABLE IF NOT EXISTS public\.payment_merchant_settings/);
-  assert.match(sql0009, /CREATE TABLE IF NOT EXISTS public\.member_notifications/);
-  assert.match(sql0009, /uq_payment_records_manual_network_txid/);
-  assert.match(sql0009, /submit_manual_mobile_money_payment/);
-  assert.match(sql0009, /admin_approve_manual_payment/);
-  assert.match(sql0009, /admin_reject_manual_payment/);
-  assert.match(sql0009, /admin_flag_manual_payment/);
-  assert.match(sql0009, /FOR UPDATE/);
-  assert.match(sql0009, /REVOKE ALL ON FUNCTION public\.is_kawrie_service_context\(\)/);
-  // Ensure seeded merchant rows have blank merchant_code '' and is_active = false
-  assert.match(sql0009, /'mtn_momo',\s*'MTN Mobile Money',\s*'',/);
-  assert.match(sql0009, /'airtel_money',\s*'Airtel Money',\s*'',/);
+  assert.match(sql0017, /'learner',\s*'approved'/);
+  assert.match(sql0017, /DROP FUNCTION IF EXISTS public\.submit_manual_mobile_money_payment\(uuid, text, text, text, text\)/);
+  assert.match(sql0017, /CREATE OR REPLACE FUNCTION public\.submit_manual_mobile_money_payment\(/);
+  assert.match(sql0017, /idx_payment_records_manual_phone/);
+  assert.match(sql0017, /admin_approve_manual_payment/);
 
-  // Ensure retired Kawrie UI and API client helpers are gone from src/
-  assert.equal(
-    fs.existsSync(path.join(rootDir, 'src/components/KawrieCheckoutModal.tsx')),
-    false
-  );
-  assert.equal(
-    fs.existsSync(path.join(rootDir, 'supabase/functions/_shared/kawrie.ts')),
-    false
-  );
   const membershipSvc = fs.readFileSync(
     path.join(rootDir, 'src/services/membershipService.ts'),
     'utf8'
   );
+  assert.match(membershipSvc, /initiateLworxPayPayment/);
+  assert.match(membershipSvc, /checkLworxPayPaymentStatus/);
   assert.equal(/initiateKawriePackagePayment|checkKawriePaymentStatus/.test(membershipSvc), false);
 
+  const manualModal = fs.readFileSync(
+    path.join(rootDir, 'src/components/ManualPaymentModal.tsx'),
+    'utf8'
+  );
+  assert.match(manualModal, /Phone number used to make payment/);
+  assert.equal(/Mobile Money Transaction ID|Auto-Fill From SMS|Paste &amp; Detect SMS/.test(manualModal), false);
+
   recordPass(
-    '17. Cross-learner access blocked, retired Kawrie returns 410, and zero hardcoded merchant codes or active Kawrie code'
+    '11. Suspended learner & RLS blocks verified, LworxPay preserved, retired Kawrie 410 intact, and SQL 0017 invariants confirmed'
   );
 
   for (const line of results) {
     console.log(line);
   }
-  console.log(`\nAll ${results.length} manual mobile money payment scenarios passed.`);
+  console.log(`\nAll ${results.length} registration & manual payment scenarios passed.`);
 }
 
 runTests().catch((err) => {

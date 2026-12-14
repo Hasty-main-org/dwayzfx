@@ -377,7 +377,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
                     </h2>
                     <p className="mt-1 text-sm text-[#475569]">
                       Provide clear details so our team can respond quickly. If this is about a
-                      mobile money upgrade, include your Transaction ID or DWAYZ-PAY reference.
+                      mobile money upgrade, include your payment phone number and DWAYZ-PAY reference.
                     </p>
                   </div>
 

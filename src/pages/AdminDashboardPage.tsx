@@ -19,7 +19,6 @@ import {
   RefreshCw,
   Settings,
   ShieldCheck,
-  UserCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -50,7 +49,6 @@ import { AdminCurriculumSection } from '../components/admin/AdminCurriculumSecti
 import { AdminLearnerDirectorySection } from '../components/admin/AdminLearnerDirectorySection';
 import { AdminOverviewSection } from '../components/admin/AdminOverviewSection';
 import { AdminPaymentsSection } from '../components/admin/AdminPaymentsSection';
-import { AdminRegistrationSection } from '../components/admin/AdminRegistrationSection';
 import { AdminResourcesSection } from '../components/admin/AdminResourcesSection';
 import { AdminSettingsSection } from '../components/admin/AdminSettingsSection';
 import { AdminSupportSection } from '../components/admin/AdminSupportSection';
@@ -78,12 +76,6 @@ const ADMIN_NAV_GROUPS: { group: string; items: AdminNavItem[] }[] = [
         label: 'Live Classroom',
         shortLabel: 'Classroom',
         icon: Radio,
-      },
-      {
-        id: 'registration-approvals',
-        label: 'Registrations',
-        shortLabel: 'Registrations',
-        icon: UserCheck,
       },
       {
         id: 'payment-verification',
@@ -263,7 +255,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const activeNavItem =
     ALL_ADMIN_NAV_ITEMS.find((item) => item.id === activeSection) ??
     ALL_ADMIN_NAV_ITEMS[0];
-  const pendingCount = snapshot?.pendingLearners.length ?? 0;
   const pendingPaymentsCount = (membershipSnapshot?.paymentRecords ?? []).filter(
     (p) => p.verification_status === 'pending'
   ).length;
@@ -344,13 +335,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 const Icon = item.icon;
                 const isActive = activeSection === item.id;
                 const showBadgeCount =
-                  item.id === 'registration-approvals'
-                    ? pendingCount
-                    : item.id === 'payment-verification'
-                      ? pendingPaymentsCount
-                      : item.id === 'support-tickets'
-                        ? openTicketsCount
-                        : 0;
+                  item.id === 'payment-verification'
+                    ? pendingPaymentsCount
+                    : item.id === 'support-tickets'
+                      ? openTicketsCount
+                      : 0;
                 return (
                   <button
                     key={item.id}
@@ -499,17 +488,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </button>
             )}
 
-            {pendingCount > 0 && activeSection !== 'registration-approvals' && (
-              <button
-                type="button"
-                onClick={() => handleSelectSection('registration-approvals')}
-                className="hidden sm:inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#F4BE2C]/45 bg-[#0B1B36] px-3 py-1.5 text-xs font-semibold text-[#F4BE2C] hover:bg-[#F4BE2C] hover:text-[#030B1C] cursor-pointer"
-              >
-                <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="font-mono-tabular">{pendingCount} Pending Review</span>
-              </button>
-            )}
-
             {openTicketsCount > 0 && activeSection !== 'support-tickets' && (
               <button
                 type="button"
@@ -595,20 +573,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               currentAdminId={profile?.id ?? ''}
               currentAdminName={profile?.fullName ?? 'DWAYZ Instructor'}
               onNotify={handleNotify}
-            />
-          )}
-
-          {activeSection === 'registration-approvals' && (
-            <AdminRegistrationSection
-              learners={snapshot?.learners ?? []}
-              pendingLearners={snapshot?.pendingLearners ?? []}
-              adminProfiles={snapshot?.adminProfiles ?? []}
-              courses={snapshot?.courses ?? []}
-              isLoading={isLoading}
-              error={loadError}
-              onRefresh={loadSnapshot}
-              onNotify={handleNotify}
-              onRequestConfirm={setConfirmConfig}
             />
           )}
 

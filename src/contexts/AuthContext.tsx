@@ -20,7 +20,6 @@ import {
 export interface AuthActionResult {
   ok: boolean;
   message: string;
-  requiresApproval?: boolean;
   requiresEmailVerification?: boolean;
   needsEmailConfirmation?: boolean;
   accessState?: AccessState;
@@ -254,7 +253,7 @@ function parseInitialUrlAuthSignals(): ParsedUrlAuthSignals {
       notice: {
         type: 'success',
         message:
-          'Email verified. Your account awaits administrator approval before portal access unlocks.',
+          'Email verified. Sign in to open your Free Course learner portal immediately.',
       },
       isRecovery: false,
       shouldCleanParams: Boolean(tokenHash),
@@ -612,8 +611,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   /**
-   * Public registration creates Learner accounts only (`pending` approval by default).
-   * Administrator roles and approval statuses are never accepted from client metadata.
+   * Public registration creates approved Learner accounts on the Free Course (free_pool).
+   * Administrator roles and elevated statuses are never accepted from client metadata.
    */
   const signUpLearner = async (
     input: SignUpLearnerInput
@@ -680,22 +679,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (data.session && data.user) {
       setSession(data.session);
       setUser(data.user);
-      await fetchMemberProfile(data.user, { retryOnMissing: true });
+      const loadedProfile = await fetchMemberProfile(data.user, { retryOnMissing: true });
+      const resolvedState = deriveAccessState(data.user, loadedProfile);
       return {
         ok: true,
-        requiresApproval: true,
         requiresEmailVerification: false,
+        accessState: resolvedState,
         message:
-          'Registration created. An administrator must approve your account before portal access opens.',
+          'Account created! Your Free Course lessons and General Community Chat are ready.',
       };
     }
 
     return {
       ok: true,
-      requiresApproval: true,
       requiresEmailVerification: true,
       message:
-        'Check your inbox to confirm your email. After verification, your account awaits administrator approval.',
+        'Check your inbox to confirm your email. Once verified, you can sign in and access your Free Course immediately.',
     };
   };
 

@@ -33,7 +33,8 @@ export function inspectUgandaPhoneInput(rawPhone: string): {
       normalized,
       carrierLabel: null,
       inferredNetwork: null,
-      error: 'Use a valid Ugandan mobile money number (+2567XXXXXXXX or 07XXXXXXXX).',
+      error:
+        'Use a valid Ugandan phone number (e.g. 077XXXXXXX, 25677XXXXXXX, or +25677XXXXXXX).',
     };
   }
 
@@ -204,4 +205,27 @@ export function extractMobileMoneySmsDetails(
 
   return { transactionId, payerPhone, detectedNetwork };
 }
+
+export function getLearnerSafePaymentIssueSummary(payment: {
+  provider?: string;
+  verification_status: string;
+  rejection_reason?: string;
+  failure_reason?: string;
+}): string | null {
+  if (payment.provider === 'lworxpay') {
+    if (payment.verification_status === 'reversed') {
+      return 'This payment was reversed and course access was revoked.';
+    }
+    if (payment.verification_status === 'cancelled') {
+      return 'Mobile money checkout was cancelled before completion. You can pay using our merchant code anytime.';
+    }
+    if (payment.verification_status === 'failed' || payment.verification_status === 'rejected') {
+      return "We're unable to complete your mobile money payment automatically. You can continue securely using our merchant-code payment option.";
+    }
+    return null;
+  }
+
+  return payment.rejection_reason || payment.failure_reason || null;
+}
+
 

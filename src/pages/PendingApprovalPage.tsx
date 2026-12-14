@@ -176,21 +176,21 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
               ? 'Status: Suspended'
               : isRejected
                 ? 'Status: Declined'
-                : 'Status: Pending Review'}
+                : 'Account Status'}
           </p>
           <h1 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl text-balance">
             {isSuspended
               ? 'Account Suspended'
               : isRejected
-                ? 'Registration Not Approved'
-                : 'Awaiting Admin Approval'}
+                ? 'Account Access Declined'
+                : 'Account Verification Check'}
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-[#B8C2D2] sm:text-base">
             {isSuspended
               ? 'Your account is suspended from lessons, resources, and member chat. Contact DWAYZ administration if this is an error.'
               : isRejected
-                ? 'Your registration was not approved. Please contact DWAYZ administration via our Contact page.'
-                : 'An administrator must approve your account before lessons, progress tools, and member chat unlock.'}
+                ? 'Your account access was declined by administration. Please contact DWAYZ support via our Contact page.'
+                : 'Your learner profile status is still syncing. Refresh your account check or contact DWAYZ support if portal access does not unlock.'}
           </p>
 
           {profile?.statusReason && isBlockedAccount && (

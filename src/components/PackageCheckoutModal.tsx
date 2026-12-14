@@ -27,8 +27,10 @@ import {
   PaymentMerchantSettingRow,
   PaymentRecordRow,
   PaymentVerificationStatus,
+  SAFE_LWORXPAY_FALLBACK_MESSAGE,
+  SAFE_LWORXPAY_FALLBACK_TITLE,
 } from '../services/membershipService';
-import { ManualPaymentModal } from './ManualPaymentModal';
+import { ManualFallbackNotice, ManualPaymentModal } from './ManualPaymentModal';
 
 type CheckoutMode = 'automated' | 'manual';
 
@@ -36,19 +38,17 @@ type AutomatedStage =
   | 'form'
   | 'initiating'
   | 'pending_prompt'
+  | 'cancelled_offer_fallback'
   | 'verified'
   | 'terminal_error';
 
 interface ActiveAutomatedState {
   paymentRecordId: string;
-  merchantReference: string;
-  lworxpayReference: string;
   paymentMethod: ManualMobileMoneyNetwork;
   payerPhone: string;
   amountUgx: number;
   verificationStatus: PaymentVerificationStatus;
   providerStatus: string;
-  failureReason: string | null;
 }
 
 interface PackageCheckoutModalProps {
@@ -84,6 +84,9 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
   const [automatedState, setAutomatedState] = useState<ActiveAutomatedState | null>(
     null
   );
+  const [fallbackNotice, setFallbackNotice] = useState<ManualFallbackNotice | null>(
+    null
+  );
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [lastCheckedAt, setLastCheckedAt] = useState<Date | null>(null);
@@ -98,6 +101,25 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
     [merchantSettings]
   );
 
+  const activateManualFallback = useCallback(
+    (options: {
+      sourcePaymentRecordId?: string | null;
+      network?: ManualMobileMoneyNetwork;
+      title?: string | null;
+      message?: string | null;
+    }) => {
+      setFallbackNotice({
+        title: options.title || SAFE_LWORXPAY_FALLBACK_TITLE,
+        message: options.message || SAFE_LWORXPAY_FALLBACK_MESSAGE,
+        initialNetwork: options.network ?? selectedNetwork,
+        sourcePaymentRecordId: options.sourcePaymentRecordId ?? null,
+      });
+      setFormError(null);
+      setMode('manual');
+    },
+    [selectedNetwork]
+  );
+
   // Sync modal state whenever targetPackage or existingPayment changes
   useEffect(() => {
     if (!targetPackage) {
@@ -105,6 +127,7 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
       setStage('form');
       setFormError(null);
       setAutomatedState(null);
+      setFallbackNotice(null);
       setIsCheckingStatus(false);
       setIsCancelling(false);
       setLastCheckedAt(null);
@@ -117,12 +140,12 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
       existingPayment?.payer_phone || defaultPayerPhone || '';
     setPhoneInput(prefillPhone);
     setFormError(null);
+    setFallbackNotice(null);
     setPollCount(0);
     pollCountRef.current = 0;
 
     if (existingPayment) {
       if (existingPayment.provider === 'lworxpay') {
-        setMode('automated');
         const net: ManualMobileMoneyNetwork =
           existingPayment.payment_method === 'airtel_money'
             ? 'airtel_money'
@@ -131,25 +154,39 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
 
         setAutomatedState({
           paymentRecordId: existingPayment.id,
-          merchantReference: existingPayment.merchant_reference || '',
-          lworxpayReference:
-            existingPayment.lworxpay_reference || existingPayment.external_reference,
           paymentMethod: net,
           payerPhone: existingPayment.payer_phone || prefillPhone,
           amountUgx: existingPayment.amount_ugx,
           verificationStatus: existingPayment.verification_status,
           providerStatus: existingPayment.provider_status || 'pending',
-          failureReason:
-            existingPayment.failure_reason ||
-            existingPayment.rejection_reason ||
-            null,
         });
 
         if (existingPayment.verification_status === 'verified') {
+          setMode('automated');
           setStage('verified');
         } else if (existingPayment.verification_status === 'pending') {
+          setMode('automated');
           setStage('pending_prompt');
+        } else if (existingPayment.verification_status === 'failed') {
+          // Automatically switch failed automated payment to manual merchant code
+          setFallbackNotice({
+            title: SAFE_LWORXPAY_FALLBACK_TITLE,
+            message: SAFE_LWORXPAY_FALLBACK_MESSAGE,
+            initialNetwork: net,
+            sourcePaymentRecordId: existingPayment.id,
+          });
+          setMode('manual');
+        } else if (existingPayment.verification_status === 'cancelled') {
+          setFallbackNotice({
+            title: SAFE_LWORXPAY_FALLBACK_TITLE,
+            message: SAFE_LWORXPAY_FALLBACK_MESSAGE,
+            initialNetwork: net,
+            sourcePaymentRecordId: existingPayment.id,
+          });
+          setMode('automated');
+          setStage('cancelled_offer_fallback');
         } else {
+          setMode('automated');
           setStage('terminal_error');
         }
         return;
@@ -200,13 +237,8 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
           prev
             ? {
                 ...prev,
-                lworxpayReference:
-                  pay.lworxpay_reference || prev.lworxpayReference,
-                merchantReference:
-                  pay.merchant_reference || prev.merchantReference,
                 verificationStatus: pay.verification_status,
                 providerStatus: pay.provider_status,
-                failureReason: pay.failure_reason,
               }
             : null
         );
@@ -214,21 +246,39 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
         if (pay.verification_status === 'verified') {
           await onRefreshWorkspace();
           setStage('verified');
+        } else if (pay.verification_status === 'failed') {
+          await onRefreshWorkspace().catch(() => undefined);
+          activateManualFallback({
+            sourcePaymentRecordId: pay.id,
+            network: automatedState.paymentMethod,
+            title: res.safe_title,
+            message: res.safe_message,
+          });
+        } else if (pay.verification_status === 'cancelled') {
+          await onRefreshWorkspace().catch(() => undefined);
+          setFallbackNotice({
+            title: res.safe_title || SAFE_LWORXPAY_FALLBACK_TITLE,
+            message: res.safe_message || SAFE_LWORXPAY_FALLBACK_MESSAGE,
+            initialNetwork: automatedState.paymentMethod,
+            sourcePaymentRecordId: pay.id,
+          });
+          setFormError(null);
+          setStage('cancelled_offer_fallback');
         } else if (
-          pay.verification_status === 'failed' ||
-          pay.verification_status === 'cancelled' ||
           pay.verification_status === 'rejected' ||
           pay.verification_status === 'reversed'
         ) {
           await onRefreshWorkspace();
           setStage('terminal_error');
         }
+        // When verification_status is 'pending' (or uncertain), remain on pending_prompt
+        // without creating any duplicate payment request or triggering premature fallback.
       } catch (err) {
         if (!silent) {
           setFormError(
             err instanceof Error
               ? err.message
-              : 'Unable to check mobile money payment status right now.'
+              : 'Unable to confirm status right now. Your payment check will retry shortly.'
           );
         }
       } finally {
@@ -237,7 +287,13 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
         }
       }
     },
-    [automatedState?.paymentRecordId, isCheckingStatus, onRefreshWorkspace]
+    [
+      automatedState?.paymentRecordId,
+      automatedState?.paymentMethod,
+      isCheckingStatus,
+      onRefreshWorkspace,
+      activateManualFallback,
+    ]
   );
 
   // Auto-poll LworxPay status while waiting for learner PIN confirmation
@@ -278,7 +334,7 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
 
   if (!targetPackage) return null;
 
-  // Delegate cleanly to the preserved Manual Merchant Code & SMS Verification flow
+  // Delegate cleanly to the Manual Merchant Code & Phone Confirmation flow
   if (mode === 'manual') {
     return (
       <ManualPaymentModal
@@ -289,6 +345,7 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
           existingPayment?.provider === 'manual' ? existingPayment : null
         }
         defaultPayerPhone={phoneInput || defaultPayerPhone}
+        fallbackNotice={fallbackNotice}
         onClose={onClose}
         onRefreshWorkspace={onRefreshWorkspace}
         onOpenPackageChat={onOpenPackageChat}
@@ -309,6 +366,7 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
     }
 
     setFormError(null);
+    setFallbackNotice(null);
     setStage('initiating');
     pollCountRef.current = 0;
     setPollCount(0);
@@ -325,16 +383,26 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
         idempotencyKey,
       });
 
+      if (!res.ok) {
+        // Definitive LworxPay initiation rejection (including HTTP 400):
+        // Automatically switch current checkout to manual merchant-code payment
+        await onRefreshWorkspace().catch(() => undefined);
+        activateManualFallback({
+          sourcePaymentRecordId: res.sourcePaymentRecordId,
+          network: selectedNetwork,
+          title: res.safeTitle,
+          message: res.safeMessage,
+        });
+        return;
+      }
+
       setAutomatedState({
         paymentRecordId: res.payment_record_id,
-        merchantReference: res.merchant_reference,
-        lworxpayReference: res.lworxpay_reference,
         paymentMethod: res.payment_method,
         payerPhone: res.payer_phone,
         amountUgx: res.amount_ugx,
         verificationStatus: res.verification_status,
         providerStatus: res.provider_status,
-        failureReason: null,
       });
       setLastCheckedAt(new Date());
 
@@ -346,12 +414,23 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
         setStage('pending_prompt');
       }
     } catch (err) {
-      setStage('form');
-      setFormError(
-        err instanceof Error
-          ? err.message
-          : 'Could not send mobile money prompt. Please retry or switch to manual MTN/Airtel payment.'
-      );
+      const rawMessage = err instanceof Error ? err.message : '';
+      const lowerMsg = rawMessage.toLowerCase();
+      if (
+        lowerMsg.includes('already holds an active membership') ||
+        lowerMsg.includes('ugandan mobile money number')
+      ) {
+        setStage('form');
+        setFormError(rawMessage);
+        return;
+      }
+
+      // Any unexpected gateway initiation error automatically falls back cleanly
+      activateManualFallback({
+        network: selectedNetwork,
+        title: SAFE_LWORXPAY_FALLBACK_TITLE,
+        message: SAFE_LWORXPAY_FALLBACK_MESSAGE,
+      });
     }
   };
 
@@ -368,17 +447,18 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
               ...prev,
               verificationStatus: 'cancelled',
               providerStatus: 'cancelled',
-              failureReason: 'Cancelled by learner before completion.',
             }
           : null
       );
-      setStage('terminal_error');
-    } catch (err) {
-      setFormError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to cancel this pending payment right now.'
-      );
+      setFallbackNotice({
+        title: SAFE_LWORXPAY_FALLBACK_TITLE,
+        message: SAFE_LWORXPAY_FALLBACK_MESSAGE,
+        initialNetwork: automatedState.paymentMethod,
+        sourcePaymentRecordId: automatedState.paymentRecordId,
+      });
+      setStage('cancelled_offer_fallback');
+    } catch {
+      setFormError('Unable to cancel this pending payment right now.');
     } finally {
       setIsCancelling(false);
     }
@@ -645,22 +725,6 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
                     {formatPackagePriceUgx(automatedState.amountUgx)}
                   </dd>
                 </div>
-                {automatedState.merchantReference && (
-                  <div>
-                    <dt className="text-[#94A3B8]">DWAYZ Reference</dt>
-                    <dd className="mt-0.5 font-mono-tabular text-white">
-                      {automatedState.merchantReference}
-                    </dd>
-                  </div>
-                )}
-                {automatedState.lworxpayReference && (
-                  <div>
-                    <dt className="text-[#94A3B8]">Gateway Reference</dt>
-                    <dd className="mt-0.5 font-mono-tabular text-white break-all">
-                      {automatedState.lworxpayReference}
-                    </dd>
-                  </div>
-                )}
               </dl>
 
               <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#030B1C] px-3 py-2 text-[11px] text-[#94A3B8]">
@@ -679,10 +743,10 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
 
             {formError && (
               <div
-                role="alert"
-                className="flex items-start gap-2.5 rounded-xl border border-red-400/35 bg-red-950/55 p-3.5 text-xs text-red-100"
+                role="status"
+                className="flex items-start gap-2.5 rounded-xl border border-amber-400/35 bg-amber-950/45 p-3.5 text-xs text-amber-100"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#F4BE2C]" />
                 <span>{formError}</span>
               </div>
             )}
@@ -724,6 +788,53 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
           </div>
         )}
 
+        {/* STAGE 2B: CANCELLED -> CLEAN MERCHANT-CODE FALLBACK OFFER */}
+        {stage === 'cancelled_offer_fallback' && (
+          <div className="mt-5 space-y-5">
+            <div className="rounded-xl border border-[#F4BE2C]/45 bg-[#07152B] p-5 space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F4BE2C]/15 text-[#F4BE2C]">
+                  <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div className="space-y-1.5">
+                  <h3 className="text-base font-bold text-white">
+                    {fallbackNotice?.title || SAFE_LWORXPAY_FALLBACK_TITLE}
+                  </h3>
+                  <p className="text-xs leading-relaxed text-[#CBD5E1]">
+                    {fallbackNotice?.message || SAFE_LWORXPAY_FALLBACK_MESSAGE}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={() => setMode('manual')}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-4 py-2.5 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] cursor-pointer"
+              >
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                <span>Continue with Merchant Code</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAutomatedState(null);
+                  setFallbackNotice(null);
+                  setFormError(null);
+                  setStage('form');
+                }}
+                className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-[#07152B] px-4 py-2 text-xs font-semibold text-white hover:border-[#F4BE2C] cursor-pointer"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>Try Instant Pay Again</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* STAGE 3: VERIFIED & UNLOCKED (CONFIRMED BY DB) */}
         {stage === 'verified' && automatedState && (
           <div className="mt-5 space-y-5">
@@ -755,19 +866,6 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
                     {formatPaymentMethodLabel(automatedState.paymentMethod)}
                   </dd>
                 </div>
-                {automatedState.merchantReference && (
-                  <div className="sm:col-span-2">
-                    <dt className="text-[#94A3B8]">Confirmation Reference</dt>
-                    <dd className="mt-0.5 font-mono-tabular text-white">
-                      {automatedState.merchantReference}
-                      {automatedState.lworxpayReference &&
-                      automatedState.lworxpayReference !==
-                        automatedState.merchantReference
-                        ? ` (${automatedState.lworxpayReference})`
-                        : ''}
-                    </dd>
-                  </div>
-                )}
               </dl>
             </div>
 
@@ -794,7 +892,7 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
           </div>
         )}
 
-        {/* STAGE 4: FAILED / CANCELLED / EXPIRED / REVERSED */}
+        {/* STAGE 4: OTHER TERMINAL STATES (REVERSED / REJECTED — SANITIZED) */}
         {stage === 'terminal_error' && automatedState && (
           <div className="mt-5 space-y-5">
             <div className="rounded-xl border border-red-400/40 bg-red-950/35 p-5 space-y-3">
@@ -804,38 +902,37 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
                   aria-hidden="true"
                 />
                 <div className="space-y-1">
-                  <h3 className="text-base font-bold text-white capitalize">
-                    Payment{' '}
+                  <h3 className="text-base font-bold text-white">
                     {automatedState.verificationStatus === 'reversed'
-                      ? 'Reversed'
-                      : automatedState.providerStatus === 'expired'
-                        ? 'Expired'
-                        : automatedState.verificationStatus === 'cancelled'
-                          ? 'Cancelled'
-                          : 'Failed'}
+                      ? 'Payment Reversed'
+                      : SAFE_LWORXPAY_FALLBACK_TITLE}
                   </h3>
                   <p className="text-xs leading-relaxed text-red-100">
-                    {automatedState.failureReason ||
-                      (automatedState.verificationStatus === 'reversed'
-                        ? 'This payment was reversed and course access was revoked.'
-                        : automatedState.verificationStatus === 'cancelled'
-                          ? 'Checkout was cancelled before confirmation.'
-                          : 'The mobile money prompt timed out or failed.')}
+                    {automatedState.verificationStatus === 'reversed'
+                      ? 'This payment was reversed and course access was revoked. You can complete your payment again below.'
+                      : SAFE_LWORXPAY_FALLBACK_MESSAGE}
                   </p>
                 </div>
               </div>
-
-              {(automatedState.merchantReference ||
-                automatedState.lworxpayReference) && (
-                <p className="border-t border-white/10 pt-2.5 font-mono-tabular text-[11px] text-[#CBD5E1]">
-                  Ref:{' '}
-                  {automatedState.merchantReference ||
-                    automatedState.lworxpayReference}
-                </p>
-              )}
             </div>
 
             <div className="flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  activateManualFallback({
+                    sourcePaymentRecordId: automatedState.paymentRecordId,
+                    network: automatedState.paymentMethod,
+                    title: SAFE_LWORXPAY_FALLBACK_TITLE,
+                    message: SAFE_LWORXPAY_FALLBACK_MESSAGE,
+                  });
+                }}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-4 py-2.5 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] cursor-pointer"
+              >
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                <span>Use Manual Merchant Code</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
@@ -843,19 +940,10 @@ export const PackageCheckoutModal: React.FC<PackageCheckoutModalProps> = ({
                   setFormError(null);
                   setStage('form');
                 }}
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#F4BE2C] px-4 py-2.5 text-xs font-bold text-[#030B1C] hover:bg-[#D99B13] cursor-pointer"
+                className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-[#07152B] px-4 py-2 text-xs font-semibold text-white hover:border-[#F4BE2C] cursor-pointer"
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 <span>Try Instant Pay Again</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMode('manual')}
-                className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-[#07152B] px-4 py-2 text-xs font-semibold text-white hover:border-[#F4BE2C] cursor-pointer"
-              >
-                <ShieldCheck className="h-4 w-4 text-[#F4BE2C]" aria-hidden="true" />
-                <span>Use Manual Merchant Code</span>
               </button>
             </div>
           </div>

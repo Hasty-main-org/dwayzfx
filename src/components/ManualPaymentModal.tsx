@@ -5,7 +5,6 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  ClipboardPaste,
   Clock,
   Copy,
   Flag,
@@ -14,18 +13,15 @@ import {
   Phone,
   ShieldCheck,
   Smartphone,
-  Sparkles,
   X,
 } from 'lucide-react';
 import {
   cancelOwnPendingPayment,
-  extractMobileMoneySmsDetails,
   formatPackagePriceUgx,
   formatPaymentMethodLabel,
   inspectUgandaPhoneInput,
   ManualMobileMoneyNetwork,
   MembershipPackageRow,
-  normalizeManualTransactionId,
   PaymentMerchantSettingRow,
   PaymentRecordRow,
   submitManualMobileMoneyPayment,
@@ -39,12 +35,20 @@ type ModalView =
   | 'submitting'
   | 'receipt';
 
+export interface ManualFallbackNotice {
+  title?: string;
+  message: string;
+  initialNetwork?: ManualMobileMoneyNetwork;
+  sourcePaymentRecordId?: string | null;
+}
+
 interface ManualPaymentModalProps {
   targetPackage: MembershipPackageRow | null;
   activePackageName: string | null;
   merchantSettings: PaymentMerchantSettingRow[];
   existingPayment?: PaymentRecordRow | null;
   defaultPayerPhone?: string | null;
+  fallbackNotice?: ManualFallbackNotice | null;
   onClose: () => void;
   onRefreshWorkspace: () => Promise<void>;
   onOpenPackageChat: () => void;
@@ -52,10 +56,13 @@ interface ManualPaymentModalProps {
 
 const NETWORK_ORDER: ManualMobileMoneyNetwork[] = ['mtn_momo', 'airtel_money'];
 
-const STEP_LABELS: { view: 'choose_network' | 'pay_merchant' | 'confirm_details'; label: string }[] = [
+const STEP_LABELS: {
+  view: 'choose_network' | 'pay_merchant' | 'confirm_details';
+  label: string;
+}[] = [
   { view: 'choose_network', label: '1. Network' },
   { view: 'pay_merchant', label: '2. Pay Code' },
-  { view: 'confirm_details', label: '3. Confirm' },
+  { view: 'confirm_details', label: '3. Phone' },
 ];
 
 export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
@@ -64,21 +71,16 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
   merchantSettings,
   existingPayment,
   defaultPayerPhone,
+  fallbackNotice,
   onClose,
   onRefreshWorkspace,
   onOpenPackageChat,
 }) => {
   const [view, setView] = useState<ModalView>('choose_network');
-  const [selectedNetwork, setSelectedNetwork] = useState<ManualMobileMoneyNetwork>('mtn_momo');
-  const [transactionId, setTransactionId] = useState('');
+  const [selectedNetwork, setSelectedNetwork] =
+    useState<ManualMobileMoneyNetwork>('mtn_momo');
   const [payerPhone, setPayerPhone] = useState('');
   const [learnerNote, setLearnerNote] = useState('');
-  const [smsPasteText, setSmsPasteText] = useState('');
-  const [showSmsPasteBox, setShowSmsPasteBox] = useState(false);
-  const [autoDetectStatus, setAutoDetectStatus] = useState<{
-    type: 'success' | 'info';
-    message: string;
-  } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<SubmitManualPaymentResult | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -105,12 +107,8 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
   useEffect(() => {
     if (!targetPackage) {
       setView('choose_network');
-      setTransactionId('');
       setPayerPhone('');
       setLearnerNote('');
-      setSmsPasteText('');
-      setShowSmsPasteBox(false);
-      setAutoDetectStatus(null);
       setErrorMessage(null);
       setReceipt(null);
       setCopiedCode(false);
@@ -134,11 +132,7 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
         setSelectedNetwork(firstEnabled);
       }
       setPayerPhone(existingPayment.payer_phone || defaultPayerPhone || '');
-      setTransactionId('');
       setLearnerNote('');
-      setSmsPasteText('');
-      setShowSmsPasteBox(false);
-      setAutoDetectStatus(null);
       setErrorMessage(null);
       setReceipt(null);
       setCopiedCode(false);
@@ -146,28 +140,50 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
       return;
     }
 
-    setSelectedNetwork(firstEnabled);
-    setTransactionId('');
+    const preferredFallbackNetwork =
+      fallbackNotice?.initialNetwork &&
+      activeMerchantMap.has(fallbackNotice.initialNetwork)
+        ? fallbackNotice.initialNetwork
+        : null;
+    const initialNet = preferredFallbackNetwork ?? firstEnabled;
+
+    setSelectedNetwork(initialNet);
     setPayerPhone(defaultPayerPhone || '');
     setLearnerNote('');
-    setSmsPasteText('');
-    setShowSmsPasteBox(false);
-    setAutoDetectStatus(null);
     setErrorMessage(null);
     setReceipt(null);
     setCopiedCode(false);
-    setView('choose_network');
-  }, [targetPackage, existingPayment, activeMerchants, defaultPayerPhone]);
+    setView(
+      fallbackNotice && activeMerchantMap.has(initialNet)
+        ? 'pay_merchant'
+        : 'choose_network'
+    );
+  }, [
+    targetPackage,
+    existingPayment,
+    activeMerchants,
+    activeMerchantMap,
+    defaultPayerPhone,
+    fallbackNotice,
+  ]);
 
   const selectedMerchant = activeMerchantMap.get(selectedNetwork) ?? null;
-  const txValidation = useMemo(
-    () => normalizeManualTransactionId(transactionId),
-    [transactionId]
-  );
   const phoneInspection = useMemo(
     () => inspectUgandaPhoneInput(payerPhone),
     [payerPhone]
   );
+
+  const networkMismatchHint = useMemo(() => {
+    if (!phoneInspection.valid || !phoneInspection.inferredNetwork) return null;
+    if (phoneInspection.inferredNetwork !== selectedNetwork) {
+      const detectedLabel =
+        phoneInspection.inferredNetwork === 'mtn_momo'
+          ? 'MTN Uganda (077/078/076)'
+          : 'Airtel Uganda (070/075/074)';
+      return `Note: This number normally belongs to ${detectedLabel}. Confirm you selected the matching merchant network unless this SIM was ported.`;
+    }
+    return null;
+  }, [phoneInspection, selectedNetwork]);
 
   if (!targetPackage) return null;
 
@@ -181,119 +197,6 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
     }
   };
 
-  const applyExtractedSmsText = (rawText: string): boolean => {
-    const trimmed = rawText.trim();
-    if (!trimmed) return false;
-
-    const extracted = extractMobileMoneySmsDetails(
-      trimmed,
-      selectedMerchant?.merchant_code
-    );
-
-    const detectedParts: string[] = [];
-    if (extracted.transactionId) {
-      setTransactionId(extracted.transactionId);
-      detectedParts.push(`Transaction ID (${extracted.transactionId})`);
-    }
-    if (extracted.payerPhone) {
-      setPayerPhone(extracted.payerPhone);
-      detectedParts.push(`Phone (${extracted.payerPhone})`);
-    }
-
-    if (detectedParts.length > 0) {
-      setErrorMessage(null);
-      setAutoDetectStatus({
-        type: 'success',
-        message: `Auto-filled ${detectedParts.join(' & ')} from your confirmation SMS.`,
-      });
-      return true;
-    }
-
-    setAutoDetectStatus({
-      type: 'info',
-      message:
-        'Could not spot a Transaction ID or UG phone number in that text. Enter them directly below.',
-    });
-    return false;
-  };
-
-  const handlePasteFromClipboard = async () => {
-    setErrorMessage(null);
-    if (!navigator.clipboard?.readText) {
-      setShowSmsPasteBox(true);
-      setAutoDetectStatus({
-        type: 'info',
-        message:
-          'Clipboard access is restricted here. Paste your MTN/Airtel SMS into the box below to auto-fill.',
-      });
-      return;
-    }
-
-    try {
-      const clipText = await navigator.clipboard.readText();
-      if (!clipText.trim()) {
-        setShowSmsPasteBox(true);
-        setAutoDetectStatus({
-          type: 'info',
-          message:
-            'Your clipboard is empty. Copy your confirmation SMS first, or paste it into the box below.',
-        });
-        return;
-      }
-
-      if (
-        selectedMerchant &&
-        clipText.trim() === selectedMerchant.merchant_code.trim()
-      ) {
-        setShowSmsPasteBox(true);
-        setAutoDetectStatus({
-          type: 'info',
-          message:
-            'Your clipboard still holds the merchant code. Copy the confirmation SMS from MTN/Airtel, then paste it here.',
-        });
-        return;
-      }
-
-      setSmsPasteText(clipText);
-      const found = applyExtractedSmsText(clipText);
-      if (!found) {
-        setShowSmsPasteBox(true);
-      }
-    } catch {
-      setShowSmsPasteBox(true);
-      setAutoDetectStatus({
-        type: 'info',
-        message:
-          'Browser blocked clipboard read. Paste your confirmation SMS into the box below to auto-fill.',
-      });
-    }
-  };
-
-  const handleTransactionInputChange = (val: string) => {
-    if (errorMessage) setErrorMessage(null);
-    // If learner pastes an entire confirmation SMS directly into the TX ID field, auto-extract both fields
-    if (/\s/.test(val.trim()) && val.trim().length > 20) {
-      const extracted = extractMobileMoneySmsDetails(
-        val,
-        selectedMerchant?.merchant_code
-      );
-      if (extracted.transactionId) {
-        setTransactionId(extracted.transactionId);
-        if (extracted.payerPhone) {
-          setPayerPhone(extracted.payerPhone);
-        }
-        setAutoDetectStatus({
-          type: 'success',
-          message: extracted.payerPhone
-            ? `Extracted Transaction ID (${extracted.transactionId}) & Phone (${extracted.payerPhone}).`
-            : `Extracted Transaction ID (${extracted.transactionId}) from pasted text.`,
-        });
-        return;
-      }
-    }
-    setTransactionId(val);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedMerchant) {
@@ -302,12 +205,11 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
       );
       return;
     }
-    if (!txValidation.valid) {
-      setErrorMessage(txValidation.error || 'Enter a valid Transaction ID.');
-      return;
-    }
     if (!phoneInspection.valid) {
-      setErrorMessage(phoneInspection.error || 'Enter a valid Ugandan mobile number.');
+      setErrorMessage(
+        phoneInspection.error ||
+          'Enter the Ugandan phone number used to make payment (e.g. 077XXXXXXX, 25677XXXXXXX, or +25677XXXXXXX).'
+      );
       return;
     }
 
@@ -318,9 +220,9 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
       const submitted = await submitManualMobileMoneyPayment({
         packageId: targetPackage.id,
         paymentMethod: selectedNetwork,
-        transactionId: txValidation.normalized,
         payerPhone: phoneInspection.normalized,
         learnerNote,
+        fallbackSourcePaymentId: fallbackNotice?.sourcePaymentRecordId ?? null,
       });
       setReceipt(submitted);
       setView('receipt');
@@ -329,7 +231,7 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
       setErrorMessage(
         err instanceof Error
           ? err.message
-          : 'Unable to submit payment details. Please check your entries and try again.'
+          : 'Unable to submit payment confirmation. Please verify your phone number and try again.'
       );
       setView('confirm_details');
     }
@@ -364,10 +266,19 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
     view === 'confirm_details';
   const currentStepIndex = STEP_LABELS.findIndex((s) => s.view === view);
 
-  const txPlaceholder =
-    selectedNetwork === 'airtel_money'
-      ? 'e.g. MP261205.1422.A81920'
-      : 'e.g. 28491038472';
+  const displayedRef =
+    receipt?.payment_reference ??
+    inspectRecord?.merchant_reference ??
+    inspectRecord?.external_reference ??
+    '—';
+  const displayedPhone =
+    receipt?.payer_phone ?? inspectRecord?.payer_phone ?? '—';
+  const displayedCarrierRef =
+    inspectRecord?.external_reference &&
+    inspectRecord.merchant_reference &&
+    inspectRecord.external_reference !== inspectRecord.merchant_reference
+      ? inspectRecord.external_reference
+      : null;
 
   return (
     <div
@@ -384,7 +295,7 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
         <div className="flex items-start justify-between gap-3 border-b border-[#07152B]/10 pb-3.5">
           <div>
             <p className="text-[11px] font-semibold tracking-wider text-[#D99B13] uppercase">
-              Mobile Money Payment · UGX
+              Manual Merchant Payment · UGX
             </p>
             <h2 id="manual-payment-modal-title" className="mt-1 font-display text-lg font-bold">
               {targetPackage.name} ·{' '}
@@ -403,6 +314,21 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {/* Clean fallback transition notice (zero technical errors/codes) */}
+        {fallbackNotice && isSteppedFlow && (
+          <div
+            role="status"
+            className="mt-4 rounded-xl border border-[#D99B13]/45 bg-[#FEF9EC] p-3.5 text-xs text-[#030B1C] space-y-1"
+          >
+            <p className="font-bold text-[#030B1C]">
+              {fallbackNotice.title || 'Complete Your Payment'}
+            </p>
+            <p className="leading-relaxed text-[#475569]">
+              {fallbackNotice.message}
+            </p>
+          </div>
+        )}
 
         {/* Concise 3-step indicator */}
         {isSteppedFlow && (
@@ -436,13 +362,13 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
                 Choose Mobile Money Network
               </p>
               <p className="text-[#475569]">
-                Pick MTN or Airtel to view the DWAYZ merchant code.
+                Select MTN MoMo or Airtel Money to view the official DWAYZ merchant code.
               </p>
             </div>
 
             {activePackageName && (
               <div className="rounded-xl border border-[#07152B]/10 bg-[#F8FAFC] p-3 text-[11px] text-[#475569]">
-                Once verified, your plan switches from{' '}
+                Once verified, your active package upgrades from{' '}
                 <strong className="text-[#030B1C]">{activePackageName}</strong> to{' '}
                 <strong className="text-[#030B1C]">{targetPackage.name}</strong>.
               </div>
@@ -474,7 +400,6 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
                         setSelectedNetwork(net);
                         setCopiedCode(false);
                         setErrorMessage(null);
-                        setAutoDetectStatus(null);
                         setView('pay_merchant');
                       }}
                       className={`flex w-full items-center justify-between rounded-xl border p-4 text-left transition-all ${
@@ -491,7 +416,7 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
                           <p className="text-sm font-bold">{setting?.display_name ?? label}</p>
                           <p className="mt-0.5 text-[11px] text-[#64748B] group-hover:text-[#CBD5E1]">
                             {setting
-                              ? 'Pay directly via merchant code'
+                              ? 'Pay via merchant code, then confirm phone number'
                               : 'Currently unavailable'}
                           </p>
                         </div>
@@ -526,7 +451,8 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
           <div className="mt-5 space-y-4 text-xs">
             <div className="flex items-center justify-between">
               <p className="text-sm font-bold text-[#030B1C]">
-                Send {formatPackagePriceUgx(targetPackage.price_ugx)} on {selectedMerchant.display_name}
+                Pay {formatPackagePriceUgx(targetPackage.price_ugx)} on{' '}
+                {selectedMerchant.display_name}
               </p>
               <button
                 type="button"
@@ -596,7 +522,8 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
               <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-900">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
                 <span>
-                  Code copied. Pay on your phone, then enter your SMS details next.
+                  Code copied. Send the payment on your phone, then enter the phone number used to
+                  pay next.
                 </span>
               </div>
             )}
@@ -625,93 +552,29 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
           </div>
         )}
 
-        {/* STEP 3: AUTO-DETECT / CONFIRM SMS TRANSACTION ID & PHONE */}
+        {/* STEP 3: PHONE NUMBER USED TO MAKE PAYMENT */}
         {view === 'confirm_details' && selectedMerchant && (
           <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-4 text-xs">
-            {/* Smart SMS Auto-Fill Bar */}
-            <div className="rounded-xl border border-[#D99B13]/35 bg-[#FFFBEB]/60 p-3.5 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 font-bold text-[#030B1C]">
-                  <Sparkles className="h-3.5 w-3.5 text-[#D99B13]" />
-                  <span>Auto-Fill From SMS</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handlePasteFromClipboard()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#030B1C] px-3 py-1.5 text-[11px] font-bold text-[#F4BE2C] hover:bg-[#0B1B36] cursor-pointer"
-                >
-                  <ClipboardPaste className="h-3.5 w-3.5" />
-                  <span>Paste &amp; Detect SMS</span>
-                </button>
-              </div>
-              <p className="text-[11px] leading-relaxed text-[#475569]">
-                Copy your {selectedMerchant.display_name} confirmation SMS and tap{' '}
-                <strong className="text-[#030B1C]">Paste &amp; Detect SMS</strong> to fill your
-                Transaction ID and phone number automatically.
+            <div className="rounded-xl border border-[#07152B]/10 bg-[#F8FAFC] p-3.5 text-[11px] leading-relaxed text-[#475569]">
+              <p className="font-bold text-[#030B1C]">Confirm Payment Phone Number</p>
+              <p className="mt-1">
+                Enter the {selectedMerchant.display_name} phone number you used to send{' '}
+                <strong className="font-mono-tabular text-[#030B1C]">
+                  {formatPackagePriceUgx(targetPackage.price_ugx)}
+                </strong>{' '}
+                to merchant code{' '}
+                <strong className="font-mono-tabular text-[#030B1C]">
+                  {selectedMerchant.merchant_code}
+                </strong>
+                . No SMS message or transaction ID entry is needed.
               </p>
-
-              {!showSmsPasteBox ? (
-                <button
-                  type="button"
-                  onClick={() => setShowSmsPasteBox(true)}
-                  className="text-[11px] font-semibold text-[#9A6700] underline decoration-[#D99B13]/50 underline-offset-2 hover:text-[#030B1C] cursor-pointer"
-                >
-                  Or paste full SMS text manually
-                </button>
-              ) : (
-                <textarea
-                  rows={2}
-                  value={smsPasteText}
-                  onChange={(e) => {
-                    const nextVal = e.target.value;
-                    setSmsPasteText(nextVal);
-                    if (nextVal.trim().length >= 6) {
-                      applyExtractedSmsText(nextVal);
-                    }
-                  }}
-                  placeholder={`Paste your ${selectedMerchant.display_name} confirmation SMS here...`}
-                  className="w-full rounded-lg border border-[#07152B]/20 bg-white px-3 py-2 text-[11px] text-[#030B1C] focus:border-[#D99B13] focus:outline-none"
-                />
-              )}
-
-              {autoDetectStatus && (
-                <div
-                  className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 text-[11px] ${
-                    autoDetectStatus.type === 'success'
-                      ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                      : 'border-amber-300 bg-white text-amber-950'
-                  }`}
-                >
-                  {autoDetectStatus.type === 'success' ? (
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                  ) : (
-                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
-                  )}
-                  <span>{autoDetectStatus.message}</span>
-                </div>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="manual-tx-id" className="block font-semibold text-[#334155]">
-                Mobile Money Transaction ID *
-              </label>
-              <input
-                id="manual-tx-id"
-                type="text"
-                required
-                value={transactionId}
-                onChange={(e) => handleTransactionInputChange(e.target.value)}
-                placeholder={txPlaceholder}
-                className="mt-1 h-11 w-full rounded-xl border border-[#07152B]/20 bg-[#F8FAFC] px-3 font-mono-tabular text-sm uppercase text-[#030B1C] focus:border-[#D99B13] focus:outline-none"
-              />
             </div>
 
             <div>
               <label htmlFor="manual-payer-phone" className="block font-semibold text-[#334155]">
-                Phone Number Used to Pay *
+                Phone number used to make payment *
               </label>
-              <div className="relative mt-1">
+              <div className="relative mt-1.5">
                 <Phone
                   className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#64748B]"
                   aria-hidden="true"
@@ -725,21 +588,27 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
                     setPayerPhone(e.target.value);
                     if (errorMessage) setErrorMessage(null);
                   }}
-                  placeholder="+256 77X XXX XXX or 07XX XXX XXX"
+                  placeholder="077XXXXXXX, 25677XXXXXXX, or +25677XXXXXXX"
                   className="h-11 w-full rounded-xl border border-[#07152B]/20 bg-[#F8FAFC] pr-3 pl-9 font-mono-tabular text-sm text-[#030B1C] focus:border-[#D99B13] focus:outline-none"
                 />
               </div>
-              <div className="mt-1 text-[11px]">
+              <div className="mt-1.5 text-[11px]">
                 {phoneInspection.valid ? (
                   <span className="font-semibold text-emerald-700">
-                    Verified format: {phoneInspection.normalized} ({phoneInspection.carrierLabel})
+                    Normalized number: {phoneInspection.normalized} ({phoneInspection.carrierLabel})
                   </span>
                 ) : (
                   <span className="text-[#64748B]">
-                    Accepted formats: +2567XXXXXXXX or 07XXXXXXXX
+                    Accepted Ugandan formats: 077XXXXXXX, 25677XXXXXXX, or +25677XXXXXXX
                   </span>
                 )}
               </div>
+
+              {networkMismatchHint && (
+                <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-950">
+                  {networkMismatchHint}
+                </p>
+              )}
             </div>
 
             <div>
@@ -769,8 +638,8 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
             <div className="flex items-center gap-2 rounded-lg border border-[#07152B]/10 bg-[#F8FAFC] px-3 py-2 text-[11px] text-[#475569]">
               <ShieldCheck className="h-4 w-4 shrink-0 text-[#D99B13]" />
               <span>
-                An administrator verifies your {selectedMerchant.display_name} transfer before
-                unlocking access.
+                Your submission remains pending until an administrator matches this phone number
+                against incoming {selectedMerchant.display_name} merchant records.
               </span>
             </div>
 
@@ -785,10 +654,10 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={!selectedMerchant || !txValidation.valid || !phoneInspection.valid}
+                disabled={!selectedMerchant || !phoneInspection.valid}
                 className="inline-flex items-center gap-2 rounded-lg bg-[#030B1C] px-4 py-2.5 font-bold text-[#F4BE2C] hover:bg-[#0B1B36] disabled:opacity-45 cursor-pointer"
               >
-                <span>Submit Payment</span>
+                <span>Submit Payment Confirmation</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -800,12 +669,12 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
           <div className="py-12 text-center space-y-3">
             <Loader2 className="mx-auto h-8 w-8 animate-spin text-[#D99B13]" />
             <h3 className="font-display text-base font-bold text-[#030B1C]">
-              Submitting Payment...
+              Submitting Confirmation...
             </h3>
             <p className="text-xs text-[#475569]">
-              Recording Transaction ID{' '}
+              Recording confirmation for{' '}
               <span className="font-mono-tabular font-semibold text-[#030B1C]">
-                {txValidation.normalized}
+                {phoneInspection.normalized}
               </span>
               .
             </p>
@@ -823,8 +692,8 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
                 </div>
                 <p className="leading-relaxed">
                   Recorded your <strong>{formatPaymentMethodLabel(receipt.payment_method)}</strong>{' '}
-                  payment for <strong>{receipt.package_name}</strong>. Access unlocks after admin
-                  verification.
+                  payment confirmation for <strong>{receipt.package_name}</strong>. Access unlocks
+                  once an administrator verifies incoming funds.
                 </p>
               </div>
             ) : inspectRecord?.verification_status === 'verified' ? (
@@ -849,7 +718,7 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
                 <p className="leading-relaxed">
                   {inspectRecord.rejection_reason ||
                     inspectRecord.verification_notes ||
-                    'Transaction ID could not be matched to an incoming transfer.'}
+                    'Incoming merchant transfer could not be matched to this payment phone number.'}
                 </p>
               </div>
             ) : inspectRecord?.review_flagged ? (
@@ -879,16 +748,18 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
             <div className="rounded-xl border border-[#07152B]/12 bg-[#F8FAFC] p-3.5 space-y-1.5 font-mono-tabular text-[11px]">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#64748B]">DWAYZ Payment Ref</span>
-                <span className="font-bold text-[#030B1C]">
-                  {receipt?.payment_reference ?? inspectRecord?.merchant_reference ?? '—'}
-                </span>
+                <span className="font-bold text-[#030B1C]">{displayedRef}</span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[#64748B]">Transaction ID</span>
-                <span className="font-bold text-[#030B1C]">
-                  {receipt?.transaction_id ?? inspectRecord?.external_reference ?? '—'}
-                </span>
+                <span className="text-[#64748B]">Payment Phone Number</span>
+                <span className="font-bold text-[#030B1C]">{displayedPhone}</span>
               </div>
+              {displayedCarrierRef && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#64748B]">Merchant Receipt Ref</span>
+                  <span className="font-semibold text-[#030B1C]">{displayedCarrierRef}</span>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#64748B]">Network</span>
                 <span className="font-semibold text-[#030B1C]">
@@ -984,4 +855,3 @@ export const ManualPaymentModal: React.FC<ManualPaymentModalProps> = ({
     </div>
   );
 };
-

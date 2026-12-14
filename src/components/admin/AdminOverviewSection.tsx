@@ -10,7 +10,6 @@ import {
   MessageSquareWarning,
   Radio,
   RefreshCw,
-  UserCheck,
   Users,
 } from 'lucide-react';
 import {
@@ -55,7 +54,6 @@ export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
   onNavigateSection,
 }) => {
   const learners = snapshot?.learners ?? [];
-  const pendingLearners = snapshot?.pendingLearners ?? [];
   const pendingPayments = (membershipSnapshot?.paymentRecords ?? []).filter(
     (p) => p.verification_status === 'pending'
   );
@@ -131,23 +129,16 @@ export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
       section: 'learner-management' as AdminSectionId,
     },
     {
-      label: 'Pending Registrations',
-      value: pendingLearners.length,
-      note: pendingLearners.length > 0 ? 'Needs review' : 'All clear',
-      highlight: pendingLearners.length > 0,
-      section: 'registration-approvals' as AdminSectionId,
-    },
-    {
-      label: 'Approved Learners',
+      label: 'Active Learners',
       value: approvedLearners.length,
-      note: 'Active members',
+      note: 'Portal & Free Course enabled',
       section: 'learner-management' as AdminSectionId,
     },
     {
       label: 'Restricted Accounts',
       value: rejectedLearners.length + suspendedLearners.length,
       note: `${rejectedLearners.length} rejected / ${suspendedLearners.length} suspended`,
-      section: 'registration-approvals' as AdminSectionId,
+      section: 'learner-management' as AdminSectionId,
     },
     {
       label: 'Total Courses',
@@ -198,12 +189,12 @@ export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onNavigateSection('registration-approvals')}
+              onClick={() => onNavigateSection('payment-verification')}
               className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#F4BE2C] px-4 py-2 text-xs font-bold text-[#030B1C] transition-colors hover:bg-[#D99B13] whitespace-nowrap cursor-pointer"
             >
-              <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
-                Review Queue ({pendingLearners.length})
+                Verify Payments ({pendingPayments.length})
               </span>
             </button>
           </>
@@ -314,12 +305,6 @@ export const AdminOverviewSection: React.FC<AdminOverviewSectionProps> = ({
                       title: 'Live Classroom Control Room',
                       meta: 'Start & host package video classes',
                       icon: Radio,
-                    },
-                    {
-                      section: 'registration-approvals' as AdminSectionId,
-                      title: 'Pending Registrations Queue',
-                      meta: `${pendingLearners.length} waiting review`,
-                      icon: UserCheck,
                     },
                     {
                       section: 'payment-verification' as AdminSectionId,

@@ -18,6 +18,7 @@ import {
   asRecord,
   classifyLworxPayStatusResponse,
   DEFAULT_LWORXPAY_API_BASE_URL,
+  evaluateLworxPayPollingFallback,
   extractBearerToken,
   isValidUuid,
   LWORXPAY_CORS_HEADERS,
@@ -28,6 +29,36 @@ import {
 
 interface StatusRequestBody {
   paymentRecordId?: unknown;
+}
+
+async function markPollFailureWithFallback(
+  adminClient: ReturnType<typeof createClient>,
+  params: {
+    reference: string;
+    providerStatus: 'failed' | 'cancelled' | 'expired';
+    failureReason: string;
+    providerPayload: Record<string, unknown>;
+    merchantReference: string | null;
+  }
+) {
+  const { error } = await adminClient.rpc('lworxpay_mark_payment_failed', {
+    p_reference: params.reference,
+    p_provider_status: params.providerStatus,
+    p_failure_reason: params.failureReason,
+    p_provider_payload: params.providerPayload,
+    p_merchant_reference: params.merchantReference,
+    p_fallback_triggered: true,
+  });
+
+  if (error) {
+    await adminClient.rpc('lworxpay_mark_payment_failed', {
+      p_reference: params.reference,
+      p_provider_status: params.providerStatus,
+      p_failure_reason: params.failureReason,
+      p_provider_payload: params.providerPayload,
+      p_merchant_reference: params.merchantReference,
+    });
+  }
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {
@@ -82,7 +113,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const { data: payment, error: fetchError } = await adminClient
     .from('payment_records')
     .select(
-      'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, provider, merchant_reference, lworxpay_reference, verification_status, provider_status, failure_reason, paid_at, verified_at, created_at'
+      'id, user_id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, provider, merchant_reference, lworxpay_reference, verification_status, provider_status, paid_at, verified_at, created_at'
     )
     .eq('id', body.paymentRecordId.trim())
     .eq('user_id', authUser.id)
@@ -166,12 +197,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
                 statusPayload.message
               ) || `LworxPay reported status: ${classification.providerStatus}.`;
 
-            await adminClient.rpc('lworxpay_mark_payment_failed', {
-              p_reference: payment.lworxpay_reference || payment.id,
-              p_provider_status: classification.providerStatus,
-              p_failure_reason: reason,
-              p_provider_payload: statusPayload,
-              p_merchant_reference: payment.merchant_reference || null,
+            await markPollFailureWithFallback(adminClient, {
+              reference: payment.lworxpay_reference || payment.id,
+              providerStatus: classification.providerStatus,
+              failureReason: reason,
+              providerPayload: statusPayload,
+              merchantReference: payment.merchant_reference || null,
             });
           } else if (classification.kind === 'reversed') {
             const reason =
@@ -204,14 +235,53 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const { data: latest } = await adminClient
     .from('payment_records')
     .select(
-      'id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, merchant_reference, lworxpay_reference, verification_status, provider_status, failure_reason, paid_at, verified_at'
+      'id, package_id, upgrade_request_id, amount_ugx, currency, payment_method, merchant_reference, lworxpay_reference, verification_status, provider_status, paid_at, verified_at'
     )
     .eq('id', payment.id)
     .eq('user_id', authUser.id)
     .single();
 
+  const resolvedRecord = latest ?? payment;
+  const fallbackDecision = evaluateLworxPayPollingFallback(
+    resolvedRecord.verification_status,
+    resolvedRecord.provider_status
+  );
+
+  // If webhook already transitioned the row to failed/cancelled before this poll, stamp fallback_triggered internally
+  if (fallbackDecision.fallbackToManual) {
+    await adminClient
+      .from('payment_records')
+      .update({
+        fallback_triggered: true,
+        fallback_triggered_at: new Date().toISOString(),
+      })
+      .eq('id', payment.id)
+      .eq('fallback_triggered', false);
+  }
+
+  // Never expose raw LworxPay technical failure strings to learners
+  const sanitizedPayment = {
+    id: resolvedRecord.id,
+    package_id: resolvedRecord.package_id,
+    upgrade_request_id: resolvedRecord.upgrade_request_id,
+    amount_ugx: resolvedRecord.amount_ugx,
+    currency: resolvedRecord.currency,
+    payment_method: resolvedRecord.payment_method,
+    merchant_reference: resolvedRecord.merchant_reference,
+    lworxpay_reference: resolvedRecord.lworxpay_reference,
+    verification_status: resolvedRecord.verification_status,
+    provider_status: resolvedRecord.provider_status,
+    failure_reason: null,
+    paid_at: resolvedRecord.paid_at,
+    verified_at: resolvedRecord.verified_at,
+  };
+
   return lworxJsonResponse(200, {
     ok: true,
-    payment: latest ?? payment,
+    payment: sanitizedPayment,
+    fallback_to_manual: fallbackDecision.fallbackToManual,
+    fallback_category: fallbackDecision.category ?? null,
+    safe_title: fallbackDecision.safeTitle ?? null,
+    safe_message: fallbackDecision.safeMessage ?? null,
   });
 });

@@ -106,7 +106,6 @@ const VALID_PAGES: PageId[] = [
 const ADMIN_SECTION_SLUGS: Record<AdminSectionId, string> = {
   overview: 'overview',
   'live-classroom': 'live-classroom',
-  'registration-approvals': 'registrations',
   'payment-verification': 'payments',
   'learner-management': 'learners',
   'support-tickets': 'support',
@@ -122,6 +121,7 @@ const SLUG_TO_ADMIN_SECTION: Record<string, AdminSectionId> = {
   ...Object.fromEntries(
     Object.entries(ADMIN_SECTION_SLUGS).map(([section, slug]) => [slug, section as AdminSectionId])
   ),
+  registrations: 'learner-management',
   'chat-moderation': 'chat-moderation',
   'community-moderation': 'chat-moderation',
 };

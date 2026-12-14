@@ -1046,16 +1046,16 @@ export const AdminLearnerDirectorySection: React.FC<
                       </>
                     ) : (
                       <p className="text-xs text-[#CBD5E1]">
-                        No membership package assigned yet. Approve the learner or switch them to a
-                        package below.
+                        No active membership package found. Activate Free Course or switch this
+                        learner to a package below.
                       </p>
                     )}
                   </div>
 
                   {selectedLearner.approval_status !== 'approved' && (
                     <div className="rounded-xl border border-amber-400/35 bg-amber-950/35 px-3.5 py-2.5 text-xs text-amber-100">
-                      Approve this learner account first before switching or activating membership
-                      packages.
+                      Reinstate or activate this restricted learner account before switching or
+                      activating membership packages.
                     </div>
                   )}
 
@@ -1565,6 +1565,16 @@ export const AdminLearnerDirectorySection: React.FC<
                                       >
                                         {pay.verification_status}
                                       </span>
+                                      {pay.fallback_triggered && (
+                                        <span className="rounded border border-amber-400/40 bg-amber-950/50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200">
+                                          Fallback Triggered
+                                        </span>
+                                      )}
+                                      {pay.fallback_source_payment_id && (
+                                        <span className="rounded border border-amber-400/40 bg-amber-950/50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200">
+                                          From LworxPay Fallback
+                                        </span>
+                                      )}
                                     </div>
                                     <p className="font-mono-tabular text-[#94A3B8]">
                                       {pay.provider === 'lworxpay'
@@ -1911,7 +1921,7 @@ export const AdminLearnerDirectorySection: React.FC<
                   htmlFor="pay-reference"
                   className="block text-xs font-semibold text-[#CBD5E1]"
                 >
-                  Payment Reference / Transaction ID *
+                  Payment Reference (DWAYZ-PAY or Receipt Ref) *
                 </label>
                 <input
                   id="pay-reference"

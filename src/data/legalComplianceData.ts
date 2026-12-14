@@ -13,7 +13,7 @@ export const ACADEMY_CREDENTIALS = {
   paymentAuditStandard:
     'Authoritative UGX package pricing verified server-side prior to tier activation',
   portalSecurityStandard:
-    'Role-based access control, administrator account review, and private member storage',
+    'Role-based access control, automated Free Course provisioning, and private member storage',
 } as const;
 
 export const GOVERNANCE_COMMITMENTS = [
@@ -39,7 +39,7 @@ export const GOVERNANCE_COMMITMENTS = [
     code: '04',
     title: 'Moderated Learner Conduct & Privacy',
     summary:
-      'Every member account undergoes administrator review. Private community rooms prohibit hype, solicitation, external investment schemes, and unverified profit claims.',
+      'Every member holds a verified single-user account. Private community rooms prohibit hype, solicitation, external investment schemes, and unverified profit claims.',
   },
 ] as const;
 
@@ -93,7 +93,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocumentContent> = {
         heading: '1. Academy Scope & Account Eligibility',
         paragraphs: [
           'DWAYZ Forex Academy provides structured foreign exchange education, risk management frameworks, live instructional sessions, and moderated study communities.',
-          'All new registrations begin in a pending status and require administrator approval before unlocking learner portal access. You must provide accurate identity and contact details and be at least 18 years old (or the age of majority in your jurisdiction) to enroll.',
+          'All new registrations receive immediate Free Course access upon completing email authentication. You must provide accurate identity and contact details and be at least 18 years old (or the age of majority in your jurisdiction) to enroll.',
         ],
       },
       {
@@ -250,7 +250,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocumentContent> = {
           'DWAYZ Forex Academy operates three fixed one-time curriculum tiers with authoritative pricing enforced on the server:',
         ],
         bullets: [
-          'Free Course: UGX 0 (assigned automatically when your learner registration is approved).',
+          'Free Course: UGX 0 (assigned automatically upon registration).',
           'Psychological Course: UGX 100,000 one-time upgrade.',
           'Full Course: UGX 200,000 one-time upgrade covering all nine modules and exclusive community access.',
         ],
@@ -259,8 +259,8 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocumentContent> = {
         id: 'verification-and-duplicates',
         heading: '2. Payment Verification & Duplicate Protection',
         paragraphs: [
-          'Manual mobile money payments require exact UGX payment to the active official merchant code shown inside your authenticated checkout modal, followed by submission of your SMS Transaction ID.',
-          'Each mobile money Transaction ID is unique and cannot be reused across multiple requests, even after rejection or cancellation. If an incoming transfer is not matched, the payment is rejected with an explanation without altering your active tier.',
+          'Manual mobile money payments require exact UGX payment to the active official merchant code shown inside your authenticated checkout modal, followed by submission of the phone number used to make payment.',
+          'Each manual submission generates a unique internal payment reference (DWAYZ-PAY-...) and stays pending until an administrator verifies incoming merchant funds. If a transfer is not matched, the payment is rejected with an explanation without altering your active tier.',
         ],
       },
       {
@@ -280,7 +280,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocumentContent> = {
         id: 'how-to-request-review',
         heading: '4. Requesting a Billing Review',
         paragraphs: [
-          'To open a billing review, submit a tracked support ticket under the Payments & Verification category on the Contact page with your registered email, Transaction ID, and payment reference (DWAYZ-PAY-...).',
+          'To open a billing review, submit a tracked support ticket under the Payments & Verification category on the Contact page with your registered email, sender phone number, and payment reference (DWAYZ-PAY-...).',
         ],
       },
     ],
