@@ -33,8 +33,10 @@ import {
   AdminMembershipSnapshot,
   fetchAdminMembershipSnapshot,
 } from '../services/membershipService';
+import { getSupabaseClient } from '../lib/supabaseConfig';
 import {
   fetchAdminSupportTickets,
+  isSupportTicketUnread,
   SupportTicketRow,
 } from '../services/supportService';
 import { AdminSectionId, PageId } from '../types';
@@ -57,6 +59,7 @@ interface AdminDashboardPageProps {
   onNavigate: (page: PageId) => void;
   activeSection?: AdminSectionId;
   onSelectSection?: (section: AdminSectionId) => void;
+  initialSupportTicketId?: string | null;
 }
 
 interface AdminNavItem {
@@ -151,6 +154,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   onNavigate,
   activeSection: controlledSection,
   onSelectSection,
+  initialSupportTicketId,
 }) => {
   const { profile, signOut } = useAuth();
   const [internalSection, setInternalSection] = useState<AdminSectionId>('overview');
@@ -223,6 +227,39 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     void loadSnapshot();
   }, [loadSnapshot]);
 
+  // Keep admin support queue and unread badges updated in real time as learners submit tickets.
+  useEffect(() => {
+    const client = getSupabaseClient();
+    if (!client) return;
+
+    const refreshTickets = () => {
+      void fetchAdminSupportTickets()
+        .then((rows) => {
+          setSupportTickets(rows);
+          setSupportError(null);
+        })
+        .catch(() => {});
+    };
+
+    const channel = client
+      .channel('admin-support-tickets-live')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'support_tickets' },
+        () => {
+          refreshTickets();
+        }
+      )
+      .subscribe();
+
+    const intervalId = window.setInterval(refreshTickets, 30000);
+
+    return () => {
+      window.clearInterval(intervalId);
+      void client.removeChannel(channel);
+    };
+  }, []);
+
   useEffect(() => {
     if (!mobileDrawerOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -261,6 +298,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const openTicketsCount = supportTickets.filter(
     (t) => t.status === 'open' || t.status === 'in_progress'
   ).length;
+  const unreadTicketsCount = supportTickets.filter((t) =>
+    isSupportTicketUnread(t)
+  ).length;
+
+  const handleTicketUpdated = useCallback((updated: SupportTicketRow) => {
+    setSupportTickets((prev) =>
+      prev.map((row) => (row.id === updated.id ? { ...row, ...updated } : row))
+    );
+  }, []);
 
   const renderNavContent = (isMobile: boolean) => (
     <div className="flex h-full flex-col">
@@ -495,7 +541,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 className="hidden md:inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#F4BE2C]/45 bg-[#0B1B36] px-3 py-1.5 text-xs font-semibold text-[#F4BE2C] hover:bg-[#F4BE2C] hover:text-[#030B1C] cursor-pointer"
               >
                 <LifeBuoy className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="font-mono-tabular">{openTicketsCount} Open Tickets</span>
+                <span className="font-mono-tabular">
+                  {unreadTicketsCount > 0
+                    ? `${unreadTicketsCount} New Tickets`
+                    : `${openTicketsCount} Open Tickets`}
+                </span>
               </button>
             )}
 
@@ -681,9 +731,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           {activeSection === 'support-tickets' && (
             <AdminSupportSection
               tickets={supportTickets}
+              initialTicketId={initialSupportTicketId}
               isLoading={isLoading}
               error={supportError}
               onRefresh={loadSnapshot}
+              onTicketUpdated={handleTicketUpdated}
               onNotify={handleNotify}
             />
           )}

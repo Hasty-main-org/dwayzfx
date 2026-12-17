@@ -126,7 +126,23 @@ const SLUG_TO_ADMIN_SECTION: Record<string, AdminSectionId> = {
   'community-moderation': 'chat-moderation',
 };
 
-function getInitialLocationState(): { page: PageId; adminSection: AdminSectionId } {
+function extractSupportTicketIdFromSearch(): string | null {
+  const params = new URLSearchParams(window.location.search);
+  const raw = params.get('ticket') || params.get('ticketId') || '';
+  const trimmed = raw.trim();
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    trimmed
+  )
+    ? trimmed
+    : null;
+}
+
+function getInitialLocationState(): {
+  page: PageId;
+  adminSection: AdminSectionId;
+  ticketId: string | null;
+} {
+  const ticketId = extractSupportTicketIdFromSearch();
   const pathParts = window.location.pathname
     .replace(/^\/+|\/+$/g, '')
     .split('/')
@@ -139,20 +155,30 @@ function getInitialLocationState(): { page: PageId; adminSection: AdminSectionId
       firstSegment === 'admin' && secondSegment && SLUG_TO_ADMIN_SECTION[secondSegment]
         ? SLUG_TO_ADMIN_SECTION[secondSegment]
         : 'overview';
-    return { page: firstSegment, adminSection };
+    return {
+      page: firstSegment,
+      adminSection,
+      ticketId: firstSegment === 'admin' && adminSection === 'support-tickets' ? ticketId : null,
+    };
   }
 
-  const hashParts = window.location.hash.replace('#', '').split('/').filter(Boolean);
+  const hashRaw = window.location.hash.replace('#', '');
+  const [hashPath] = hashRaw.split('?');
+  const hashParts = hashPath.split('/').filter(Boolean);
   const hashFirst = hashParts[0] as PageId | undefined;
   if (hashFirst && VALID_PAGES.includes(hashFirst)) {
     const adminSection =
       hashFirst === 'admin' && hashParts[1] && SLUG_TO_ADMIN_SECTION[hashParts[1]]
         ? SLUG_TO_ADMIN_SECTION[hashParts[1]]
         : 'overview';
-    return { page: hashFirst, adminSection };
+    return {
+      page: hashFirst,
+      adminSection,
+      ticketId: hashFirst === 'admin' && adminSection === 'support-tickets' ? ticketId : null,
+    };
   }
 
-  return { page: 'home', adminSection: 'overview' };
+  return { page: 'home', adminSection: 'overview', ticketId: null };
 }
 
 function AppShell() {
@@ -162,6 +188,9 @@ function AppShell() {
   const [activePage, setActivePage] = useState<PageId>(initialLocation.page);
   const [activeAdminSection, setActiveAdminSection] = useState<AdminSectionId>(
     initialLocation.adminSection
+  );
+  const [pendingSupportTicketId, setPendingSupportTicketId] = useState<string | null>(
+    initialLocation.ticketId
   );
   const [activeLearnerSection, setActiveLearnerSection] =
     useState<LearnerSectionId>('overview');
@@ -177,6 +206,7 @@ function AppShell() {
       const next = getInitialLocationState();
       setActivePage(next.page);
       setActiveAdminSection(next.adminSection);
+      setPendingSupportTicketId(next.ticketId);
     };
     window.addEventListener('popstate', handlePopOrHash);
     window.addEventListener('hashchange', handlePopOrHash);
@@ -226,6 +256,9 @@ function AppShell() {
   const handleSelectAdminSection = useCallback((section: AdminSectionId) => {
     setActiveAdminSection(section);
     setActivePage('admin');
+    if (section !== 'support-tickets') {
+      setPendingSupportTicketId(null);
+    }
     const nextPath =
       section === 'overview' ? '/admin' : `/admin/${ADMIN_SECTION_SLUGS[section]}`;
     if (window.location.pathname !== nextPath || window.location.hash) {
@@ -275,6 +308,7 @@ function AppShell() {
               onNavigate={handleNavigate}
               activeSection={activeAdminSection}
               onSelectSection={handleSelectAdminSection}
+              initialSupportTicketId={pendingSupportTicketId}
             />
           </ProtectedRouteGate>
         </Suspense>
@@ -400,6 +434,7 @@ function AppShell() {
                         onNavigate={handleNavigate}
                         activeSection={activeAdminSection}
                         onSelectSection={handleSelectAdminSection}
+                        initialSupportTicketId={pendingSupportTicketId}
                       />
                     </ProtectedRouteGate>
                   )}

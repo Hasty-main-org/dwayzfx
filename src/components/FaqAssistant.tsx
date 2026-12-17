@@ -90,6 +90,7 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({
   const [ticketError, setTicketError] = useState<string | null>(null);
   const [ticketSubmitting, setTicketSubmitting] = useState(false);
   const [createdTicketRef, setCreatedTicketRef] = useState<string | null>(null);
+  const [createdTicketEmailSent, setCreatedTicketEmailSent] = useState(false);
 
   const listEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -266,6 +267,7 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({
         source: 'faq_assistant',
       });
       setCreatedTicketRef(result.ticket_ref);
+      setCreatedTicketEmailSent(result.learnerEmailSent);
       setTicketSubject('');
       setTicketMessage('');
       setMessages((prev) => [
@@ -273,7 +275,9 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({
         {
           id: `t-${Date.now()}`,
           role: 'assistant',
-          content: `Support ticket ${result.ticket_ref} has been logged for our team. Keep this reference for follow-up.`,
+          content: result.learnerEmailSent
+            ? `Your support ticket (${result.ticket_ref}) has been received and a confirmation email was sent to ${ticketEmail.trim()}. Our support team will respond shortly.`
+            : `Your support ticket (${result.ticket_ref}) has been received and logged for our team. Keep this reference for follow-up.`,
         },
       ]);
     } catch (err) {
@@ -403,13 +407,15 @@ export const FaqAssistant: React.FC<FaqAssistantProps> = ({
                     />
                     <div>
                       <p className="text-[11px] font-semibold tracking-wider text-emerald-300 uppercase">
-                        Ticket Recorded
+                        Ticket Received
                       </p>
                       <p className="mt-1 font-mono-tabular text-base font-bold text-white">
                         {createdTicketRef}
                       </p>
                       <p className="mt-1 text-xs leading-relaxed text-[#B8C2D2]">
-                        Our support team reviews tickets within 24 business hours.
+                        {createdTicketEmailSent
+                          ? 'We sent a confirmation email with your reference. Our support team reviews tickets within 24 business hours.'
+                          : 'Your ticket has been logged. Our support team reviews tickets within 24 business hours.'}
                       </p>
                     </div>
                   </div>

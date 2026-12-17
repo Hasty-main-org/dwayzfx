@@ -1,10 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Bell,
   CheckCircle2,
   Clock,
   LifeBuoy,
   Mail,
+  MailCheck,
+  MailWarning,
   Phone,
   RefreshCw,
   Search,
@@ -12,8 +15,11 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  adminMarkSupportTicketRead,
+  adminRetrySupportTicketNotifications,
   adminUpdateSupportTicket,
   formatSupportCategoryLabel,
+  isSupportTicketUnread,
   SUPPORT_CATEGORY_OPTIONS,
   SupportTicketCategory,
   SupportTicketPriority,
@@ -30,15 +36,20 @@ import {
 
 interface AdminSupportSectionProps {
   tickets: SupportTicketRow[];
+  initialTicketId?: string | null;
   isLoading: boolean;
   error: string | null;
   onRefresh: () => void | Promise<void>;
+  onTicketUpdated?: (ticket: SupportTicketRow) => void;
   onNotify: (type: 'success' | 'error', message: string) => void;
 }
 
-const STATUS_FILTERS: { value: 'all' | SupportTicketStatus; label: string }[] = [
+type SupportStatusFilter = 'all' | 'unread' | SupportTicketStatus;
+
+const STATUS_FILTERS: { value: SupportStatusFilter; label: string }[] = [
   { value: 'all', label: 'All Statuses' },
-  { value: 'open', label: 'Open' },
+  { value: 'unread', label: 'Unread / New' },
+  { value: 'open', label: 'Pending (Open)' },
   { value: 'in_progress', label: 'In Progress' },
   { value: 'resolved', label: 'Resolved' },
   { value: 'closed', label: 'Closed' },
@@ -72,7 +83,7 @@ function renderStatusLabel(status: SupportTicketStatus): React.ReactNode {
   return (
     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F4BE2C]">
       <LifeBuoy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span>Open</span>
+      <span>Pending</span>
     </span>
   );
 }
@@ -85,25 +96,44 @@ function formatSourceLabel(source: SupportTicketRow['source']): string {
 
 export const AdminSupportSection: React.FC<AdminSupportSectionProps> = ({
   tickets,
+  initialTicketId,
   isLoading,
   error,
   onRefresh,
+  onTicketUpdated,
   onNotify,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | SupportTicketStatus>('all');
+  const [statusFilter, setStatusFilter] = useState<SupportStatusFilter>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | SupportTicketCategory>('all');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialTicketId ?? null);
 
   const [editStatus, setEditStatus] = useState<SupportTicketStatus>('open');
   const [editPriority, setEditPriority] = useState<SupportTicketPriority>('normal');
   const [editResponse, setEditResponse] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [isRetryingEmail, setIsRetryingEmail] = useState(false);
+  const readAttemptedIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!initialTicketId) return;
+    setSelectedId(initialTicketId);
+    setStatusFilter('all');
+    setCategoryFilter('all');
+    setSearchTerm('');
+  }, [initialTicketId]);
 
   const filteredTickets = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
     return tickets.filter((t) => {
-      if (statusFilter !== 'all' && t.status !== statusFilter) return false;
+      if (statusFilter === 'unread' && !isSupportTicketUnread(t)) return false;
+      if (
+        statusFilter !== 'all' &&
+        statusFilter !== 'unread' &&
+        t.status !== statusFilter
+      ) {
+        return false;
+      }
       if (categoryFilter !== 'all' && t.category !== categoryFilter) return false;
       if (!query) return true;
       return (
@@ -127,36 +157,61 @@ export const AdminSupportSection: React.FC<AdminSupportSectionProps> = ({
     setEditResponse(selectedTicket.admin_response ?? '');
   }, [selectedTicket]);
 
+  // Automatically mark a ticket as read when an admin explicitly opens/inspects it
+  // (or arrives via a deep link), keeping initial unselected queue items clearly marked Unread.
+  const markTicketAsRead = async (ticket: SupportTicketRow) => {
+    if (!isSupportTicketUnread(ticket)) return;
+    if (readAttemptedIdsRef.current.has(ticket.id)) return;
+    readAttemptedIdsRef.current.add(ticket.id);
+    try {
+      const updated = await adminMarkSupportTicketRead(ticket.id);
+      if (updated) {
+        onTicketUpdated?.(updated);
+      }
+    } catch {
+      readAttemptedIdsRef.current.delete(ticket.id);
+    }
+  };
+
+  useEffect(() => {
+    if (!initialTicketId || !selectedTicket) return;
+    if (selectedTicket.id === initialTicketId && isSupportTicketUnread(selectedTicket)) {
+      void markTicketAsRead(selectedTicket);
+    }
+  }, [initialTicketId, selectedTicket]);
+
   const counts = useMemo(() => {
+    let unread = 0;
     let open = 0;
     let inProgress = 0;
-    let highPriority = 0;
     let resolved = 0;
     for (const t of tickets) {
+      if (isSupportTicketUnread(t)) unread += 1;
       if (t.status === 'open') open += 1;
       if (t.status === 'in_progress') inProgress += 1;
       if (t.status === 'resolved' || t.status === 'closed') resolved += 1;
-      if (t.priority === 'high' && (t.status === 'open' || t.status === 'in_progress')) {
-        highPriority += 1;
-      }
     }
-    return { open, inProgress, highPriority, resolved };
+    return { unread, open, inProgress, resolved };
   }, [tickets]);
 
-  const handleSaveUpdate = async (
-    overrideStatus?: SupportTicketStatus
-  ) => {
+  const handleSelectTicket = (ticket: SupportTicketRow) => {
+    setSelectedId(ticket.id);
+    void markTicketAsRead(ticket);
+  };
+
+  const handleSaveUpdate = async (overrideStatus?: SupportTicketStatus) => {
     if (!selectedTicket || isSaving) return;
     const nextStatus = overrideStatus ?? editStatus;
     setIsSaving(true);
     try {
-      await adminUpdateSupportTicket({
+      const updated = await adminUpdateSupportTicket({
         ticketId: selectedTicket.id,
         status: nextStatus,
         priority: editPriority,
         adminResponse: editResponse,
       });
       setEditStatus(nextStatus);
+      onTicketUpdated?.(updated);
       onNotify(
         'success',
         `Updated ticket ${selectedTicket.ticket_ref} (${nextStatus.replace('_', ' ')}).`
@@ -171,6 +226,39 @@ export const AdminSupportSection: React.FC<AdminSupportSectionProps> = ({
       setIsSaving(false);
     }
   };
+
+  const handleRetryNotifications = async () => {
+    if (!selectedTicket || isRetryingEmail) return;
+    setIsRetryingEmail(true);
+    try {
+      const res = await adminRetrySupportTicketNotifications(selectedTicket.id);
+      if (res.ok) {
+        onNotify(
+          'success',
+          `Email notifications delivered for ${selectedTicket.ticket_ref}.`
+        );
+      } else {
+        const detail = res.adminError || res.learnerError || res.error || 'Email delivery failed.';
+        onNotify('error', detail);
+      }
+      await onRefresh();
+    } catch (err) {
+      onNotify(
+        'error',
+        err instanceof Error ? err.message : 'Unable to retry email notifications.'
+      );
+    } finally {
+      setIsRetryingEmail(false);
+    }
+  };
+
+  const hasEmailAudit =
+    selectedTicket &&
+    ('admin_notified_at' in selectedTicket || 'learner_confirmed_at' in selectedTicket);
+  const needsEmailRetry =
+    selectedTicket &&
+    hasEmailAudit &&
+    (!selectedTicket.admin_notified_at || !selectedTicket.learner_confirmed_at);
 
   return (
     <div className="space-y-6">
@@ -198,15 +286,15 @@ export const AdminSupportSection: React.FC<AdminSupportSectionProps> = ({
       {/* KPI Strip */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-xl border border-white/10 bg-[#07152B] p-4">
-          <p className="text-xs font-medium text-[#94A3B8]">Open Tickets</p>
+          <p className="text-xs font-medium text-[#94A3B8]">Unread / New</p>
           <p className="mt-2 font-mono-tabular text-2xl font-bold text-[#F4BE2C]">
-            {counts.open}
+            {counts.unread}
           </p>
         </div>
         <div className="rounded-xl border border-white/10 bg-[#07152B] p-4">
-          <p className="text-xs font-medium text-[#94A3B8]">Active High Priority</p>
+          <p className="text-xs font-medium text-[#94A3B8]">Pending (Open)</p>
           <p className="mt-2 font-mono-tabular text-2xl font-bold text-orange-300">
-            {counts.highPriority}
+            {counts.open}
           </p>
         </div>
         <div className="rounded-xl border border-white/10 bg-[#07152B] p-4">
@@ -243,7 +331,7 @@ export const AdminSupportSection: React.FC<AdminSupportSectionProps> = ({
         <div className="md:col-span-3">
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'all' | SupportTicketStatus)}
+            onChange={(e) => setStatusFilter(e.target.value as SupportStatusFilter)}
             aria-label="Filter tickets by status"
             className="h-10 w-full rounded-lg border border-white/15 bg-[#030B1C] px-3 text-xs text-white focus:border-[#F4BE2C] focus:outline-none"
           >
@@ -289,20 +377,33 @@ export const AdminSupportSection: React.FC<AdminSupportSectionProps> = ({
             <div className="divide-y divide-white/10">
               {filteredTickets.map((ticket) => {
                 const isSelected = selectedTicket?.id === ticket.id;
+                const isUnread = isSupportTicketUnread(ticket);
                 return (
                   <button
                     key={ticket.id}
                     type="button"
-                    onClick={() => setSelectedId(ticket.id)}
-                    className={`flex w-full flex-col gap-2 px-5 py-4 text-left transition-colors cursor-pointer ${
-                      isSelected ? 'bg-[#0B1B36]' : 'hover:bg-white/[0.03]'
+                    onClick={() => handleSelectTicket(ticket)}
+                    className={`flex w-full flex-col gap-2 border-l-4 px-5 py-4 text-left transition-colors cursor-pointer ${
+                      isUnread ? 'border-l-[#F4BE2C]' : 'border-l-transparent'
+                    } ${
+                      isSelected
+                        ? 'bg-[#0B1B36]'
+                        : isUnread
+                          ? 'bg-[#F4BE2C]/[0.05] hover:bg-[#F4BE2C]/[0.09]'
+                          : 'hover:bg-white/[0.03]'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2.5 min-w-0">
                         <span className="font-mono-tabular text-xs font-bold text-[#F4BE2C]">
                           {ticket.ticket_ref}
                         </span>
+                        {isUnread && (
+                          <span className="inline-flex items-center gap-1 rounded border border-[#F4BE2C]/50 bg-[#F4BE2C]/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-[#F4BE2C] uppercase">
+                            <Bell className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                            <span>New</span>
+                          </span>
+                        )}
                         {ticket.priority === 'high' && (
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-300">
                             <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -313,7 +414,11 @@ export const AdminSupportSection: React.FC<AdminSupportSectionProps> = ({
                       {renderStatusLabel(ticket.status)}
                     </div>
 
-                    <p className="truncate text-sm font-semibold text-white">
+                    <p
+                      className={`truncate text-sm ${
+                        isUnread ? 'font-bold text-white' : 'font-semibold text-white/90'
+                      }`}
+                    >
                       {ticket.subject}
                     </p>
 
@@ -336,9 +441,20 @@ export const AdminSupportSection: React.FC<AdminSupportSectionProps> = ({
             <div className="xl:col-span-5 rounded-xl border border-white/10 bg-[#07152B] p-5 sm:p-6 space-y-5 h-fit">
               <div className="border-b border-white/10 pb-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono-tabular text-xs font-bold text-[#F4BE2C]">
-                    {selectedTicket.ticket_ref}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono-tabular text-xs font-bold text-[#F4BE2C]">
+                      {selectedTicket.ticket_ref}
+                    </span>
+                    {isSupportTicketUnread(selectedTicket) && (
+                      <button
+                        type="button"
+                        onClick={() => void markTicketAsRead(selectedTicket)}
+                        className="rounded border border-[#F4BE2C]/50 bg-[#F4BE2C]/15 px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#F4BE2C] uppercase hover:bg-[#F4BE2C] hover:text-[#030B1C] cursor-pointer"
+                      >
+                        Mark Read
+                      </button>
+                    )}
+                  </div>
                   {renderStatusLabel(selectedTicket.status)}
                 </div>
                 <h2 className="mt-2 text-lg font-bold text-white">
@@ -387,6 +503,91 @@ export const AdminSupportSection: React.FC<AdminSupportSectionProps> = ({
                 </div>
               </div>
 
+              {/* Email Notification Audit */}
+              {hasEmailAudit && (
+                <div className="space-y-2 rounded-lg border border-white/10 bg-[#030B1C] p-4 text-xs">
+                  <p className="text-[11px] font-semibold tracking-wider text-[#94A3B8] uppercase">
+                    Email Notification Status
+                  </p>
+                  <div className="flex items-start gap-2">
+                    {selectedTicket.admin_notified_at ? (
+                      <MailCheck
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <MailWarning
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-[#E2E8F0]">
+                        Admin Alert:{' '}
+                        <span className="font-semibold">
+                          {selectedTicket.admin_notified_at
+                            ? `Sent (${formatAdminDateTime(selectedTicket.admin_notified_at)})`
+                            : 'Not delivered'}
+                        </span>
+                      </p>
+                      {!selectedTicket.admin_notified_at &&
+                        selectedTicket.admin_notification_error && (
+                          <p className="mt-0.5 text-[11px] text-amber-200">
+                            {selectedTicket.admin_notification_error}
+                          </p>
+                        )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-2">
+                    {selectedTicket.learner_confirmed_at ? (
+                      <MailCheck
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <MailWarning
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-[#E2E8F0]">
+                        Learner Confirmation:{' '}
+                        <span className="font-semibold">
+                          {selectedTicket.learner_confirmed_at
+                            ? `Sent (${formatAdminDateTime(selectedTicket.learner_confirmed_at)})`
+                            : 'Not delivered'}
+                        </span>
+                      </p>
+                      {!selectedTicket.learner_confirmed_at &&
+                        selectedTicket.learner_confirmation_error && (
+                          <p className="mt-0.5 text-[11px] text-amber-200">
+                            {selectedTicket.learner_confirmation_error}
+                          </p>
+                        )}
+                    </div>
+                  </div>
+
+                  {needsEmailRetry && (
+                    <button
+                      type="button"
+                      disabled={isRetryingEmail}
+                      onClick={() => void handleRetryNotifications()}
+                      className="mt-1 inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#F4BE2C]/45 bg-[#07152B] px-3 py-1.5 text-[11px] font-semibold text-[#F4BE2C] hover:bg-[#F4BE2C] hover:text-[#030B1C] disabled:opacity-60 cursor-pointer"
+                    >
+                      <RefreshCw
+                        className={`h-3 w-3 ${isRetryingEmail ? 'animate-spin' : ''}`}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {isRetryingEmail ? 'Sending...' : 'Retry Undelivered Email'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
+
               {/* Admin Update Controls */}
               <div className="space-y-4 border-t border-white/10 pt-4">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -403,7 +604,7 @@ export const AdminSupportSection: React.FC<AdminSupportSectionProps> = ({
                       onChange={(e) => setEditStatus(e.target.value as SupportTicketStatus)}
                       className="mt-1.5 h-10 w-full rounded-lg border border-white/15 bg-[#030B1C] px-3 text-xs text-white focus:border-[#F4BE2C] focus:outline-none"
                     >
-                      <option value="open">Open</option>
+                      <option value="open">Pending (Open)</option>
                       <option value="in_progress">In Progress</option>
                       <option value="resolved">Resolved</option>
                       <option value="closed">Closed</option>

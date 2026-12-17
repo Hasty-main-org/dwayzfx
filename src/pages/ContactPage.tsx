@@ -45,6 +45,7 @@ interface FormErrors {
 interface SubmittedTicketSummary extends ContactFormPayload {
   ticketRef: string;
   createdAt: string;
+  learnerEmailSent: boolean;
 }
 
 export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
@@ -131,6 +132,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
         ...formData,
         ticketRef: result.ticket_ref,
         createdAt: result.created_at,
+        learnerEmailSent: result.learnerEmailSent,
       });
       setCopiedRef(false);
       setFormData({
@@ -301,14 +303,18 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
                     />
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-semibold tracking-[0.16em] text-emerald-700 uppercase">
-                        Ticket Created
+                        Ticket Received
                       </p>
                       <h2 className="mt-1 font-display text-2xl font-bold text-[#030B1C]">
-                        Support Ticket Logged
+                        Support Ticket Received
                       </h2>
                       <p className="mt-2 text-sm leading-relaxed text-[#334155]">
                         Thank you, <span className="font-semibold">{submittedData.fullName}</span>.
-                        Save your ticket reference below. Target response:{' '}
+                        Your support ticket has been received and saved.{' '}
+                        {submittedData.learnerEmailSent
+                          ? `A confirmation email with your reference and subject has been sent to ${submittedData.email}. `
+                          : 'Please save your ticket reference below for follow-up. '}
+                        Target response:{' '}
                         <span className="font-medium text-[#030B1C]">
                           {ACADEMY_CREDENTIALS.responseSla}
                         </span>
